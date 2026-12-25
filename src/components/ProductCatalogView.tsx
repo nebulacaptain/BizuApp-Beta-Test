@@ -433,6 +433,11 @@ export function ProductCatalogView({
         name: row.name,
         category: row.category,
         price: row.price,
+        cost: row.cost,
+        stock: row.stock,
+        minStock: row.minStock,
+        trackStock: row.trackStock,
+        barcode: row.barcode,
         color: row.color,
         active: row.active,
       }));
@@ -1264,10 +1269,10 @@ export function ProductCatalogView({
             <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
               <div>
                 <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                  Importador de Catálogo SoftRestaurant (Excel / CSV)
+                  Importador de Catálogo Soft Restaurant 9–12 (Excel / CSV / XML)
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-1 max-w-2xl">
-                  Sube tu listado de productos exportado desde SoftRestaurant (.xlsx, .xls o .csv). Detectamos automáticamente las columnas de Clave, Producto, Categoría/Grupo, Precio y Estado, y evitamos duplicados al actualizar.
+                  Sube tu listado de productos exportado desde Soft Restaurant 9, 10, 11 o 12 (.xlsx, .xls, .csv o .xml). Detectamos automáticamente Clave, Producto, Categoría/Grupo, Precio, Costo, Existencia y Estado sin duplicar.
                 </p>
               </div>
               <button
@@ -1303,7 +1308,7 @@ export function ProductCatalogView({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                accept=".xlsx,.xls,.csv,.tsv,.txt,.xml"
                 onChange={handleSelectFile}
                 className="hidden"
               />
@@ -1313,7 +1318,7 @@ export function ProductCatalogView({
                 className="bizu-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                {parsedTable ? 'Elegir otro archivo (.xlsx / .csv)' : 'Seleccionar archivo de SoftRestaurant'}
+                {parsedTable ? 'Elegir otro archivo (.xlsx / .csv / .xml)' : 'Seleccionar archivo de Soft Restaurant 9–12'}
               </button>
               {parsedTable && (
                 <span className="text-xs text-[var(--text-secondary)]">

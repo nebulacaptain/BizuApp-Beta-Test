@@ -10,6 +10,7 @@ import {
   Database,
   Download,
   FileArchive,
+  FileSpreadsheet,
   FileText,
   FolderSync,
   HardDrive,
@@ -41,7 +42,11 @@ import {
 } from 'lucide-react';
 import { localDbPersistenceActive } from '../firebase';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import type { FullResetResult, TxtImportResult } from '../services/bizuService';
+import type {
+  BatchUpsertProductInput,
+  FullResetResult,
+  TxtImportResult,
+} from '../services/bizuService';
 import {
   LIMITS,
   LIVE_EVENT_CATEGORY_LIST,
@@ -50,9 +55,11 @@ import {
   SENSITIVE_ACTION_META,
   THEME_PRESETS,
   type Branch,
+  type CustomerRecord,
   type Employee,
   type LiveEventCategory,
   type Product,
+  type SupplierRecord,
   type ThemeId,
   type TicketWidth,
 } from '../types/bizu';
@@ -104,9 +111,11 @@ import { HelpGuideView } from './HelpGuideView';
 import { SecuritySettingsPanel } from './SecuritySettingsPanel';
 import { PrinterManagerPanel } from './PrinterManagerPanel';
 import { IntegrationsSettingsPanel } from './IntegrationsSettingsPanel';
+import { SoftRestaurantMigrationPanel } from './SoftRestaurantMigrationPanel';
 
 type SettingsSection =
   | 'general'
+  | 'migracion'
   | 'integraciones'
   | 'notificaciones'
   | 'seguridad'
@@ -130,12 +139,16 @@ interface Props {
   onPreferencesChange: (next: AppPreferences) => void;
   activeBranch: Branch | null;
   userEmail: string;
+  uid?: string;
   userDisplayName: string;
   onUpdateDisplayName: (newName: string) => Promise<void>;
   isAdmin: boolean;
   cutsCount: number;
   employees?: Employee[];
   products?: Product[];
+  customers?: CustomerRecord[];
+  suppliers?: SupplierRecord[];
+  onBatchUpsertProducts?: (items: BatchUpsertProductInput[]) => Promise<{ created: number; updated: number }>;
   employeesCount: number;
   branchesCount: number;
   registeredUsersCount: number;
@@ -184,6 +197,12 @@ const SECTION_TABS: {
     label: 'Negocio y Caja',
     hint: 'Giro, marca, IVA y código de caja',
     icon: SlidersHorizontal,
+  },
+  {
+    id: 'migracion',
+    label: 'Migrar Soft Restaurant',
+    hint: 'Catálogo, ventas anteriores, gastos y clientes',
+    icon: FileSpreadsheet,
   },
   {
     id: 'integraciones',
@@ -244,12 +263,16 @@ export function SettingsView({
   onPreferencesChange,
   activeBranch,
   userEmail,
+  uid = '',
   userDisplayName,
   onUpdateDisplayName,
   isAdmin,
   cutsCount,
   employees = [],
   products = [],
+  customers = [],
+  suppliers = [],
+  onBatchUpsertProducts,
   employeesCount,
   branchesCount,
   registeredUsersCount,
@@ -2883,6 +2906,22 @@ export function SettingsView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* SECCIÓN MIGRACIÓN SOFT RESTAURANT */}
+      {section === 'migracion' && (
+        <SoftRestaurantMigrationPanel
+          uid={uid}
+          activeBranch={activeBranch}
+          defaultManagerName={userDisplayName || 'Caja'}
+          products={products}
+          customers={customers}
+          suppliers={suppliers}
+          onBatchUpsertProducts={
+            onBatchUpsertProducts ??
+            (async () => ({ created: 0, updated: 0 }))
+          }
+        />
       )}
 
       {/* SECCIÓN INTEGRACIONES: SAT PAC, TERMINALES Y DELIVERY */}

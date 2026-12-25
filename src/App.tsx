@@ -1011,7 +1011,7 @@ export default function App() {
     );
 
     const unsubCuts = onSnapshot(
-      query(collection(db, 'dailyCuts'), where('ownerId', '==', uid), limit(120)),
+      query(collection(db, 'dailyCuts'), where('ownerId', '==', uid), limit(365)),
       (snap) => {
         const list: DailyCut[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<DailyCut, 'id'>) }))
@@ -1047,7 +1047,7 @@ export default function App() {
     }
 
     const unsubProducts = onSnapshot(
-      query(collection(db, 'products'), where('ownerId', '==', uid), limit(400)),
+      query(collection(db, 'products'), where('ownerId', '==', uid), limit(800)),
       (snap) => {
         const list: Product[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
@@ -4444,12 +4444,22 @@ export default function App() {
                 onPreferencesChange={setPreferences}
                 activeBranch={activeBranch}
                 userEmail={user.email ?? ''}
+                uid={uid}
                 userDisplayName={resolvedDisplayName}
                 onUpdateDisplayName={handleUpdateDisplayName}
                 isAdmin={isAdmin}
                 cutsCount={cuts.length}
                 employees={employees}
                 products={products}
+                customers={customers}
+                suppliers={suppliers}
+                onBatchUpsertProducts={async (items) => {
+                  let res = { created: 0, updated: 0 };
+                  await safeRun(async () => {
+                    res = await bizuService.upsertProductsBatch(uid, items);
+                  }, true);
+                  return res;
+                }}
                 employeesCount={employees.length}
                 branchesCount={branches.length}
                 registeredUsersCount={registeredUsers.length}

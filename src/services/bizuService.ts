@@ -1712,6 +1712,14 @@ export async function upsertProductsBatch(
           : undefined;
 
       if (item.existingProduct) {
+        const cleanStock =
+          typeof item.stock === 'number' && Number.isFinite(item.stock)
+            ? Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(item.stock)))
+            : undefined;
+        const cleanMinStock =
+          typeof item.minStock === 'number' && Number.isFinite(item.minStock)
+            ? Math.max(0, Math.min(LIMITS.MAX_STOCK, roundMoney(item.minStock)))
+            : undefined;
         batch.update(doc(db, 'products', item.existingProduct.id), {
           branchId: cleanBranchId,
           sku: cleanSku || item.existingProduct.sku,
@@ -1719,6 +1727,9 @@ export async function upsertProductsBatch(
           category: cleanCategory,
           price: cleanPrice,
           ...(cleanCost !== undefined ? { cost: cleanCost } : {}),
+          ...(cleanStock !== undefined ? { stock: cleanStock } : {}),
+          ...(cleanMinStock !== undefined ? { minStock: cleanMinStock } : {}),
+          ...(item.trackStock !== undefined ? { trackStock: Boolean(item.trackStock) } : {}),
           ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
           color: item.existingProduct.color || cleanColor,
           modifierGroupIds: sanitizeModifierGroupIds(item.existingProduct.modifierGroupIds),
