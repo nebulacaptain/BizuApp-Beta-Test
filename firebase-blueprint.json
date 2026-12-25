@@ -1,0 +1,1288 @@
+{
+  "entities": {
+    "Employee": {
+      "title": "Employee",
+      "description": "Empleado registrado en la base de datos de Cafe Bizu para asignar como responsable de turno.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del propietario de la cuenta."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nombre completo del empleado."
+        },
+        "role": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50,
+          "description": "Puesto o rol en Cafe Bizu (ej. Barista, Encargado)."
+        },
+        "accessRole": {
+          "type": "string",
+          "enum": ["dueno", "encargado", "cajero"],
+          "description": "Nivel de permisos del empleado para control de acciones sensibles."
+        },
+        "commissionPercent": {
+          "type": "number",
+          "description": "Porcentaje de comisión opcional por venta o servicio asignado (0 a 100)."
+        },
+        "pinSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Salt hexadecimal del PIN de autorización del empleado."
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Hash PBKDF2-SHA256 del PIN de autorización del empleado."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indica si el empleado está activo para ser asignado."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación asignada por el servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización."
+        }
+      },
+      "required": ["ownerId", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Sucursal de Cafe Bizu.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "passcodeSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Salt criptográfico en hexadecimal para la contraseña de la sucursal."
+        },
+        "passcodeHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Hash PBKDF2-SHA256 en hexadecimal de la contraseña de la sucursal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "address", "active", "createdAt", "updatedAt"]
+    },
+    "DailyCut": {
+      "title": "DailyCut",
+      "description": "Corte de caja diario con control de dos turnos para una sucursal de Cafe Bizu.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shift1Manager": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "shift2Manager": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "shift1OpeningFund": {
+          "type": "number"
+        },
+        "shift2OpeningFund": {
+          "type": "number"
+        },
+        "shift1ActualCash": {
+          "type": "number"
+        },
+        "shift2ActualCash": {
+          "type": "number"
+        },
+        "shift1Counted": {
+          "type": "boolean"
+        },
+        "shift2Counted": {
+          "type": "boolean"
+        },
+        "observations": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["abierto", "cerrado"]
+        },
+        "closedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "closedAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "branchId",
+        "branchName",
+        "shift1Manager",
+        "shift2Manager",
+        "shift1OpeningFund",
+        "shift2OpeningFund",
+        "shift1ActualCash",
+        "shift2ActualCash",
+        "shift1Counted",
+        "shift2Counted",
+        "observations",
+        "status",
+        "closedBy",
+        "closedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Comanda individual de venta registrada en un turno.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cutId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["1", "2"]
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["efectivo", "tarjeta", "credito", "debito", "transferencia", "cupon", "otro"]
+        },
+        "paymentDetail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "posItemsJson": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 6000,
+          "description": "JSON compacto con detalle de productos, modificadores, descuento y pago cuando la venta proviene del Punto de Venta."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "cutId",
+        "folio",
+        "shift",
+        "time",
+        "description",
+        "paymentMethod",
+        "amount",
+        "createdAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Compra o gasto pagado con efectivo de la caja del turno.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cutId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["1", "2"]
+        },
+        "managerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "amount": {
+          "type": "number"
+        },
+        "receiptType": {
+          "type": "string",
+          "enum": ["ninguno", "foto", "documento", "nota"]
+        },
+        "receiptNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "receiptFileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "receiptMimeType": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "hasAttachment": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "cutId",
+        "folio",
+        "shift",
+        "managerName",
+        "time",
+        "concept",
+        "category",
+        "amount",
+        "receiptType",
+        "receiptNote",
+        "receiptFileName",
+        "receiptMimeType",
+        "hasAttachment",
+        "createdAt"
+      ]
+    },
+    "ExpenseReceipt": {
+      "title": "ExpenseReceipt",
+      "description": "Comprobante adjunto (foto comprimida o documento) de una compra de caja, cargado bajo demanda.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cutId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expenseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 450000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "cutId", "expenseId", "fileName", "mimeType", "dataUrl", "createdAt"]
+    },
+    "CashMovement": {
+      "title": "CashMovement",
+      "description": "Entradas/reposiciones, retiros parciales y depósitos en efectivo de la caja.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cutId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["1", "2"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["entrada", "retiro", "deposito"]
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "amount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "cutId", "shift", "type", "time", "concept", "amount", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Registro de administradores autorizados para reabrir cortes cerrados.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil de usuario registrado en BizuApp.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "email", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Producto del catálogo de Punto de Venta (importable desde SoftRestaurant o creado manualmente).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "price": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number",
+          "description": "Costo unitario de compra opcional para cálculo de margen y utilidad."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Existencia actual opcional en inventario."
+        },
+        "minStock": {
+          "type": "number",
+          "description": "Stock mínimo opcional para alertas de inventario bajo."
+        },
+        "trackStock": {
+          "type": "boolean",
+          "description": "Activa el descuento automático de stock al cobrar."
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "isIngredient": {
+          "type": "boolean",
+          "description": "Marca el producto como insumo/ingrediente de receta."
+        },
+        "unitLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "description": "Unidad de medida (pz, ml, g, kg, lt)."
+        },
+        "recipeJson": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 3000,
+          "description": "Receta de ingredientes que se descuentan automáticamente al vender."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16
+        },
+        "modifierGroupIds": {
+          "type": "array",
+          "description": "IDs de grupos de modificadores aplicables al producto (máximo 10)."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "branchId",
+        "sku",
+        "name",
+        "category",
+        "price",
+        "color",
+        "modifierGroupIds",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ModifierGroup": {
+      "title": "ModifierGroup",
+      "description": "Grupo reutilizable de modificadores de cafetería (tamaño, leche, extras).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "selectionType": {
+          "type": "string",
+          "enum": ["single", "multiple"]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "optionsJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 3000
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "selectionType",
+        "required",
+        "optionsJson",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PosAccount": {
+      "title": "PosAccount",
+      "description": "Cuenta abierta o cerrada del Punto de Venta (comanda, mesa u orden de servicio).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cutId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["abierta", "cerrada"] },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 12000 },
+        "discountType": { "type": "string", "enum": ["none", "percent", "amount"] },
+        "discountValue": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentsJson": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "linkedOrderIds": { "type": "array" },
+        "reopenedCount": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "openedAt": { "type": "string", "maxLength": 40 },
+        "closedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "cutId", "name", "customerId", "customerName",
+        "status", "itemsJson", "discountType", "discountValue", "paidAmount",
+        "paymentsJson", "linkedOrderIds", "reopenedCount", "notes", "openedAt",
+        "closedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Cartera simple de clientes con referencia de servicio e historial acumulado.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "visitsCount": { "type": "integer" },
+        "totalSpent": { "type": "number" },
+        "loyaltyPoints": { "type": "number" },
+        "storeCreditBalance": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "name", "phone", "reference", "notes",
+        "visitsCount", "totalSpent", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "Cotización de productos y servicios para clientes con impresión térmica y exportación visual.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "validUntil": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["borrador", "enviada", "aceptada", "vencida"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "customerEmail": { "type": "string", "maxLength": 120 },
+        "customerReference": { "type": "string", "maxLength": 80 },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 12000 },
+        "subtotal": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["none", "percent", "amount"] },
+        "discountValue": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "taxEnabled": { "type": "boolean" },
+        "taxRate": { "type": "number" },
+        "taxIncluded": { "type": "boolean" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "convertedAccountId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "folio", "date", "validUntil", "status",
+        "customerId", "customerName", "customerPhone", "customerEmail", "customerReference",
+        "itemsJson", "subtotal", "discountType", "discountValue", "discountAmount",
+        "taxEnabled", "taxRate", "taxIncluded", "taxAmount", "total", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Receivable": {
+      "title": "Receivable",
+      "description": "Cuenta por cobrar, crédito, fiado o apartado de cliente con historial de abonos.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "concept": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balance": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["pendiente", "parcial", "pagada", "vencida"] },
+        "paymentsJson": { "type": "string", "minLength": 2, "maxLength": 6000 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "folio", "customerId", "customerName", "customerPhone",
+        "concept", "totalAmount", "paidAmount", "balance", "dueDate", "status",
+        "paymentsJson", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Proveedor de mercancía e insumos para compras y reabastecimiento de inventario.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "contactName": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 50 },
+        "rfc": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "name", "contactName", "phone", "email",
+        "category", "rfc", "notes", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Registro de Kardex (entradas por compra, salidas por venta, mermas y ajustes físicos).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "type": { "type": "string", "enum": ["compra", "venta", "merma", "ajuste", "devolucion"] },
+        "quantityDelta": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 140 },
+        "operatorName": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "productId", "productName", "type", "quantityDelta",
+        "previousStock", "newStock", "unitCost", "totalCost", "supplierId", "supplierName",
+        "reason", "operatorName", "date", "time", "createdAt"
+      ]
+    },
+    "PrepTicket": {
+      "title": "PrepTicket",
+      "description": "Comanda de preparación para cocina, barra, taller o área de empaque (KDS).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cutId": { "type": "string", "maxLength": 128 },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "accountName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "customerName": { "type": "string", "maxLength": 80 },
+        "station": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pendiente", "preparando", "listo", "entregado"] },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 6000 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdTime": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "completedTime": { "type": "string", "maxLength": 5 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "cutId", "folio", "accountName", "customerName",
+        "station", "status", "itemsJson", "notes", "createdTime", "completedTime",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Bitácora inmutable de acciones sensibles autorizadas en caja, POS e inventario.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "enum": ["dueno", "encargado", "cajero"] },
+        "authorizedBy": { "type": "string", "maxLength": 80 },
+        "authorizerRole": { "type": "string", "enum": ["", "dueno", "encargado", "cajero"] },
+        "action": {
+          "type": "string",
+          "enum": [
+            "reapertura_cuenta", "descuento_pos", "eliminacion", "cierre_jornada",
+            "reapertura_jornada", "ajuste_inventario", "cotizacion_a_pos",
+            "abono_credito", "cfdi_registro", "cambio_operador",
+            "devolucion_parcial", "canje_lealtad", "checador_asistencia", "orden_compra",
+            "cancelar_producto_comandado", "cancelar_venta_cerrada", "cambiar_precio",
+            "eliminar_pago", "abrir_cajon_sin_venta"
+          ]
+        },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "reason": { "type": "string", "maxLength": 200 },
+        "referenceFolio": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "date", "time", "actorName", "actorRole",
+        "authorizedBy", "action", "detail", "amount", "createdAt"
+      ]
+    },
+    "CfdiInvoice": {
+      "title": "CfdiInvoice",
+      "description": "Control y solicitud de facturación electrónica CFDI 4.0 con datos fiscales SAT y folio UUID.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "ticketFolio": { "type": "string", "maxLength": 32 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "rfcReceptor": { "type": "string", "minLength": 12, "maxLength": 16 },
+        "razonSocial": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "regimenFiscal": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "codigoPostal": { "type": "string", "minLength": 5, "maxLength": 10 },
+        "usoCfdi": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "formaPago": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "metodoPago": { "type": "string", "enum": ["PUE", "PPD"] },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pendiente", "timbrada", "cancelada"] },
+        "uuidFiscal": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "folio", "ticketFolio", "date", "rfcReceptor",
+        "razonSocial", "regimenFiscal", "codigoPostal", "usoCfdi", "formaPago",
+        "metodoPago", "subtotal", "taxAmount", "total", "status", "uuidFiscal",
+        "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Promotion": {
+      "title": "Promotion",
+      "description": "Promoción automática de caja (2x1, descuento por porcentaje, combo fijo o Happy Hour).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["2x1", "percent_discount", "fixed_combo", "happy_hour"] },
+        "discountPercent": { "type": "number" },
+        "fixedAmount": { "type": "number" },
+        "minQty": { "type": "integer" },
+        "categoryFilter": { "type": "string", "maxLength": 50 },
+        "startHour": { "type": "string", "maxLength": 5 },
+        "endHour": { "type": "string", "maxLength": 5 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "name", "type", "discountPercent", "fixedAmount",
+        "minQty", "categoryFilter", "startHour", "endHour", "active", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Devolución parcial o total de venta con reembolso o saldo a favor y retorno de stock.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cutId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderFolio": { "type": "string", "maxLength": 32 },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 80 },
+        "refundMethod": { "type": "string", "enum": ["efectivo", "tarjeta", "transferencia", "saldo_favor"] },
+        "amount": { "type": "number" },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 6000 },
+        "restoredStock": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "operatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "cutId", "orderId", "orderFolio", "folio", "date", "time",
+        "customerId", "customerName", "refundMethod", "amount", "itemsJson",
+        "restoredStock", "reason", "operatorName", "createdAt"
+      ]
+    },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "Registro de asistencia (checador de entrada y salida de empleados).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "clockInTime": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "clockOutTime": { "type": "string", "maxLength": 5 },
+        "workedMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["en_turno", "completado"] },
+        "notes": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "employeeId", "employeeName", "date",
+        "clockInTime", "clockOutTime", "workedMinutes", "status", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "TipCommission": {
+      "title": "TipCommission",
+      "description": "Registro de propina o comisión asignada a un empleado.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cutId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["propina", "comision"] },
+        "amount": { "type": "number" },
+        "sourceFolio": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "cutId", "date", "time", "employeeId",
+        "employeeName", "type", "amount", "sourceFolio", "notes", "createdAt"
+      ]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Orden de compra a proveedores generada desde inventario o stock bajo.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "supplierPhone": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["borrador", "enviada", "recibida", "cancelada"] },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 12000 },
+        "totalCost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "folio", "date", "supplierId", "supplierName",
+        "supplierPhone", "status", "itemsJson", "totalCost", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "LiveEvent": {
+      "title": "LiveEvent",
+      "description": "Evento operativo en tiempo real para notificar movimientos a otros dispositivos abiertos de la misma cuenta y sucursal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceDeviceId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceDeviceLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "pos_sale", "cash_entry", "cash_exit", "open_account", "shift_cut",
+            "quote_credit", "inventory", "kitchen_kds", "staff_loyalty"
+          ]
+        },
+        "kind": { "type": "string", "enum": ["entrada", "salida", "cuenta", "alerta"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "amount": { "type": "number" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "sourceDeviceId", "sourceDeviceLabel", "actorName",
+        "category", "kind", "title", "message", "amount", "time", "createdAtMs", "createdAt"
+      ]
+    },
+    "SecuritySettings": {
+      "title": "SecuritySettings",
+      "description": "Configuración de contraseñas de dueño y permisos de acceso por rol y empleado a los cuadros de la pantalla de inicio.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerPasscodeSalt": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "ownerPasscodeHash": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-f0-9]+$" },
+        "requireUserSelectOnUnlock": { "type": "boolean" },
+        "rolePermissionsJson": { "type": "string", "minLength": 2, "maxLength": 16000 },
+        "employeePermissionsJson": { "type": "string", "minLength": 2, "maxLength": 24000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "requireUserSelectOnUnlock", "rolePermissionsJson", "employeePermissionsJson", "updatedAt"
+      ]
+    },
+    "FloorTable": {
+      "title": "FloorTable",
+      "description": "Mesa configurable del plano de salón (Salón, Terraza, Barra) vinculada en tiempo real con cuentas abiertas del POS.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "zone": { "type": "string", "minLength": 1, "maxLength": 36 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "shape": { "type": "string", "enum": ["square", "round", "rect"] },
+        "capacity": { "type": "number" },
+        "status": { "type": "string", "enum": ["libre", "ocupada", "cuenta_pedida", "sucia"] },
+        "waiterName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "accountId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "openedAt": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "activeCourse": { "type": "string", "enum": ["", "bebidas", "1er_tiempo", "2do_tiempo", "postre"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "name", "zone", "x", "y", "shape", "capacity",
+        "status", "waiterName", "accountId", "openedAt", "activeCourse", "createdAt", "updatedAt"
+      ]
+    },
+    "DeliveryOrder": {
+      "title": "DeliveryOrder",
+      "description": "Pedidos entrantes de plataformas de delivery (Uber Eats, Rappi, DiDi Food) con comisiones y vínculo al corte diario.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["uber_eats", "rappi", "didi_food"] },
+        "externalFolio": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customerPhone": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "deliveryAddress": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "itemsJson": { "type": "string", "minLength": 2, "maxLength": 8000 },
+        "subtotal": { "type": "number" },
+        "commissionPercent": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["entrante", "aceptado", "preparando", "enviado", "cancelado"] },
+        "linkedCutId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "linkedOrderId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "branchId", "platform", "externalFolio", "customerName", "customerPhone",
+        "deliveryAddress", "itemsJson", "subtotal", "commissionPercent", "commissionAmount",
+        "netAmount", "status", "linkedCutId", "linkedOrderId", "notes", "date", "time",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Base de datos de empleados con rol y PIN opcional."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Sucursales registradas."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo de productos y servicios para Punto de Venta con inventario base."
+    },
+    "/modifierGroups/{groupId}": {
+      "schema": { "$ref": "#/entities/ModifierGroup" },
+      "description": "Grupos reutilizables de modificadores."
+    },
+    "/posAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/PosAccount" },
+      "description": "Cuentas abiertas y cerradas del Punto de Venta."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Directorio de clientes y referencias."
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quote" },
+      "description": "Cotizaciones guardadas de productos y servicios para clientes."
+    },
+    "/receivables/{receivableId}": {
+      "schema": { "$ref": "#/entities/Receivable" },
+      "description": "Cuentas por cobrar, créditos, fiados y apartados de clientes."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Directorio de proveedores de mercancía e insumos."
+    },
+    "/inventoryMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/InventoryMovement" },
+      "description": "Kardex de movimientos de inventario."
+    },
+    "/prepTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/PrepTicket" },
+      "description": "Comandas de preparación para cocina, barra, taller o empaque."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Bitácora de auditoría de acciones sensibles."
+    },
+    "/cfdiInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/CfdiInvoice" },
+      "description": "Solicitudes y control de facturación electrónica CFDI 4.0."
+    },
+    "/promotions/{promotionId}": {
+      "schema": { "$ref": "#/entities/Promotion" },
+      "description": "Promociones, combos y reglas de descuento automático en POS."
+    },
+    "/refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/Refund" },
+      "description": "Devoluciones parciales o totales y reembolsos/saldo a favor."
+    },
+    "/attendanceLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AttendanceLog" },
+      "description": "Checador de entrada y salida de empleados."
+    },
+    "/tipCommissions/{entryId}": {
+      "schema": { "$ref": "#/entities/TipCommission" },
+      "description": "Registro de propinas y comisiones por empleado."
+    },
+    "/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Órdenes de compra a proveedores."
+    },
+    "/liveEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LiveEvent" },
+      "description": "Eventos en vivo de movimientos para notificar únicamente a los otros dispositivos abiertos."
+    },
+    "/securitySettings/{ownerId}": {
+      "schema": { "$ref": "#/entities/SecuritySettings" },
+      "description": "Contraseña maestra cifrada del dueño y permisos individuales de cuadros de inicio por rol y empleado."
+    },
+    "/floorTables/{tableId}": {
+      "schema": { "$ref": "#/entities/FloorTable" },
+      "description": "Mesas del mapa interactivo de salón por sucursal, con zona, coordenadas, capacidad y estado operativo en vivo."
+    },
+    "/deliveryOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/DeliveryOrder" },
+      "description": "Pedidos entrantes y seguimiento de apps de delivery (Uber Eats, Rappi, DiDi Food) por sucursal."
+    },
+    "/dailyCuts/{cutId}": {
+      "schema": { "$ref": "#/entities/DailyCut" },
+      "description": "Cortes de caja diarios con control de dos turnos."
+    },
+    "/dailyCuts/{cutId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Comandas individuales de venta por turno."
+    },
+    "/dailyCuts/{cutId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Compras y gastos pagados con efectivo de caja."
+    },
+    "/dailyCuts/{cutId}/receipts/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseReceipt" },
+      "description": "Comprobantes adjuntos (foto/documento) vinculados atómicamente a un gasto."
+    },
+    "/dailyCuts/{cutId}/cashMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/CashMovement" },
+      "description": "Entradas/reposiciones, retiros parciales y depósitos en efectivo."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Administradores autorizados."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Base de datos de usuarios registrados en BizuApp."
+    }
+  }
+}

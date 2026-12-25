@@ -1,0 +1,22 @@
+{
+  "appId": "com.cafebizu.bizuapp",
+  "appName": "BizuApp",
+  "webDir": "www",
+  "server": {
+    "url": "https://ais-pre-jeajkcjggjmxvzlpn4dx5q-657257266225.us-east1.run.app",
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.firebaseapp.com",
+      "accounts.google.com",
+      "*.google.com",
+      "*.googleapis.com",
+      "*.gstatic.com",
+      "*.run.app"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#120408",
+    "allowMixedContent": false
+  }
+}

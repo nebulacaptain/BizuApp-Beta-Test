@@ -1,0 +1,1129 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  :root[data-theme="cyberpunk"] {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Palette 1 (Default): Cyberpunk HUD Negro a Rojo */
+    --bg-canvas: #050305;
+    --bg-surface: #11070a;
+    --bg-subtle: #1a0b10;
+    --bg-elevated: #261017;
+    --bg-sidebar: #080406;
+    --bg-input: #0d0608;
+    --bg-hover: #290e16;
+
+    --border-subtle: rgba(255, 42, 75, 0.24);
+    --border-strong: rgba(255, 42, 75, 0.48);
+    --border-sidebar: rgba(255, 42, 75, 0.22);
+
+    --text-primary: #FAFAFA;
+    --text-secondary: #DEC9CE;
+    --text-muted: #A68A91;
+    --text-sidebar: #F5EFEF;
+    --text-sidebar-muted: #A88D93;
+
+    --accent-primary: #FF2E4C;
+    --accent-primary-hover: #E11D3B;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: rgba(255, 46, 76, 0.16);
+    --accent-primary-border: rgba(255, 46, 76, 0.5);
+
+    --accent-secondary: #38E8FF;
+    --accent-secondary-soft: rgba(56, 232, 255, 0.13);
+    --accent-secondary-border: rgba(56, 232, 255, 0.42);
+
+    --status-ok: #34D399;
+    --status-ok-bg: rgba(52, 211, 153, 0.12);
+    --status-ok-border: rgba(52, 211, 153, 0.36);
+
+    --status-warn: #FBBF24;
+    --status-warn-bg: rgba(251, 191, 36, 0.12);
+    --status-warn-border: rgba(251, 191, 36, 0.36);
+
+    --status-danger: #FDA4AF;
+    --status-danger-bg: rgba(244, 63, 94, 0.16);
+    --status-danger-border: rgba(251, 113, 133, 0.45);
+
+    --cyber-glow: 0 0 22px rgba(255, 46, 76, 0.36);
+    --cyber-purple-glow: 0 12px 32px -16px rgba(190, 18, 42, 0.44);
+
+    /* Gradiente Cyberpunk de Rojo Carmesí a Negro Profundo */
+    --bg-futuristic:
+      radial-gradient(ellipse 92% 56% at 50% -6%, rgba(225, 24, 52, 0.56) 0%, rgba(140, 12, 32, 0.3) 42%, transparent 74%),
+      radial-gradient(ellipse 58% 46% at 8% 12%, rgba(195, 16, 42, 0.34) 0%, transparent 64%),
+      radial-gradient(ellipse 56% 44% at 94% 14%, rgba(165, 14, 38, 0.3) 0%, transparent 62%),
+      linear-gradient(180deg, #570614 0%, #26040a 30%, #0d0306 66%, #030204 100%);
+    --cyber-pattern-stroke: rgba(255, 46, 76, 0.14);
+    --topbar-glass: rgba(14, 4, 7, 0.84);
+    --topbar-edge: rgba(255, 46, 76, 0.48);
+    --tile-bg: rgba(14, 6, 9, 0.74);
+    --tile-hover-bg: rgba(48, 10, 18, 0.88);
+    --tile-border: rgba(255, 46, 76, 0.36);
+    --tile-hover-border: rgba(56, 232, 255, 0.82);
+    --tile-hover-shadow: 0 0 28px -6px rgba(255, 46, 76, 0.54), inset 0 0 24px -10px rgba(56, 232, 255, 0.22);
+    color-scheme: dark;
+  }
+
+  /* Skin Legacy: Minimalista ultra clara y fácil de entender (accesible para todas las edades y PCs básicas) */
+  :root[data-theme="legacy"] {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --bg-canvas: #F3F5F8;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F8FAFC;
+    --bg-elevated: #EDF2F7;
+    --bg-sidebar: #1E293B;
+    --bg-input: #FFFFFF;
+    --bg-hover: #EFF6FF;
+
+    --border-subtle: #CBD5E1;
+    --border-strong: #94A3B8;
+    --border-sidebar: #334155;
+
+    --text-primary: #0F172A;
+    --text-secondary: #1E293B;
+    --text-muted: #475569;
+    --text-sidebar: #FFFFFF;
+    --text-sidebar-muted: #CBD5E1;
+
+    --accent-primary: #1D4ED8;
+    --accent-primary-hover: #1E40AF;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: #DBEAFE;
+    --accent-primary-border: #93C5FD;
+
+    --accent-secondary: #0F766E;
+    --accent-secondary-soft: #CCFBF1;
+    --accent-secondary-border: #5EEAD4;
+
+    --status-ok: #15803D;
+    --status-ok-bg: #DCFCE7;
+    --status-ok-border: #86EFAC;
+
+    --status-warn: #B45309;
+    --status-warn-bg: #FEF3C7;
+    --status-warn-border: #FCD34D;
+
+    --status-danger: #B91C1C;
+    --status-danger-bg: #FEE2E2;
+    --status-danger-border: #FCA5A5;
+
+    --cyber-glow: none;
+    --cyber-purple-glow: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+    --bg-futuristic: none;
+    --cyber-pattern-stroke: transparent;
+    --topbar-glass: #FFFFFF;
+    --topbar-edge: #CBD5E1;
+    --tile-bg: #FFFFFF;
+    --tile-hover-bg: #EFF6FF;
+    --tile-border: #CBD5E1;
+    --tile-hover-border: #1D4ED8;
+    --tile-hover-shadow: 0 4px 12px rgba(29, 78, 216, 0.14);
+    color-scheme: light;
+  }
+
+  /* Palette 2: Espresso Clásico (Claro) */
+  :root[data-theme="espresso"] {
+    --bg-canvas: #F7F6F3;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #FAF9F7;
+    --bg-elevated: #F0EDE8;
+    --bg-sidebar: #1B1917;
+    --bg-input: #FFFFFF;
+    --bg-hover: #F3F1EC;
+
+    --border-subtle: #E5E2DC;
+    --border-strong: #D6D3CD;
+    --border-sidebar: #2E2A26;
+
+    --text-primary: #1A1816;
+    --text-secondary: #44403C;
+    --text-muted: #78716C;
+    --text-sidebar: #F5F5F4;
+    --text-sidebar-muted: #A8A29E;
+
+    --accent-primary: #1E4D3B;
+    --accent-primary-hover: #163A2C;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: #F0F7F4;
+    --accent-primary-border: #C6DFD3;
+
+    --accent-secondary: #57534E;
+    --accent-secondary-soft: #F0EDE8;
+    --accent-secondary-border: #D6D3CD;
+
+    --status-ok: #15803D;
+    --status-ok-bg: #F0FDF4;
+    --status-ok-border: #BBF7D0;
+
+    --status-warn: #B45309;
+    --status-warn-bg: #FFFBEB;
+    --status-warn-border: #FDE68A;
+
+    --status-danger: #B91C1C;
+    --status-danger-bg: #FEF2F2;
+    --status-danger-border: #FECACA;
+
+    --cyber-glow: none;
+    --cyber-purple-glow: none;
+
+    --bg-futuristic:
+      radial-gradient(ellipse 75% 50% at 12% 0%, rgba(30, 77, 59, 0.11) 0%, transparent 60%),
+      radial-gradient(ellipse 65% 48% at 90% 10%, rgba(14, 165, 233, 0.08) 0%, transparent 56%),
+      radial-gradient(ellipse 70% 55% at 50% 100%, rgba(120, 113, 108, 0.09) 0%, transparent 64%),
+      linear-gradient(155deg, #f8faf9 0%, #f1f4f3 50%, #ecefe9 100%);
+    --cyber-pattern-stroke: rgba(30, 77, 59, 0.09);
+    --topbar-glass: rgba(255, 255, 255, 0.82);
+    --topbar-edge: rgba(30, 77, 59, 0.16);
+    --tile-bg: rgba(255, 255, 255, 0.78);
+    --tile-hover-bg: rgba(255, 255, 255, 0.96);
+    --tile-border: rgba(30, 77, 59, 0.14);
+    --tile-hover-border: rgba(30, 77, 59, 0.45);
+    --tile-hover-shadow: 0 18px 36px -18px rgba(30, 77, 59, 0.22), 0 0 0 1px rgba(30, 77, 59, 0.18);
+    color-scheme: light;
+  }
+
+  /* Palette 3: Noche Matcha (Oscuro Orgánico) */
+  :root[data-theme="matcha"] {
+    --bg-canvas: #0D1210;
+    --bg-surface: #141C19;
+    --bg-subtle: #1B2622;
+    --bg-elevated: #23312C;
+    --bg-sidebar: #0A0F0D;
+    --bg-input: #101714;
+    --bg-hover: #1E2B26;
+
+    --border-subtle: #263630;
+    --border-strong: #374F46;
+    --border-sidebar: #1F2E28;
+
+    --text-primary: #EFF5F2;
+    --text-secondary: #BDD0C7;
+    --text-muted: #849E92;
+    --text-sidebar: #EFF5F2;
+    --text-sidebar-muted: #8BA398;
+
+    --accent-primary: #4ADE80;
+    --accent-primary-hover: #22C55E;
+    --accent-primary-fg: #072011;
+    --accent-primary-soft: rgba(74, 222, 128, 0.12);
+    --accent-primary-border: rgba(74, 222, 128, 0.34);
+
+    --accent-secondary: #D4B996;
+    --accent-secondary-soft: rgba(212, 185, 150, 0.14);
+    --accent-secondary-border: rgba(212, 185, 150, 0.32);
+
+    --status-ok: #4ADE80;
+    --status-ok-bg: rgba(74, 222, 128, 0.11);
+    --status-ok-border: rgba(74, 222, 128, 0.35);
+
+    --status-warn: #FBBF24;
+    --status-warn-bg: rgba(251, 191, 36, 0.12);
+    --status-warn-border: rgba(251, 191, 36, 0.35);
+
+    --status-danger: #F87171;
+    --status-danger-bg: rgba(248, 113, 113, 0.12);
+    --status-danger-border: rgba(248, 113, 113, 0.35);
+
+    --cyber-glow: none;
+    --cyber-purple-glow: none;
+
+    --bg-futuristic:
+      radial-gradient(ellipse 78% 52% at 18% 0%, rgba(74, 222, 128, 0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 68% 50% at 88% 12%, rgba(20, 184, 166, 0.16) 0%, transparent 58%),
+      radial-gradient(ellipse 65% 52% at 50% 100%, rgba(212, 185, 150, 0.11) 0%, transparent 62%),
+      linear-gradient(155deg, #070d0b 0%, #0d1915 48%, #091314 100%);
+    --cyber-pattern-stroke: rgba(74, 222, 128, 0.11);
+    --topbar-glass: rgba(10, 16, 14, 0.78);
+    --topbar-edge: rgba(74, 222, 128, 0.22);
+    --tile-bg: rgba(18, 29, 25, 0.66);
+    --tile-hover-bg: rgba(26, 42, 36, 0.86);
+    --tile-border: rgba(74, 222, 128, 0.18);
+    --tile-hover-border: rgba(74, 222, 128, 0.56);
+    --tile-hover-shadow: 0 18px 42px -18px rgba(74, 222, 128, 0.26), 0 0 0 1px rgba(74, 222, 128, 0.22);
+    color-scheme: dark;
+  }
+
+  /* Palette 4: Violeta Eléctrico (Claro Vibrante) */
+  :root[data-theme="violeta"] {
+    --bg-canvas: #F5F3FF;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #FAF8FF;
+    --bg-elevated: #EDE9FE;
+    --bg-sidebar: #1E1038;
+    --bg-input: #FFFFFF;
+    --bg-hover: #F3EEFF;
+
+    --border-subtle: #DDD6FE;
+    --border-strong: #C4B5FD;
+    --border-sidebar: #321C5C;
+
+    --text-primary: #1E1338;
+    --text-secondary: #4C3B75;
+    --text-muted: #6E5D96;
+    --text-sidebar: #F5F3FF;
+    --text-sidebar-muted: #B8A5E3;
+
+    --accent-primary: #7C3AED;
+    --accent-primary-hover: #6D28D9;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: #F3E8FF;
+    --accent-primary-border: #D8B4FE;
+
+    --accent-secondary: #059669;
+    --accent-secondary-soft: #ECFDF5;
+    --accent-secondary-border: #A7F3D0;
+
+    --status-ok: #047857;
+    --status-ok-bg: #ECFDF5;
+    --status-ok-border: #A7F3D0;
+
+    --status-warn: #B45309;
+    --status-warn-bg: #FFFBEB;
+    --status-warn-border: #FDE68A;
+
+    --status-danger: #BE123C;
+    --status-danger-bg: #FFF1F2;
+    --status-danger-border: #FECDD3;
+
+    --cyber-glow: none;
+    --cyber-purple-glow: none;
+
+    --bg-futuristic:
+      radial-gradient(ellipse 80% 52% at 14% 0%, rgba(124, 58, 237, 0.15) 0%, transparent 60%),
+      radial-gradient(ellipse 68% 50% at 88% 8%, rgba(6, 182, 212, 0.13) 0%, transparent 56%),
+      radial-gradient(ellipse 70% 52% at 50% 100%, rgba(167, 139, 250, 0.14) 0%, transparent 62%),
+      linear-gradient(155deg, #f8f7ff 0%, #f1edff 48%, #edf7fb 100%);
+    --cyber-pattern-stroke: rgba(124, 58, 237, 0.1);
+    --topbar-glass: rgba(255, 255, 255, 0.82);
+    --topbar-edge: rgba(124, 58, 237, 0.18);
+    --tile-bg: rgba(255, 255, 255, 0.78);
+    --tile-hover-bg: rgba(255, 255, 255, 0.96);
+    --tile-border: rgba(124, 58, 237, 0.16);
+    --tile-hover-border: rgba(124, 58, 237, 0.48);
+    --tile-hover-shadow: 0 18px 38px -18px rgba(124, 58, 237, 0.24), 0 0 0 1px rgba(124, 58, 237, 0.18);
+    color-scheme: light;
+  }
+
+  /* Palette 5: Ámbar Tostado (Oscuro Cobre & Café) */
+  :root[data-theme="ambar"] {
+    --bg-canvas: #120E0C;
+    --bg-surface: #1C1613;
+    --bg-subtle: #241C18;
+    --bg-elevated: #2F251F;
+    --bg-sidebar: #0E0B09;
+    --bg-input: #171210;
+    --bg-hover: #29201B;
+
+    --border-subtle: #352922;
+    --border-strong: #4F3D32;
+    --border-sidebar: #2B211B;
+
+    --text-primary: #FAF5F0;
+    --text-secondary: #D9C9BC;
+    --text-muted: #A38F80;
+    --text-sidebar: #FAF5F0;
+    --text-sidebar-muted: #A69283;
+
+    --accent-primary: #F59E0B;
+    --accent-primary-hover: #D97706;
+    --accent-primary-fg: #1A1002;
+    --accent-primary-soft: rgba(245, 158, 11, 0.14);
+    --accent-primary-border: rgba(245, 158, 11, 0.36);
+
+    --accent-secondary: #FB923C;
+    --accent-secondary-soft: rgba(251, 146, 60, 0.14);
+    --accent-secondary-border: rgba(251, 146, 60, 0.34);
+
+    --status-ok: #34D399;
+    --status-ok-bg: rgba(52, 211, 153, 0.12);
+    --status-ok-border: rgba(52, 211, 153, 0.35);
+
+    --status-warn: #FBBF24;
+    --status-warn-bg: rgba(251, 191, 36, 0.14);
+    --status-warn-border: rgba(251, 191, 36, 0.36);
+
+    --status-danger: #FB7185;
+    --status-danger-bg: rgba(251, 113, 133, 0.13);
+    --status-danger-border: rgba(251, 113, 133, 0.36);
+
+    --cyber-glow: none;
+    --cyber-purple-glow: none;
+
+    --bg-futuristic:
+      radial-gradient(ellipse 76% 52% at 16% 0%, rgba(245, 158, 11, 0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 64% 48% at 88% 12%, rgba(234, 88, 12, 0.14) 0%, transparent 56%),
+      radial-gradient(ellipse 68% 52% at 50% 100%, rgba(56, 189, 248, 0.08) 0%, transparent 62%),
+      linear-gradient(155deg, #0d0907 0%, #19120e 48%, #100e12 100%);
+    --cyber-pattern-stroke: rgba(245, 158, 11, 0.11);
+    --topbar-glass: rgba(16, 12, 10, 0.8);
+    --topbar-edge: rgba(245, 158, 11, 0.24);
+    --tile-bg: rgba(28, 22, 19, 0.68);
+    --tile-hover-bg: rgba(42, 33, 28, 0.88);
+    --tile-border: rgba(245, 158, 11, 0.18);
+    --tile-hover-border: rgba(245, 158, 11, 0.56);
+    --tile-hover-shadow: 0 18px 42px -18px rgba(245, 158, 11, 0.25), 0 0 0 1px rgba(245, 158, 11, 0.2);
+    color-scheme: dark;
+  }
+
+  /* Palette 6: Neón Tokio (Magenta & Cian Eléctrico) */
+  :root[data-theme="neon-tokyo"] {
+    --bg-canvas: #07040F;
+    --bg-surface: #120A22;
+    --bg-subtle: #1B1033;
+    --bg-elevated: #271747;
+    --bg-sidebar: #090514;
+    --bg-input: #0F081D;
+    --bg-hover: #241440;
+
+    --border-subtle: rgba(244, 63, 94, 0.24);
+    --border-strong: rgba(34, 211, 238, 0.42);
+    --border-sidebar: rgba(244, 63, 94, 0.2);
+
+    --text-primary: #F8F5FF;
+    --text-secondary: #D4C8EA;
+    --text-muted: #9A8AB8;
+    --text-sidebar: #F4EFFF;
+    --text-sidebar-muted: #9E8EC0;
+
+    --accent-primary: #F43F5E;
+    --accent-primary-hover: #E11D48;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: rgba(244, 63, 94, 0.16);
+    --accent-primary-border: rgba(244, 63, 94, 0.48);
+
+    --accent-secondary: #22D3EE;
+    --accent-secondary-soft: rgba(34, 211, 238, 0.14);
+    --accent-secondary-border: rgba(34, 211, 238, 0.44);
+
+    --status-ok: #34D399;
+    --status-ok-bg: rgba(52, 211, 153, 0.12);
+    --status-ok-border: rgba(52, 211, 153, 0.36);
+
+    --status-warn: #FBBF24;
+    --status-warn-bg: rgba(251, 191, 36, 0.12);
+    --status-warn-border: rgba(251, 191, 36, 0.36);
+
+    --status-danger: #FDA4AF;
+    --status-danger-bg: rgba(244, 63, 94, 0.16);
+    --status-danger-border: rgba(251, 113, 133, 0.45);
+
+    --cyber-glow: 0 0 22px rgba(244, 63, 94, 0.34);
+    --cyber-purple-glow: 0 12px 32px -16px rgba(34, 211, 238, 0.24);
+
+    --bg-futuristic:
+      radial-gradient(ellipse 90% 56% at 50% -6%, rgba(219, 39, 119, 0.46) 0%, rgba(88, 28, 135, 0.28) 44%, transparent 74%),
+      radial-gradient(ellipse 56% 46% at 92% 16%, rgba(34, 211, 238, 0.24) 0%, transparent 62%),
+      radial-gradient(ellipse 54% 44% at 8% 14%, rgba(244, 63, 94, 0.26) 0%, transparent 60%),
+      linear-gradient(180deg, #35082d 0%, #160824 34%, #090514 68%, #040308 100%);
+    --cyber-pattern-stroke: rgba(34, 211, 238, 0.13);
+    --topbar-glass: rgba(13, 6, 26, 0.84);
+    --topbar-edge: rgba(244, 63, 94, 0.44);
+    --tile-bg: rgba(17, 9, 32, 0.74);
+    --tile-hover-bg: rgba(38, 15, 58, 0.88);
+    --tile-border: rgba(244, 63, 94, 0.32);
+    --tile-hover-border: rgba(34, 211, 238, 0.82);
+    --tile-hover-shadow: 0 0 28px -6px rgba(244, 63, 94, 0.48), inset 0 0 24px -10px rgba(34, 211, 238, 0.24);
+    color-scheme: dark;
+  }
+
+  /* Palette 7: Cobalto Lunar (Azul Zafiro & Hielo) */
+  :root[data-theme="cobalto"] {
+    --bg-canvas: #040814;
+    --bg-surface: #0A1328;
+    --bg-subtle: #101D3B;
+    --bg-elevated: #172952;
+    --bg-sidebar: #060C1C;
+    --bg-input: #081022;
+    --bg-hover: #142447;
+
+    --border-subtle: rgba(56, 189, 248, 0.22);
+    --border-strong: rgba(59, 130, 246, 0.45);
+    --border-sidebar: rgba(56, 189, 248, 0.18);
+
+    --text-primary: #F8FAFC;
+    --text-secondary: #CBD5E1;
+    --text-muted: #8FA3BF;
+    --text-sidebar: #F1F5F9;
+    --text-sidebar-muted: #94A3B8;
+
+    --accent-primary: #2563EB;
+    --accent-primary-hover: #1D4ED8;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: rgba(37, 99, 235, 0.18);
+    --accent-primary-border: rgba(59, 130, 246, 0.48);
+
+    --accent-secondary: #38BDF8;
+    --accent-secondary-soft: rgba(56, 189, 248, 0.15);
+    --accent-secondary-border: rgba(56, 189, 248, 0.44);
+
+    --status-ok: #34D399;
+    --status-ok-bg: rgba(52, 211, 153, 0.12);
+    --status-ok-border: rgba(52, 211, 153, 0.36);
+
+    --status-warn: #FBBF24;
+    --status-warn-bg: rgba(251, 191, 36, 0.12);
+    --status-warn-border: rgba(251, 191, 36, 0.36);
+
+    --status-danger: #FB7185;
+    --status-danger-bg: rgba(251, 113, 133, 0.14);
+    --status-danger-border: rgba(251, 113, 133, 0.42);
+
+    --cyber-glow: 0 0 22px rgba(37, 99, 235, 0.36);
+    --cyber-purple-glow: 0 12px 32px -16px rgba(56, 189, 248, 0.22);
+
+    --bg-futuristic:
+      radial-gradient(ellipse 92% 58% at 50% -6%, rgba(37, 99, 235, 0.52) 0%, rgba(14, 116, 144, 0.24) 44%, transparent 74%),
+      radial-gradient(ellipse 56% 46% at 92% 14%, rgba(56, 189, 248, 0.26) 0%, transparent 62%),
+      radial-gradient(ellipse 54% 44% at 8% 12%, rgba(29, 78, 216, 0.28) 0%, transparent 60%),
+      linear-gradient(180deg, #0b2457 0%, #081533 34%, #050c1d 68%, #02050c 100%);
+    --cyber-pattern-stroke: rgba(56, 189, 248, 0.14);
+    --topbar-glass: rgba(6, 12, 28, 0.84);
+    --topbar-edge: rgba(56, 189, 248, 0.42);
+    --tile-bg: rgba(9, 19, 40, 0.74);
+    --tile-hover-bg: rgba(17, 36, 74, 0.88);
+    --tile-border: rgba(59, 130, 246, 0.34);
+    --tile-hover-border: rgba(56, 189, 248, 0.84);
+    --tile-hover-shadow: 0 0 28px -6px rgba(37, 99, 235, 0.5), inset 0 0 24px -10px rgba(56, 189, 248, 0.24);
+    color-scheme: dark;
+  }
+
+  /* Palette 8: Titanio Blanco (Claro Futurista con Rojo Táctico) */
+  :root[data-theme="titanio"] {
+    --bg-canvas: #EEF2F6;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F8FAFC;
+    --bg-elevated: #E2E8F0;
+    --bg-sidebar: #0F172A;
+    --bg-input: #FFFFFF;
+    --bg-hover: #F1F5F9;
+
+    --border-subtle: #CBD5E1;
+    --border-strong: #94A3B8;
+    --border-sidebar: #1E293B;
+
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-muted: #64748B;
+    --text-sidebar: #F8FAFC;
+    --text-sidebar-muted: #94A3B8;
+
+    --accent-primary: #DC2626;
+    --accent-primary-hover: #B91C1C;
+    --accent-primary-fg: #FFFFFF;
+    --accent-primary-soft: rgba(220, 38, 38, 0.1);
+    --accent-primary-border: rgba(220, 38, 38, 0.35);
+
+    --accent-secondary: #0284C7;
+    --accent-secondary-soft: rgba(2, 132, 199, 0.1);
+    --accent-secondary-border: rgba(2, 132, 199, 0.35);
+
+    --status-ok: #047857;
+    --status-ok-bg: #ECFDF5;
+    --status-ok-border: #A7F3D0;
+
+    --status-warn: #B45309;
+    --status-warn-bg: #FFFBEB;
+    --status-warn-border: #FDE68A;
+
+    --status-danger: #BE123C;
+    --status-danger-bg: #FFF1F2;
+    --status-danger-border: #FECDD3;
+
+    --cyber-glow: 0 8px 20px -10px rgba(220, 38, 38, 0.28);
+    --cyber-purple-glow: 0 10px 26px -16px rgba(15, 23, 42, 0.16);
+
+    --bg-futuristic:
+      radial-gradient(ellipse 88% 52% at 50% -6%, rgba(220, 38, 38, 0.14) 0%, rgba(148, 163, 184, 0.14) 46%, transparent 74%),
+      radial-gradient(ellipse 56% 44% at 92% 14%, rgba(2, 132, 199, 0.12) 0%, transparent 60%),
+      linear-gradient(180deg, #e5ebf2 0%, #f1f5f9 36%, #f8fafc 74%, #e2e8f0 100%);
+    --cyber-pattern-stroke: rgba(15, 23, 42, 0.08);
+    --topbar-glass: rgba(255, 255, 255, 0.86);
+    --topbar-edge: rgba(220, 38, 38, 0.26);
+    --tile-bg: rgba(255, 255, 255, 0.82);
+    --tile-hover-bg: rgba(255, 255, 255, 0.98);
+    --tile-border: rgba(15, 23, 42, 0.16);
+    --tile-hover-border: rgba(220, 38, 38, 0.56);
+    --tile-hover-shadow: 0 16px 34px -16px rgba(220, 38, 38, 0.24), 0 0 0 1px rgba(220, 38, 38, 0.18);
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Theme utility helpers (GPU-optimized: solid/high-opacity surfaces without per-card backdrop blur) */
+.bizu-card {
+  background-color: var(--bg-surface);
+  background-color: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--cyber-purple-glow);
+}
+
+.bizu-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.bizu-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.bizu-input::placeholder {
+  color: var(--text-muted);
+}
+
+.bizu-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary-soft);
+}
+
+.bizu-input:disabled {
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+.bizu-btn-primary {
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-fg);
+  box-shadow: var(--cyber-glow);
+  transition: background-color 160ms ease, transform 160ms ease, opacity 160ms ease;
+}
+
+.bizu-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
+.bizu-btn-secondary {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.bizu-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-secondary);
+}
+
+/* Fondo temático Cyberpunk con gradiente (sin background-attachment: fixed para evitar repintados GPU) */
+.bizu-futuristic-canvas {
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-futuristic);
+}
+
+/* Barra superior HUD estilo videojuego Cyberpunk */
+.bizu-topbar-glass {
+  background-color: var(--topbar-glass);
+  border-bottom: 1px solid var(--topbar-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 34px -14px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.bizu-topbar-glass::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--accent-primary) 0%,
+    var(--accent-primary) 18%,
+    transparent 34%,
+    var(--accent-secondary) 50%,
+    transparent 66%,
+    var(--accent-primary) 82%,
+    var(--accent-primary) 100%
+  );
+  opacity: 0.85;
+}
+
+/* Textura sutil de líneas HUD */
+.bizu-hud-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(255, 255, 255, 0.022) 3px,
+    rgba(255, 255, 255, 0.022) 4px
+  );
+}
+
+/* Botón y marco con esquinas biseladas a 45° estilo HUD Cyberpunk */
+.bizu-hud-bevel {
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+}
+
+.bizu-hud-clock-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-elevated) 92%, transparent) 0%,
+    color-mix(in srgb, var(--bg-surface) 98%, transparent) 100%
+  );
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 6px 16px -10px rgba(0, 0, 0, 0.55);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.bizu-hud-clock-frame::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-primary) 35%,
+    var(--accent-secondary) 65%,
+    transparent 100%
+  );
+  opacity: 0.7;
+}
+
+.bizu-hud-clock-frame:hover {
+  border-color: var(--accent-secondary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 20px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* Módulos cuadrados del menú principal estilo HUD Cyberpunk */
+.bizu-menu-tile {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--tile-bg);
+  border: 1px solid var(--tile-border);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% 100%,
+    14px 100%,
+    0 calc(100% - 14px)
+  );
+  transition:
+    transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 170ms ease,
+    border-color 170ms ease,
+    box-shadow 190ms ease;
+}
+
+.bizu-menu-tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 2px;
+  background: var(--accent-primary);
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.bizu-menu-tile::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 28px;
+  height: 2px;
+  background: var(--accent-primary);
+  opacity: 0.7;
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.bizu-menu-tile:hover {
+  transform: translateY(-3px);
+  background-color: var(--tile-hover-bg);
+  border-color: var(--tile-hover-border);
+  box-shadow: var(--tile-hover-shadow);
+}
+
+.bizu-menu-tile:hover::before,
+.bizu-menu-tile:hover::after {
+  width: 56px;
+  background: var(--accent-secondary);
+}
+
+.bizu-menu-tile:active {
+  transform: translateY(-1px) scale(0.985);
+}
+
+/* Tipografía Cyberpunk para el nombre de marca */
+.font-brand-cyber {
+  font-family: 'Orbitron', var(--font-display);
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+:root[data-theme="cyberpunk"] .font-brand-cyber,
+:root[data-theme="neon-tokyo"] .font-brand-cyber {
+  text-shadow:
+    0 0 14px color-mix(in srgb, var(--accent-primary) 55%, transparent),
+    1px 0 0 color-mix(in srgb, var(--accent-secondary) 48%, transparent);
+}
+
+/* Animación del panel lateral deslizable en móvil */
+@keyframes bizuDrawerFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bizuDrawerSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.bizu-drawer-backdrop {
+  animation: bizuDrawerFadeIn 180ms ease-out forwards;
+}
+
+.bizu-drawer-panel {
+  animation: bizuDrawerSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bizu-menu-tile,
+  .bizu-menu-tile::before,
+  .bizu-menu-tile::after {
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .bizu-menu-tile:hover,
+  .bizu-menu-tile:active {
+    transform: none;
+  }
+  .bizu-drawer-backdrop,
+  .bizu-drawer-panel {
+    animation: none;
+  }
+}
+
+/* Transparencia suave cuando hay foto de fondo personalizada activa */
+:root.has-custom-bg .bizu-card {
+  background-color: var(--bg-surface);
+  background-color: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+  backdrop-filter: blur(5px);
+}
+
+:root.has-custom-bg .bizu-topbar,
+:root.has-custom-bg .bizu-topbar-glass {
+  background-color: var(--bg-surface);
+  background-color: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+:root.has-custom-bg .bizu-menu-tile {
+  background-color: color-mix(in srgb, var(--bg-surface) 74%, transparent);
+}
+
+/* Modo Ligero (PC 4 GB RAM): cero blur GPU, sombras mínimas y transiciones instantáneas */
+:root.bizu-lite-mode .bizu-topbar-glass,
+:root.bizu-lite-mode .bizu-card,
+:root.bizu-lite-mode .bizu-menu-tile {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+:root.bizu-lite-mode .bizu-topbar-glass {
+  background-color: var(--bg-surface);
+}
+
+:root.bizu-lite-mode .bizu-card {
+  background-color: var(--bg-surface);
+}
+
+:root.bizu-lite-mode .bizu-menu-tile,
+:root.bizu-lite-mode .bizu-menu-tile::before,
+:root.bizu-lite-mode .bizu-menu-tile::after,
+:root.bizu-lite-mode .bizu-drawer-backdrop,
+:root.bizu-lite-mode .bizu-drawer-panel {
+  transition: none !important;
+  animation: none !important;
+}
+
+:root.bizu-lite-mode .bizu-menu-tile:hover,
+:root.bizu-lite-mode .bizu-menu-tile:active {
+  transform: none;
+}
+
+:root.bizu-lite-mode .font-brand-cyber {
+  text-shadow: none !important;
+}
+
+:root.bizu-lite-mode .bizu-hud-clock-frame {
+  background: var(--bg-surface);
+  box-shadow: none !important;
+  transition: none !important;
+}
+
+/* ============================================================================
+   SKIN LEGACY — Reemplazo total de estética Cyberpunk por interfaz simple,
+   plana, luminosa, con tipografía clara y cero distracciones visuales.
+   ============================================================================ */
+:root[data-theme="legacy"] body {
+  background-color: #F3F5F8;
+  color: #0F172A;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+:root[data-theme="legacy"] .bizu-futuristic-canvas {
+  background-image: none;
+  background-color: #F3F5F8;
+}
+
+:root[data-theme="legacy"] .bizu-topbar-glass {
+  background-color: #FFFFFF;
+  border-bottom: 2px solid #CBD5E1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme="legacy"] .bizu-topbar-glass::after {
+  display: none;
+}
+
+:root[data-theme="legacy"] .bizu-hud-bevel {
+  clip-path: none !important;
+  border-radius: 10px;
+}
+
+:root[data-theme="legacy"] .bizu-card {
+  background-color: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme="legacy"] .bizu-subtle {
+  background-color: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+}
+
+:root[data-theme="legacy"] .bizu-input {
+  background-color: #FFFFFF;
+  border: 1.5px solid #94A3B8;
+  border-radius: 10px;
+  min-height: 42px;
+  font-size: 15px;
+  color: #0F172A;
+}
+
+:root[data-theme="legacy"] .bizu-input:focus {
+  border-color: #1D4ED8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+}
+
+:root[data-theme="legacy"] .bizu-btn-primary {
+  background-color: #1D4ED8;
+  color: #FFFFFF;
+  border-radius: 10px;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+:root[data-theme="legacy"] .bizu-btn-primary:hover:not(:disabled) {
+  background-color: #1E40AF;
+}
+
+:root[data-theme="legacy"] .bizu-btn-secondary {
+  background-color: #FFFFFF;
+  border: 1.5px solid #94A3B8;
+  color: #0F172A;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+:root[data-theme="legacy"] .bizu-btn-secondary:hover:not(:disabled) {
+  background-color: #EFF6FF;
+  border-color: #1D4ED8;
+  color: #1D4ED8;
+}
+
+:root[data-theme="legacy"] .bizu-hud-clock-frame {
+  background: #F8FAFC;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+:root[data-theme="legacy"] .bizu-hud-clock-frame::after {
+  display: none;
+}
+
+:root[data-theme="legacy"] .bizu-menu-tile {
+  clip-path: none !important;
+  border-radius: 14px;
+  background-color: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme="legacy"] .bizu-menu-tile::before,
+:root[data-theme="legacy"] .bizu-menu-tile::after {
+  display: none;
+}
+
+:root[data-theme="legacy"] .bizu-menu-tile:hover {
+  transform: none;
+  background-color: #EFF6FF;
+  border-color: #1D4ED8;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
+}
+
+:root[data-theme="legacy"] .font-brand-cyber {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  text-transform: none;
+  font-weight: 800;
+  text-shadow: none !important;
+}
+
+/* Optimización de renderizado para listas largas en equipos con 2-4 GB RAM */
+.bizu-perf-list {
+  content-visibility: auto;
+  contain-intrinsic-size: 64px;
+}
+
+/* Cuaderno escolar de cuadros chicos (5mm graph paper simulation) */
+.font-notebook {
+  font-family: 'Kalam', 'Segoe Print', 'Comic Sans MS', cursive;
+}
+
+.notebook-sheet {
+  position: relative;
+  background-color: #fdfbf6;
+  background-image:
+    linear-gradient(to right, rgba(90, 158, 206, 0.34) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(90, 158, 206, 0.34) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: 0 0;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.28),
+    4px 4px 0 #ebe6da,
+    5px 5px 0 rgba(0, 0, 0, 0.12),
+    8px 8px 0 #e2dcd0;
+}
+
+.notebook-margin-line {
+  background-color: rgba(217, 93, 93, 0.58);
+}
+
+/* Thermal Ticket Printer Print Rules (80mm / 58mm Windows Thermal Printers) */
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body {
+    font-size: 16px !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-ticket {
+    display: block !important;
+    position: static !important;
+    margin: 0 auto !important;
+    padding: 4mm 3mm !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    font-family: 'IBM Plex Mono', 'Courier New', monospace !important;
+  }
+
+  .print-only-ticket.ticket-80mm {
+    width: 76mm !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .print-only-ticket.ticket-58mm {
+    width: 54mm !important;
+    font-size: 9.5px !important;
+    line-height: 1.3 !important;
+  }
+}

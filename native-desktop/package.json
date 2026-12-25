@@ -1,0 +1,45 @@
+{
+  "name": "bizuapp-windows",
+  "version": "1.0.0",
+  "description": "BizuApp - Corte de Caja Diario Cafe Bizu (Windows .exe con base de datos sincronizada y archivo .txt local)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.cafebizu.bizuapp",
+    "productName": "BizuApp - Cafe Bizu",
+    "directories": {
+      "output": "dist-win",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "web-dist/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "BizuApp - Cafe Bizu",
+      "artifactName": "BizuApp-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "BizuApp-Portable.exe"
+    }
+  }
+}

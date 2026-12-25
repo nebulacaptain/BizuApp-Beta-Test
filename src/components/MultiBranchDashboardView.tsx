@@ -1,0 +1,319 @@
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  RefreshCw,
+} from 'lucide-react';
+import type {
+  Branch,
+  DailyCut,
+  Product,
+  ReceivableRecord,
+} from '../types/bizu';
+import * as bizuService from '../services/bizuService';
+import type { CutDataset } from '../services/bizuService';
+import { formatCurrency, getTodayIsoDate, roundMoney } from '../utils/calculations';
+
+interface MultiBranchDashboardViewProps {
+  uid: string;
+  branches: Branch[];
+  activeBranchId: string;
+  dailyCuts: DailyCut[];
+  products: Product[];
+  receivables: ReceivableRecord[];
+  onSwitchToBranch: (branch: Branch) => void;
+}
+
+export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
+  uid,
+  branches,
+  activeBranchId,
+  dailyCuts,
+  products,
+  receivables,
+  onSwitchToBranch,
+}: MultiBranchDashboardViewProps) {
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIsoDate());
+  const [datasets, setDatasets] = useState<CutDataset[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const activeBranches = useMemo(
+    () => branches.filter((b) => b.active).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    [branches],
+  );
+
+  const cutsForDate = useMemo(
+    () => dailyCuts.filter((c) => c.date === selectedDate),
+    [dailyCuts, selectedDate],
+  );
+
+  const loadExecutiveSummary = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      if (cutsForDate.length === 0) {
+        setDatasets([]);
+        return;
+      }
+      const res = await bizuService.fetchCutDatasets(uid, cutsForDate);
+      setDatasets(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'No se pudo cargar el resumen multi-sucursal.');
+    } finally {
+      setLoading(false);
+    }
+  }, [uid, cutsForDate]);
+
+  useEffect(() => {
+    void loadExecutiveSummary();
+  }, [loadExecutiveSummary]);
+
+  const branchRows = useMemo(() => {
+    const datasetByBranch = new Map<string, CutDataset>();
+    for (const ds of datasets) {
+      datasetByBranch.set(ds.cut.branchId, ds);
+    }
+    return activeBranches.map((branch) => {
+      const ds = datasetByBranch.get(branch.id) ?? null;
+      const lowStock = products.filter(
+        (p) =>
+          p.active &&
+          p.trackStock &&
+          (p.branchId === 'all' || p.branchId === branch.id) &&
+          (p.minStock ?? 0) > 0 &&
+          (p.stock ?? 0) <= (p.minStock ?? 0),
+      ).length;
+      const pendingReceivables = receivables
+        .filter((r) => r.branchId === branch.id && r.status !== 'pagada')
+        .reduce((sum, r) => sum + r.balance, 0);
+
+      return {
+        branch,
+        cut: ds?.cut ?? null,
+        totalSales: ds?.summary.totalSales ?? 0,
+        cashSales: ds?.summary.totalCashSales ?? 0,
+        nonCashSales: ds?.summary.totalNonCashSales ?? 0,
+        expenses: ds?.summary.totalExpenses ?? 0,
+        expectedCash: ds?.summary.totalExpectedCash ?? 0,
+        orderCount: ds?.summary.totalOrderCount ?? 0,
+        lowStock,
+        pendingReceivables: roundMoney(pendingReceivables),
+      };
+    });
+  }, [activeBranches, datasets, products, receivables]);
+
+  const globalTotals = useMemo(() => {
+    let sales = 0;
+    let cash = 0;
+    let expenses = 0;
+    let orders = 0;
+    let openBranches = 0;
+    let lowStockTotal = 0;
+    let maxBranchSales = 1;
+    for (const r of branchRows) {
+      sales += r.totalSales;
+      cash += r.expectedCash;
+      expenses += r.expenses;
+      orders += r.orderCount;
+      if (r.cut?.status === 'abierto') openBranches += 1;
+      lowStockTotal += r.lowStock;
+      if (r.totalSales > maxBranchSales) maxBranchSales = r.totalSales;
+    }
+    return {
+      sales: roundMoney(sales),
+      cash: roundMoney(cash),
+      expenses: roundMoney(expenses),
+      orders,
+      openBranches,
+      lowStockTotal,
+      maxBranchSales,
+    };
+  }, [branchRows]);
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bizu-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-[var(--accent-primary)]" />
+            <span>Panel Ejecutivo Multi-Sucursal</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+            Vista consolidada del dueño: compara ventas, efectivo en caja, gastos y alertas de todas tus sucursales juntas.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="bizu-input px-3 py-1.5 rounded-lg text-sm font-mono-num"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadExecutiveSummary()}
+            className="bizu-btn-secondary px-3 py-1.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? 'Actualizando...' : 'Actualizar'}</span>
+          </button>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-lg border bg-[var(--status-danger-bg)] border-[var(--status-danger-border)] text-[var(--status-danger)] text-sm">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* 4 Consolidated Global KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bizu-card p-4">
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Ventas Globales ({selectedDate})</p>
+          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[var(--text-primary)] mt-1">
+            {formatCurrency(globalTotals.sales)}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono-num">
+            {globalTotals.orders} venta(s) en total
+          </p>
+        </div>
+
+        <div className="bizu-card p-4">
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Efectivo Esperado Total</p>
+          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[var(--status-ok)] mt-1">
+            {formatCurrency(globalTotals.cash)}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Cajas abiertas: {globalTotals.openBranches} / {activeBranches.length}
+          </p>
+        </div>
+
+        <div className="bizu-card p-4">
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Gastos Globales</p>
+          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[var(--status-danger)] mt-1">
+            {formatCurrency(globalTotals.expenses)}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Utilidad bruta día: {formatCurrency(roundMoney(globalTotals.sales - globalTotals.expenses))}
+          </p>
+        </div>
+
+        <div className="bizu-card p-4">
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Alertas de Stock Bajo</p>
+          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[var(--status-warn)] mt-1">
+            {globalTotals.lowStockTotal}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            En {activeBranches.length} sucursal(es) activa(s)
+          </p>
+        </div>
+      </div>
+
+      {/* Comparative Pure-CSS Bar Chart */}
+      <div className="bizu-card p-4 sm:p-5 space-y-3">
+        <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+          Comparativo de Ventas por Sucursal
+        </h2>
+        <div className="space-y-3">
+          {branchRows.map((r) => {
+            const widthPct =
+              r.totalSales > 0 ? Math.max(4, Math.round((r.totalSales / globalTotals.maxBranchSales) * 100)) : 0;
+            return (
+              <div key={r.branch.id} className="space-y-1">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {r.branch.name}{' '}
+                    {r.branch.id === activeBranchId && (
+                      <span className="text-xs text-[var(--accent-secondary)]">(Actual)</span>
+                    )}
+                  </span>
+                  <span className="font-mono-num font-bold text-[var(--text-primary)]">
+                    {formatCurrency(r.totalSales)}
+                  </span>
+                </div>
+                <div className="w-full h-3 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--accent-primary)] transition-all duration-200"
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Detailed Branch Table */}
+      <div className="bizu-card p-4 sm:p-5 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)] text-left text-xs text-[var(--text-muted)]">
+              <th className="py-2 pr-3">Sucursal</th>
+              <th className="py-2 pr-3">Estado Caja</th>
+              <th className="py-2 pr-3 text-right">Ventas</th>
+              <th className="py-2 pr-3 text-right">Efectivo Esp.</th>
+              <th className="py-2 pr-3 text-right">Gastos</th>
+              <th className="py-2 pr-3 text-right">Por Cobrar</th>
+              <th className="py-2 text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {branchRows.map((r) => (
+              <tr key={r.branch.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
+                <td className="py-3 pr-3">
+                  <div className="font-bold text-[var(--text-primary)]">{r.branch.name}</div>
+                  {r.lowStock > 0 && (
+                    <div className="inline-flex items-center gap-1 text-xs text-[var(--status-warn)]">
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>{r.lowStock} stock bajo</span>
+                    </div>
+                  )}
+                </td>
+                <td className="py-3 pr-3 font-semibold text-xs">
+                  {!r.cut ? (
+                    <span className="text-[var(--text-muted)]">Sin jornada</span>
+                  ) : r.cut.status === 'abierto' ? (
+                    <span className="text-[var(--status-ok)]">Abierta</span>
+                  ) : (
+                    <span className="text-red-500">Cerrada</span>
+                  )}
+                </td>
+                <td className="py-3 pr-3 text-right font-mono-num font-bold text-[var(--text-primary)]">
+                  {formatCurrency(r.totalSales)}
+                </td>
+                <td className="py-3 pr-3 text-right font-mono-num text-[var(--text-secondary)]">
+                  {formatCurrency(r.expectedCash)}
+                </td>
+                <td className="py-3 pr-3 text-right font-mono-num text-[var(--status-danger)]">
+                  {formatCurrency(r.expenses)}
+                </td>
+                <td className="py-3 pr-3 text-right font-mono-num text-[var(--text-secondary)]">
+                  {formatCurrency(r.pendingReceivables)}
+                </td>
+                <td className="py-3 text-right">
+                  {r.branch.id === activeBranchId ? (
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">Activa</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSwitchToBranch(r.branch)}
+                      className="bizu-btn-secondary px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Entrar</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+});

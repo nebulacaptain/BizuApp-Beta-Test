@@ -1,0 +1,191 @@
+name: Compilar BizuApp (.exe Windows + .apk Android en .zip)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-windows-exe:
+    name: Windows (.exe) — BizuApp Setup y Portable
+    runs-on: windows-latest
+    steps:
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias y compilar BizuApp Web (Firebase vinculado)
+        shell: pwsh
+        run: |
+          npm install
+          npm run build
+
+      - name: Preparar recursos para Electron Windows
+        shell: pwsh
+        run: |
+          if (Test-Path native-desktop\web-dist) { Remove-Item -Recurse -Force native-desktop\web-dist }
+          Copy-Item -Recurse -Force dist native-desktop\web-dist
+          Get-ChildItem -Path native-desktop\web-dist -Filter "*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
+          New-Item -ItemType Directory -Force -Path native-desktop\build | Out-Null
+          if (Test-Path public\pwa-512x512.png) {
+            Copy-Item -Force public\pwa-512x512.png native-desktop\build\icon.png
+          }
+
+      - name: Compilar BizuApp-Setup.exe y BizuApp-Portable.exe
+        working-directory: native-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: pwsh
+        run: |
+          npm install
+          npm run dist:win
+
+      - name: Subir instaladores Windows (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BizuApp-Windows-EXE
+          path: |
+            native-desktop/dist-win/BizuApp-Setup.exe
+            native-desktop/dist-win/BizuApp-Portable.exe
+          if-no-files-found: error
+
+  build-android-apk:
+    name: Android (.apk) — BizuApp vinculado a la misma base de datos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar dependencias y compilar BizuApp Web (Firebase vinculado)
+        run: |
+          npm install
+          npm run build
+
+      - name: Preparar proyecto nativo Capacitor Android
+        run: |
+          rm -rf native-android/www
+          cp -r dist native-android/www
+          rm -f native-android/www/*.zip
+          cd native-android
+          npm install
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Compilar BizuApp-Android.apk con Gradle
+        working-directory: native-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../BizuApp-Android.apk
+
+      - name: Subir instalador Android (.apk)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BizuApp-Android-APK
+          path: native-android/BizuApp-Android.apk
+          if-no-files-found: error
+
+  package-combined-zip:
+    name: Empaquetar .zip conjunto (.exe Windows + .apk Android)
+    needs: [build-windows-exe, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar instaladores Windows (.exe)
+        uses: actions/download-artifact@v4
+        with:
+          name: BizuApp-Windows-EXE
+          path: release-bundle/Windows-EXE
+
+      - name: Descargar instalador Android (.apk)
+        uses: actions/download-artifact@v4
+        with:
+          name: BizuApp-Android-APK
+          path: release-bundle/Android-APK
+
+      - name: Crear guia, lanzador iOS y archivo .zip conjunto v1.0
+        run: |
+          mkdir -p release-bundle/iOS-iPhone-iPad
+          cat << 'EOF' > release-bundle/iOS-iPhone-iPad/Instalar-en-iPhone-iPad.html
+          <!doctype html>
+          <html lang="es">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>Instalar BizuApp v1.0 en iPhone y iPad (iOS)</title>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #0d0710; color: #f6f2f8; margin: 0; padding: 28px 18px; display: flex; justify-content: center; }
+              .card { max-width: 560px; width: 100%; background: #190f1f; border: 1px solid #3c2247; border-radius: 18px; padding: 26px; box-sizing: border-box; }
+              h1 { margin: 0 0 8px; font-size: 22px; }
+              p, li { color: #d1c6da; font-size: 14px; line-height: 1.6; }
+              a.btn { display: block; text-align: center; margin-top: 18px; background: #e11d74; color: #fff; font-weight: 700; text-decoration: none; padding: 14px 20px; border-radius: 12px; }
+              code { background: #261630; padding: 2px 6px; border-radius: 5px; color: #ffb3d1; word-break: break-all; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h1>Instalar BizuApp v1.0 en iPhone / iPad (Gratis)</h1>
+              <p>Sin App Store y sincronizado en vivo con Windows y Android:</p>
+              <ol>
+                <li>Abre el enlace de abajo en <strong>Safari</strong>.</li>
+                <li>Toca <strong>Compartir</strong> (cuadro con flecha hacia arriba abajo).</li>
+                <li>Elige <strong>Agregar a pantalla de inicio</strong> &rarr; <strong>Agregar</strong>.</li>
+              </ol>
+              <a class="btn" href="https://ais-pre-jeajkcjggjmxvzlpn4dx5q-657257266225.us-east1.run.app">Abrir BizuApp v1.0 en Safari</a>
+              <p style="margin-top:14px;font-size:12px;">URL: <code>https://ais-pre-jeajkcjggjmxvzlpn4dx5q-657257266225.us-east1.run.app</code></p>
+            </div>
+          </body>
+          </html>
+          EOF
+          cat << 'EOF' > release-bundle/LEEME-INSTALACION.txt
+          ========================================================================
+            BIZUAPP v1.0 — PAQUETE COMPILADO WINDOWS (.EXE) + ANDROID (.APK) + iOS
+          ========================================================================
+
+          Contenido del paquete:
+            1) Windows-EXE/BizuApp-Setup.exe               (Instalador Windows · optimizado 4 GB RAM)
+            2) Windows-EXE/BizuApp-Portable.exe            (Version portable sin instalacion)
+            3) Android-APK/BizuApp-Android.apk             (Instalador nativo para Android)
+            4) iOS-iPhone-iPad/Instalar-en-iPhone-iPad.html (Instalacion gratis en iPhone/iPad via Safari)
+
+          SINCRONIZACION Y ACTUALIZACIONES AUTOMATICAS (OPCION A):
+            - Windows (.exe), Android (.apk) e iPhone/iPad (iOS) cargan directamente
+              la URL publicada en vivo de BizuApp y se conectan a la misma base de datos
+              Firebase Firestore.
+            - Cuando haya una nueva version, aparece un aviso en pantalla para elegir
+              "Actualizar ahora" o "Mas tarde", sin volver a descargar ni reinstalar.
+            - En Windows (.exe), si la PC arranca sin internet, abre automaticamente
+              la copia local de respaldo incluida en el instalador.
+            - Todos los movimientos se sincronizan en tiempo real y notifican a los
+              demas dispositivos abiertos (configurable uno por uno en Configuracion).
+          EOF
+          cd release-bundle
+          zip -r ../BizuApp-v1.0-Windows-Android-iOS.zip .
+
+      - name: Subir paquete .zip conjunto v1.0 (.exe + .apk + iOS)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BizuApp-v1.0-Windows-Android-iOS-ZIP
+          path: BizuApp-v1.0-Windows-Android-iOS.zip
+          if-no-files-found: error

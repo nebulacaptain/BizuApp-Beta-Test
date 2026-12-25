@@ -1,0 +1,6 @@
+{
+  "name": "BizuApp — Cafe Bizu",
+  "description": "Sistema de corte de caja diario con control de dos turnos, registro comanda por comanda, gastos con comprobante y formato de impresora de tickets para Cafe Bizu.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
