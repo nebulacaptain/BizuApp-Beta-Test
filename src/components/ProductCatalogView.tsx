@@ -10,7 +10,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -523,7 +522,6 @@ export function ProductCatalogView({
               onClick={() => void handleSeedStarters()}
               className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
               {seedingMods ? 'Cargando...' : 'Cargar base cafetería'}
             </button>
             <button
@@ -1193,7 +1191,6 @@ export function ProductCatalogView({
                   onClick={() => void handleSeedStarters()}
                   className="bizu-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
                   Cargar modificadores de cafetería
                 </button>
                 <button

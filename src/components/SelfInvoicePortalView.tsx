@@ -47,7 +47,7 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
         date: getTodayIsoDate(),
         code: '',
         branch: '',
-        biz: defaultIssuer?.businessName || 'BizuApp',
+        biz: defaultIssuer?.businessName || 'Café Bisú',
         irfc: defaultIssuer?.rfc || '',
         iname: defaultIssuer?.name || '',
         ireg: defaultIssuer?.regimen || '626',
@@ -61,7 +61,7 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
       date: (sp.get('date') || getTodayIsoDate()).trim(),
       code: (sp.get('code') || '').trim().toUpperCase(),
       branch: (sp.get('branch') || '').trim(),
-      biz: (sp.get('biz') || defaultIssuer?.businessName || 'BizuApp').trim(),
+      biz: (sp.get('biz') || defaultIssuer?.businessName || 'Café Bisú').trim(),
       irfc: (sp.get('irfc') || defaultIssuer?.rfc || '').trim().toUpperCase(),
       iname: (sp.get('iname') || defaultIssuer?.name || '').trim(),
       ireg: (sp.get('ireg') || defaultIssuer?.regimen || '626').trim(),
@@ -226,11 +226,11 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
         {/* Top Portal Header */}
         <div className="bizu-card p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent-secondary)]">
               <ShieldCheck className="w-4 h-4" />
-              <span>Portal de Autofacturación CFDI 4.0</span>
+              <span>Portal de autofacturación CFDI 4.0</span>
             </div>
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--text-primary)]">
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
               {initialParams.biz}
             </h1>
             <p className="text-xs text-[var(--text-muted)]">
@@ -255,8 +255,8 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-7 h-7 text-[var(--status-ok)] shrink-0 mt-0.5" />
               <div className="space-y-1 min-w-0">
-                <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                  ¡Factura CFDI 4.0 Timbrada con Éxito!
+                <h2 className="font-display text-lg font-medium text-[var(--text-primary)]">
+                  Factura CFDI 4.0 timbrada
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">{result.message}</p>
               </div>
@@ -321,9 +321,9 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
             {/* Step 1: Ticket Verification */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                  <Receipt className="w-4 h-4" />
-                  <span>1. Datos del Ticket</span>
+                <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-[var(--accent-secondary)]" />
+                  <span>1. Datos del ticket</span>
                 </h2>
                 {verificationCode && (
                   <span
@@ -387,8 +387,8 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
 
             {/* Step 2: Fiscal Data */}
             <div className="space-y-2.5 pt-3 border-t border-[var(--border-subtle)]">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                2. Tus Datos Fiscales (Constancia SAT)
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                2. Tus datos fiscales (Constancia SAT)
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <label className="sm:col-span-4 space-y-1">

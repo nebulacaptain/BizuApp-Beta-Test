@@ -3,8 +3,9 @@ interface IconProps {
 }
 
 /**
- * Logotipo minimalista y futurista de "Bizu App":
- * Monolito geométrico abierto sin marcos recargados — trazos cinéticos minimalistas formando una "B" y vector "A".
+ * Logotipo minimalista y futurista de "POSData":
+ * Monograma geométrico de alta precisión combinando la "P" de punto de venta
+ * con nodos/barras de datos en acento primario y secundario.
  */
 export function BizuBrandMark({ className = 'w-8 h-8' }: IconProps) {
   return (
@@ -15,40 +16,113 @@ export function BizuBrandMark({ className = 'w-8 h-8' }: IconProps) {
       className={className}
       aria-hidden="true"
     >
-      {/* Barra vertical monolítica (eje estructural minimalista) */}
+      {/* Marco octogonal técnico minimalista */}
       <path
-        d="M8.5 7.5V32.5"
+        d="M11 4.5H29L35.5 11V29L29 35.5H11L4.5 29V11L11 4.5Z"
         stroke="currentColor"
-        strokeWidth="3.2"
+        strokeOpacity="0.28"
+        strokeWidth="1.4"
+      />
+
+      {/* Columna estructural de la "P" (POS) */}
+      <path
+        d="M12.5 10.5V29.5"
+        stroke="currentColor"
+        strokeWidth="3"
         strokeLinecap="round"
       />
 
-      {/* Trazo superior aerodinámico (lóbulo superior B + línea de horizonte futurista) */}
+      {/* Arco superior geométrico "P" */}
       <path
-        d="M14.5 9H24.2C27.4 9 29.8 11.1 29.8 14C29.8 16.9 27.4 19 24.2 19H14.5"
+        d="M12.5 11H21.2C24.5 11 26.8 13.1 26.8 16.2C26.8 19.3 24.5 21.4 21.2 21.4H12.5"
         stroke="currentColor"
         strokeWidth="2.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      {/* Trazo inferior cinético en acento primario (lóbulo inferior B + diagonal de avance A) */}
+      {/* Barras vectoriales de datos ("Data") en acento primario */}
       <path
-        d="M14.5 21.2H25.6C29.2 21.2 31.8 23.5 31.8 26.8C31.8 30.1 29.2 32.5 25.6 32.5H14.5"
+        d="M19.5 28.8H29.2"
         stroke="var(--accent-primary)"
-        strokeWidth="2.8"
+        strokeWidth="2.6"
         strokeLinecap="round"
-        strokeLinejoin="round"
+      />
+      <path
+        d="M23.5 24.4H29.2"
+        stroke="var(--accent-primary)"
+        strokeWidth="2.4"
+        strokeLinecap="round"
       />
 
-      {/* Núcleo / pulso minimalista en acento secundario */}
+      {/* Nodo de telemetría / pulso en acento secundario */}
+      <circle cx="29.2" cy="11.8" r="2.3" fill="var(--accent-secondary)" />
+      <circle cx="19.5" cy="16.2" r="1.6" fill="var(--accent-primary)" />
+    </svg>
+  );
+}
+
+export const PosDataBrandMark = BizuBrandMark;
+
+/**
+ * Logo provisional elegante para el establecimiento "Café Bisú"
+ * (se muestra mientras el usuario no haya subido su propia imagen de logotipo).
+ */
+export function CafeBisuProvisionalLogo({ className = 'w-9 h-9' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="2"
+        y="2"
+        width="36"
+        height="36"
+        rx="10"
+        fill="var(--bg-subtle)"
+        stroke="var(--border-strong)"
+        strokeWidth="1.4"
+      />
+      {/* Taza artesanal minimalista */}
       <path
-        d="M15.5 14H22.5"
-        stroke="var(--accent-secondary)"
-        strokeWidth="2.2"
+        d="M11 18.5H25.5V24C25.5 27.6 22.6 30.5 19 30.5H17.5C13.9 30.5 11 27.6 11 24V18.5Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        fill="var(--accent-primary-soft)"
+      />
+      {/* Asa de la taza */}
+      <path
+        d="M25.5 20H28C29.7 20 31 21.3 31 23C31 24.7 29.7 26 28 26H25.5"
+        stroke="var(--accent-primary)"
+        strokeWidth="2"
         strokeLinecap="round"
       />
-      <circle cx="32.5" cy="9.5" r="2.2" fill="var(--accent-secondary)" />
+      {/* Vapor aromático */}
+      <path
+        d="M15.2 14.5C15.2 12.8 16.5 12.4 16.5 10.7"
+        stroke="var(--accent-secondary)"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M20.2 14.5C20.2 12.8 21.5 12.4 21.5 10.7"
+        stroke="var(--accent-primary)"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      {/* Plato base */}
+      <path
+        d="M10.5 33H26.5"
+        stroke="currentColor"
+        strokeOpacity="0.65"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

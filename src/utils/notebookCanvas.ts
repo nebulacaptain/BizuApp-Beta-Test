@@ -46,7 +46,7 @@ export const DEFAULT_NOTEBOOK_CUSTOMIZATION: NotebookCustomization = {
   showMarginLine: true,
   showSignatureLine: false,
   customTitle: 'Cafe Bizu',
-  customFooter: 'BizuApp · Cafe Bizu',
+  customFooter: 'POSData · Café Bisú',
   captureBackdrop: 'oscuro',
 };
 
@@ -430,7 +430,7 @@ function drawNotebookSheet(
   const formattedDate = formatDateShortEs(cut.date);
   const fontFamily = palette.fontFamily;
   const brandTitle = style.customTitle.trim() || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || 'BizuApp · Cafe Bizu';
+  const footerText = style.customFooter.trim() || 'POSData · Café Bisú';
 
   ctx.save();
   ctx.translate(0, offsetY);

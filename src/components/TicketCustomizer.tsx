@@ -814,7 +814,7 @@ export function TicketCustomizer({
                     maxLength={80}
                     value={config.footerThankYou}
                     onChange={(e) => updateField('footerThankYou', e.target.value)}
-                    placeholder="¡Gracias por tu preferencia!"
+                    placeholder="Gracias por tu preferencia"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -955,7 +955,7 @@ export function TicketCustomizer({
               <ToggleRow
                 checked={config.showAppBrandFooter}
                 onChange={(v) => updateField('showAppBrandFooter', v)}
-                title="Mostrar pie de marca (BizuApp POS)"
+                title="Mostrar pie de marca (POSData)"
                 description="Desactívalo si prefieres un ticket 100% limpio con solo tu marca."
               />
             </div>
@@ -1005,7 +1005,7 @@ export function TicketCustomizer({
                         key={opt.id}
                         type="button"
                         onClick={() => updateField('fontSize', opt.id)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                           active
                             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'
@@ -1037,7 +1037,7 @@ export function TicketCustomizer({
                         key={opt.id}
                         type="button"
                         onClick={() => updateField('separatorStyle', opt.id)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                           active
                             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'

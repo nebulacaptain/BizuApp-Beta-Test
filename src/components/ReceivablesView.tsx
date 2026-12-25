@@ -333,7 +333,7 @@ export function ReceivablesView({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)]">Total por Cobrar</div>
-            <div className="font-mono-num text-lg sm:text-xl font-extrabold text-[var(--accent-secondary)]">
+            <div className="font-mono-num text-lg sm:text-xl font-bold text-[var(--accent-secondary)]">
               {formatCurrency(kpis.totalPending)}
             </div>
           </div>
@@ -342,19 +342,19 @@ export function ReceivablesView({
               <AlertTriangle className="w-3 h-3 text-[var(--status-danger)]" />
               <span>Saldo Vencido</span>
             </div>
-            <div className="font-mono-num text-lg sm:text-xl font-extrabold text-[var(--status-danger)]">
+            <div className="font-mono-num text-lg sm:text-xl font-bold text-[var(--status-danger)]">
               {formatCurrency(kpis.totalOverdue)}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)]">Abonos Cobrados</div>
-            <div className="font-mono-num text-lg sm:text-xl font-extrabold text-[var(--status-ok)]">
+            <div className="font-mono-num text-lg sm:text-xl font-bold text-[var(--status-ok)]">
               {formatCurrency(kpis.totalCollected)}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)]">Cuentas Activas</div>
-            <div className="font-mono-num text-lg sm:text-xl font-extrabold text-[var(--text-primary)]">
+            <div className="font-mono-num text-lg sm:text-xl font-bold text-[var(--text-primary)]">
               {kpis.activeCount}
             </div>
           </div>
@@ -364,8 +364,8 @@ export function ReceivablesView({
       {/* New Receivable Form */}
       <form onSubmit={(e) => void handleCreate(e)} className="bizu-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-            Registrar Nuevo Crédito / Apartado
+          <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+            Registrar nuevo crédito / apartado
           </h2>
           {customers.length > 0 && (
             <select
@@ -538,7 +538,7 @@ export function ReceivablesView({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-num text-sm font-extrabold text-[var(--accent-secondary)]">
+                      <span className="font-mono-num text-sm font-bold text-[var(--accent-secondary)]">
                         {r.folio}
                       </span>
                       <span className="font-bold text-sm text-[var(--text-primary)]">
@@ -561,9 +561,9 @@ export function ReceivablesView({
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <div className="text-right mr-1">
-                      <div className="text-[10px] uppercase text-[var(--text-muted)]">Saldo</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">Saldo</div>
                       <div
-                        className={`font-mono-num text-lg font-extrabold ${
+                        className={`font-mono-num text-lg font-bold ${
                           isPaid ? 'text-[var(--status-ok)]' : 'text-[var(--text-primary)]'
                         }`}
                       >

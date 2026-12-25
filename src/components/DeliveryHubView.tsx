@@ -8,7 +8,6 @@ import {
   Plus,
   Send,
   ShoppingBag,
-  Sparkles,
   Trash2,
   Truck,
   X,
@@ -209,7 +208,6 @@ export function DeliveryHubView({
         {/* Sandbox Simulator Strip */}
         <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-xs">
-            <Sparkles className="w-4 h-4 text-[var(--accent-secondary)] shrink-0" />
             <span className="font-semibold text-[var(--text-primary)]">
               Simulador de Pedidos Entrantes ({preferences.deliveryConfig.sandboxMode ? 'Modo Sandbox' : 'Prueba Webhook'}):
             </span>
@@ -240,25 +238,25 @@ export function DeliveryHubView({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] font-semibold text-[var(--text-muted)]">Pedidos Entrantes</div>
-            <div className="font-mono-num text-xl font-extrabold text-[var(--status-warn)]">
+            <div className="font-mono-num text-xl font-bold text-[var(--status-warn)]">
               {kpis.incoming}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] font-semibold text-[var(--text-muted)]">Venta Bruta Apps</div>
-            <div className="font-mono-num text-xl font-extrabold text-[var(--text-primary)]">
+            <div className="font-mono-num text-xl font-bold text-[var(--text-primary)]">
               {formatCurrency(kpis.gross)}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] font-semibold text-[var(--text-muted)]">Comisiones Plataformas</div>
-            <div className="font-mono-num text-xl font-extrabold text-[var(--status-danger)]">
+            <div className="font-mono-num text-xl font-bold text-[var(--status-danger)]">
               -{formatCurrency(kpis.commissions)}
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] font-semibold text-[var(--text-muted)]">Ingreso Neto Estimado</div>
-            <div className="font-mono-num text-xl font-extrabold text-[var(--status-ok)]">
+            <div className="font-mono-num text-xl font-bold text-[var(--status-ok)]">
               {formatCurrency(kpis.net)}
             </div>
           </div>
@@ -316,8 +314,8 @@ export function DeliveryHubView({
       {/* Optional Manual Delivery Entry Form */}
       {showManualForm && (
         <form onSubmit={(e) => void handleManualSubmit(e)} className="bizu-card p-4 space-y-3">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-            Registrar Pedido Externo Manualmente
+          <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+            Registrar pedido externo manualmente
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
             <select
@@ -453,19 +451,18 @@ export function DeliveryHubView({
             return (
               <article
                 key={order.id}
-                className="bizu-card p-4 space-y-3 border-l-4"
-                style={{ borderLeftColor: meta.accentColor }}
+                className="bizu-card p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className="text-[11px] font-extrabold px-2 py-0.5 rounded text-white"
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded text-white"
                         style={{ backgroundColor: meta.accentColor }}
                       >
                         {meta.label}
                       </span>
-                      <span className="font-mono-num text-sm font-extrabold text-[var(--text-primary)]">
+                      <span className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
                         {order.externalFolio}
                       </span>
                       <span
@@ -504,7 +501,7 @@ export function DeliveryHubView({
                   </div>
 
                   <div className="text-right font-mono-num shrink-0">
-                    <div className="text-base font-extrabold text-[var(--text-primary)]">
+                    <div className="text-base font-bold text-[var(--text-primary)]">
                       {formatCurrency(order.subtotal)}
                     </div>
                     <div className="text-[10px] text-[var(--status-danger)]">
@@ -529,7 +526,7 @@ export function DeliveryHubView({
                     </div>
                   ))}
                   {order.notes && (
-                    <div className="pt-1 border-t border-[var(--border-subtle)] text-[11px] italic text-[var(--text-muted)]">
+                    <div className="pt-1 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                       {order.notes}
                     </div>
                   )}

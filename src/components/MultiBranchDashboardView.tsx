@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   Building2,
   RefreshCw,
 } from 'lucide-react';
@@ -238,8 +237,8 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
                 </div>
                 <div className="w-full h-3 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
                   <div
-                    className="h-full bg-[var(--accent-primary)] transition-all duration-200"
-                    style={{ width: `${widthPct}%` }}
+                    className="w-full h-full bg-[var(--accent-primary)] origin-left transition-transform duration-200"
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, widthPct / 100))})` }}
                   />
                 </div>
               </div>
@@ -305,7 +304,6 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
                       className="bizu-btn-secondary px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>Entrar</span>
-                      <ArrowRight className="w-3 h-3" />
                     </button>
                   )}
                 </td>

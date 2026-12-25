@@ -207,7 +207,7 @@ export function PrinterManagerPanel({
     try {
       const res = await testPrinterDispatch(
         printer,
-        preferences.businessName || 'BizuApp',
+        preferences.businessName || 'Café Bisú',
         branchName,
       );
       setFeedback({ ok: res.ok, text: res.message });
@@ -653,7 +653,7 @@ export function PrinterManagerPanel({
                       <span className="font-display text-sm font-bold text-[var(--text-primary)] truncate">
                         {printer.name}
                       </span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+                      <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
                         {PRINTER_AREA_LABELS[printer.area]}
                       </span>
                     </div>

@@ -335,7 +335,7 @@ export function ThermalTicket({
         )}
 
         {config.showAppBrandFooter && (
-          <div className="pt-2 text-[9px] opacity-80">*** FIN DEL CORTE · BIZUAPP ***</div>
+          <div className="pt-2 text-[9px] opacity-80">*** FIN DEL CORTE · POSDATA ***</div>
         )}
       </div>
     </div>
@@ -506,7 +506,7 @@ export function buildPlainTextTicket(
     out.push('', '__________________________________________', centerText(signatureLabel));
   }
   if (config.showAppBrandFooter) {
-    out.push('', '*** FIN DEL CORTE - BIZUAPP ***');
+    out.push('', '*** FIN DEL CORTE - POSDATA ***');
   }
   return out.join('\n');
 }

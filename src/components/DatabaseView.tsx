@@ -514,7 +514,7 @@ export function DatabaseView({
                             >
                               {emp.name}
                             </p>
-                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--accent-secondary)]">
+                            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--accent-secondary)]">
                               {OPERATOR_ROLE_LABELS[accessRole]}
                             </span>
                             <span

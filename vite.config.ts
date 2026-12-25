@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({command}) => {
-  let pkgVersion = '1.0.0';
+  let pkgVersion = '1.0.3';
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const parsed = JSON.parse(pkgRaw) as {version?: string};
@@ -35,12 +35,12 @@ export default defineConfig(({command}) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'BizuApp — Cafe Bizu',
-          short_name: 'BizuApp',
+          name: 'POSData — Café Bisú',
+          short_name: 'POSData',
           description:
-            'Sistema de corte de caja diario con control de dos turnos, registro de comandas, gastos y sincronización PC/Android para Cafe Bizu.',
-          theme_color: '#120408',
-          background_color: '#120408',
+            'POSData: punto de venta, control de turnos, comandas, inventario, gastos y sincronización PC/Android/iOS para Café Bisú.',
+          theme_color: '#141415',
+          background_color: '#141415',
           display: 'standalone',
           scope: '/',
           start_url: '/',

@@ -8,7 +8,6 @@ import {
   Plus,
   QrCode,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -430,25 +429,25 @@ export function SatInvoicingView({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--border-subtle)]">
           <div className="p-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)] font-semibold">Total Registros</div>
-            <div className="font-mono-num text-lg font-extrabold text-[var(--text-primary)]">
+            <div className="font-mono-num text-lg font-bold text-[var(--text-primary)]">
               {stats.total}
             </div>
           </div>
           <div className="p-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)] font-semibold">Pendientes</div>
-            <div className="font-mono-num text-lg font-extrabold text-[var(--status-warn)]">
+            <div className="font-mono-num text-lg font-bold text-[var(--status-warn)]">
               {stats.pending}
             </div>
           </div>
           <div className="p-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)] font-semibold">Timbradas</div>
-            <div className="font-mono-num text-lg font-extrabold text-[var(--status-ok)]">
+            <div className="font-mono-num text-lg font-bold text-[var(--status-ok)]">
               {stats.stamped}
             </div>
           </div>
           <div className="p-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
             <div className="text-[11px] text-[var(--text-muted)] font-semibold">Monto Activo</div>
-            <div className="font-mono-num text-lg font-extrabold text-[var(--accent-secondary)]">
+            <div className="font-mono-num text-lg font-bold text-[var(--accent-secondary)]">
               {formatCurrency(stats.totalBilled)}
             </div>
           </div>
@@ -472,8 +471,8 @@ export function SatInvoicingView({
 
       {/* Issuer Fiscal Profile */}
       <div className="bizu-card p-4 space-y-3">
-        <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-          Datos Fiscales del Emisor (Tu Negocio)
+        <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+          Datos fiscales del emisor (Tu negocio)
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <input
@@ -534,8 +533,8 @@ export function SatInvoicingView({
       {/* New CFDI 4.0 Request Form */}
       <form onSubmit={(e) => void handleCreateCfdi(e)} className="bizu-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-            Nueva Solicitud de Factura CFDI 4.0
+          <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+            Nueva solicitud de factura CFDI 4.0
           </h2>
           {recentOrders.length > 0 && (
             <select
@@ -727,7 +726,7 @@ export function SatInvoicingView({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-num text-sm font-extrabold text-[var(--accent-secondary)]">
+                      <span className="font-mono-num text-sm font-bold text-[var(--accent-secondary)]">
                         {inv.folio}
                       </span>
                       <span className="font-bold text-sm text-[var(--text-primary)]">
@@ -764,7 +763,7 @@ export function SatInvoicingView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="font-mono-num text-base font-extrabold text-[var(--text-primary)] mr-1">
+                    <div className="font-mono-num text-base font-bold text-[var(--text-primary)] mr-1">
                       {formatCurrency(inv.total)}
                     </div>
                     {inv.status === 'pendiente' && (
@@ -775,7 +774,6 @@ export function SatInvoicingView({
                         className="bizu-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-md cursor-pointer disabled:opacity-60"
                         title="Timbrar CFDI 4.0 con Facturapi / Sandbox"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
                         <span>
                           {pacStampingId === inv.id
                             ? 'Timbrando...'

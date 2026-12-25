@@ -107,7 +107,7 @@ export function CustomerSaleTicket({
           date: receipt.date,
           total: receipt.metadata.total,
           branchName: receipt.branchName,
-          businessName: config.businessName.trim() || 'BizuApp',
+          businessName: config.businessName.trim() || 'Café Bisú',
           issuerRfc: issuerFiscal?.rfc,
           issuerName: issuerFiscal?.name,
           issuerRegimen: issuerFiscal?.regimen,
@@ -189,7 +189,7 @@ export function CustomerSaleTicket({
   const alignClass = config.headerAlign === 'left' ? 'text-left' : 'text-center';
 
   const { metadata } = receipt;
-  const businessName = (config.businessName.trim() || 'BIZUAPP');
+  const businessName = (config.businessName.trim() || 'CAFÉ BISÚ');
   const resolvedAddress =
     config.customAddress.trim() || (config.showBranchAddress ? receipt.branchAddress?.trim() || '' : '');
 
@@ -450,7 +450,7 @@ export function CustomerSaleTicket({
           )}
 
           {config.showAppBrandFooter && (
-            <div className="opacity-70 pt-0.5">{businessName} · BizuApp POS</div>
+            <div className="opacity-70 pt-0.5">{businessName} · POSData</div>
           )}
         </div>
       )}

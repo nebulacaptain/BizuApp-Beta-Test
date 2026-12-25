@@ -413,8 +413,8 @@ export function KitchenAndCfdiView({
           {/* Quick manual prep ticket + filters */}
           <form onSubmit={(e) => void handleQuickCreatePrep(e)} className="bizu-card p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                Enviar Comanda Rápida a Preparación
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Enviar comanda rápida a preparación
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -506,7 +506,7 @@ export function KitchenAndCfdiView({
               return (
                 <div key={col.status} className="bizu-card p-3 space-y-2.5 min-h-[280px]">
                   <div className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
-                    <h2 className={`font-display text-sm font-bold uppercase tracking-wider ${col.accent}`}>
+                    <h2 className={`font-display text-sm font-semibold ${col.accent}`}>
                       {col.title}
                     </h2>
                     <span className="font-mono-num text-xs font-bold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-primary)]">
@@ -530,10 +530,10 @@ export function KitchenAndCfdiView({
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-mono-num text-xs font-extrabold text-[var(--accent-secondary)]">
+                                  <span className="font-mono-num text-xs font-bold text-[var(--accent-secondary)]">
                                     {t.folio}
                                   </span>
-                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-secondary)]">
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                                     {t.station}
                                   </span>
                                 </div>
@@ -555,7 +555,7 @@ export function KitchenAndCfdiView({
                             <ul className="space-y-1 pt-1.5 border-t border-[var(--border-subtle)] text-xs">
                               {items.map((it, idx) => (
                                 <li key={idx} className="leading-snug">
-                                  <span className="font-mono-num font-extrabold text-[var(--accent-primary)] mr-1.5">
+                                  <span className="font-mono-num font-bold text-[var(--accent-primary)] mr-1.5">
                                     {it.qty}x
                                   </span>
                                   <span className="font-semibold text-[var(--text-primary)]">
@@ -567,7 +567,7 @@ export function KitchenAndCfdiView({
                                     </div>
                                   )}
                                   {it.note && (
-                                    <div className="pl-5 text-[11px] italic text-[var(--text-muted)]">
+                                    <div className="pl-5 text-[11px] text-[var(--text-muted)]">
                                       {it.note}
                                     </div>
                                   )}
@@ -576,7 +576,7 @@ export function KitchenAndCfdiView({
                             </ul>
 
                             {t.notes && (
-                              <p className="text-[11px] px-2 py-1 rounded bg-[var(--bg-card)] text-[var(--status-warn)]">
+                              <p className="text-[11px] px-2 py-1 rounded bg-[var(--bg-surface)] text-[var(--status-warn)]">
                                 {t.notes}
                               </p>
                             )}
@@ -586,7 +586,7 @@ export function KitchenAndCfdiView({
                                 <button
                                   type="button"
                                   onClick={() => onPrintPrepTicket(t)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
                                   title="Imprimir comanda térmica sin precios"
                                 >
                                   <Printer className="w-3 h-3" />
@@ -677,8 +677,8 @@ export function KitchenAndCfdiView({
         <div className="space-y-4">
           {/* Issuer Fiscal Profile (saved in preferences) */}
           <div className="bizu-card p-4 space-y-3">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-              Datos Fiscales del Emisor (Tu Negocio)
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+              Datos fiscales del emisor (Tu negocio)
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <input
@@ -739,8 +739,8 @@ export function KitchenAndCfdiView({
           {/* New CFDI 4.0 Request Form */}
           <form onSubmit={(e) => void handleCreateCfdi(e)} className="bizu-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                Nueva Solicitud de Factura CFDI 4.0
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Nueva solicitud de factura CFDI 4.0
               </h2>
               {recentOrders.length > 0 && (
                 <select
@@ -902,7 +902,7 @@ export function KitchenAndCfdiView({
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono-num text-sm font-extrabold text-[var(--accent-secondary)]">
+                          <span className="font-mono-num text-sm font-bold text-[var(--accent-secondary)]">
                             {inv.folio}
                           </span>
                           <span className="font-bold text-sm text-[var(--text-primary)]">
@@ -939,7 +939,7 @@ export function KitchenAndCfdiView({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <div className="font-mono-num text-base font-extrabold text-[var(--text-primary)] mr-1">
+                        <div className="font-mono-num text-base font-bold text-[var(--text-primary)] mr-1">
                           {formatCurrency(inv.total)}
                         </div>
                         <button

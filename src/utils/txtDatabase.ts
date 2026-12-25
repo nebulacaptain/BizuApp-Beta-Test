@@ -101,7 +101,7 @@ export function serializeDatabaseToTxt(snapshot: TxtDatabaseSnapshot): string {
   const lines: string[] = [];
 
   lines.push('========================================================================');
-  lines.push('  BIZUAPP · CAFE BIZU — BASE DE DATOS EDITABLE (.TXT)');
+  lines.push('  POSDATA · CAFÉ BISÚ — BASE DE DATOS EDITABLE (.TXT)');
   lines.push('========================================================================');
   lines.push(`# Cuenta vinculada : ${snapshot.accountEmail || 'Sin sesión'}`);
   lines.push(`# Ultima actualiz. : ${snapshot.exportedAt}`);
@@ -112,7 +112,7 @@ export function serializeDatabaseToTxt(snapshot: TxtDatabaseSnapshot): string {
   lines.push('#    NUEVO | Nombre Completo | Puesto | ACTIVO');
   lines.push('# 3. Para agregar una sucursal nueva, añade una linea en [SUCURSALES]:');
   lines.push('#    NUEVA | Nombre Sucursal | Direccion | ACTIVA | ClaveNueva');
-  lines.push('# 4. Guarda el archivo .txt y presiona "Aplicar cambios del .txt" en BizuApp.');
+  lines.push('# 4. Guarda el archivo .txt y presiona "Aplicar cambios del .txt" en POSData.');
   lines.push('#    Los cambios se sincronizaran automaticamente con tu PC y tu Android.');
   lines.push('#    (No borres el caracter "|" que separa cada columna)');
   lines.push('');
@@ -367,10 +367,10 @@ export async function createLinkedTxtFile(
     return null;
   }
   const handle = await window.showSaveFilePicker({
-    suggestedName: 'BizuApp-BaseDeDatos.txt',
+    suggestedName: 'POSData-BaseDeDatos.txt',
     types: [
       {
-        description: 'Base de Datos Editable BizuApp (.txt)',
+        description: 'Base de Datos Editable POSData (.txt)',
         accept: { 'text/plain': ['.txt'] },
       },
     ],

@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { OPERATOR_ROLE_LABELS, type Employee, type OperatorRole } from '../types/bizu';
+import { verifyBranchPasscode } from '../utils/crypto';
 import {
   DEFAULT_CAJERO_PERMISSIONS,
   DEFAULT_ENCARGADO_PERMISSIONS,
@@ -75,6 +76,7 @@ export function SecuritySettingsPanel({
   );
 
   // Owner master password state
+  const [ownerCurrentPass, setOwnerCurrentPass] = useState('');
   const [ownerPass, setOwnerPass] = useState('');
   const [ownerPassConfirm, setOwnerPassConfirm] = useState('');
   const [showOwnerPass, setShowOwnerPass] = useState(false);
@@ -98,9 +100,12 @@ export function SecuritySettingsPanel({
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
   const [roleErr, setRoleErr] = useState<string | null>(null);
 
-  // Inline password edit for existing employee
+  // Inline password edit / clear for existing employee
   const [editingPassEmpId, setEditingPassEmpId] = useState<string | null>(null);
+  const [editingPassMode, setEditingPassMode] = useState<'change' | 'clear'>('change');
+  const [editEmpCurrentPass, setEditEmpCurrentPass] = useState('');
   const [editEmpPassValue, setEditEmpPassValue] = useState('');
+  const [editEmpPassConfirm, setEditEmpPassConfirm] = useState('');
   const [showEditEmpPass, setShowEditEmpPass] = useState(false);
   const [savingEmpId, setSavingEmpId] = useState<string | null>(null);
 
@@ -156,21 +161,42 @@ export function SecuritySettingsPanel({
     e.preventDefault();
     setOwnerErr(null);
     setOwnerMsg(null);
+    const currentTrimmed = ownerCurrentPass.trim();
     const trimmed = ownerPass.trim();
+    if (hasOwnerPassword) {
+      if (!currentTrimmed) {
+        setOwnerErr('Ingresa tu contraseña actual del Dueño para confirmar el cambio.');
+        return;
+      }
+      const validCurrent = await verifyBranchPasscode(
+        currentTrimmed,
+        securitySettings.ownerPasscodeSalt!,
+        securitySettings.ownerPasscodeHash!,
+      );
+      if (!validCurrent) {
+        setOwnerErr('La contraseña actual del Dueño es incorrecta.');
+        return;
+      }
+      if (currentTrimmed === trimmed) {
+        setOwnerErr('La nueva contraseña debe ser distinta a la actual.');
+        return;
+      }
+    }
     if (trimmed.length < 4 || trimmed.length > 32) {
       setOwnerErr('La contraseña del dueño debe tener entre 4 y 32 caracteres.');
       return;
     }
     if (trimmed !== ownerPassConfirm.trim()) {
-      setOwnerErr('Las contraseñas no coinciden.');
+      setOwnerErr('Las contraseñas nuevas no coinciden.');
       return;
     }
     setOwnerBusy(true);
     try {
       await onSaveSecuritySettings(securitySettings, { newOwnerPasscode: trimmed });
+      setOwnerCurrentPass('');
       setOwnerPass('');
       setOwnerPassConfirm('');
-      setOwnerMsg('Contraseña maestra del Dueño guardada y cifrada correctamente.');
+      setOwnerMsg('Contraseña maestra del Dueño actualizada y cifrada correctamente.');
     } catch (err) {
       setOwnerErr(err instanceof Error ? err.message : 'No se pudo guardar la contraseña.');
     } finally {
@@ -181,9 +207,28 @@ export function SecuritySettingsPanel({
   async function handleClearOwnerPassword() {
     setOwnerErr(null);
     setOwnerMsg(null);
+    if (hasOwnerPassword) {
+      const currentTrimmed = ownerCurrentPass.trim();
+      if (!currentTrimmed) {
+        setOwnerErr('Escribe tu contraseña actual del Dueño antes de poder eliminarla.');
+        return;
+      }
+      const validCurrent = await verifyBranchPasscode(
+        currentTrimmed,
+        securitySettings.ownerPasscodeSalt!,
+        securitySettings.ownerPasscodeHash!,
+      );
+      if (!validCurrent) {
+        setOwnerErr('La contraseña actual del Dueño es incorrecta.');
+        return;
+      }
+    }
     setOwnerBusy(true);
     try {
       await onSaveSecuritySettings(securitySettings, { clearOwnerPasscode: true });
+      setOwnerCurrentPass('');
+      setOwnerPass('');
+      setOwnerPassConfirm('');
       setOwnerMsg('Contraseña maestra del Dueño eliminada.');
     } catch (err) {
       setOwnerErr(err instanceof Error ? err.message : 'No se pudo eliminar la contraseña.');
@@ -375,20 +420,62 @@ export function SecuritySettingsPanel({
     }
   }
 
+  async function verifyEmployeeOrOwnerCurrentPass(emp: Employee, candidate: string): Promise<boolean> {
+    if (!candidate) return false;
+    if (emp.pinSalt && emp.pinHash) {
+      const matchesEmp = await verifyBranchPasscode(candidate, emp.pinSalt, emp.pinHash);
+      if (matchesEmp) return true;
+    }
+    if (securitySettings.ownerPasscodeSalt && securitySettings.ownerPasscodeHash) {
+      const matchesOwner = await verifyBranchPasscode(
+        candidate,
+        securitySettings.ownerPasscodeSalt,
+        securitySettings.ownerPasscodeHash,
+      );
+      if (matchesOwner) return true;
+    }
+    return false;
+  }
+
   async function handleSaveEmpPass(emp: Employee) {
     if (!onUpdateEmployee) return;
     setEmpErr(null);
     setEmpMsg(null);
+    const empHasExistingPass = Boolean(emp.pinSalt && emp.pinHash);
+    const currentCandidate = editEmpCurrentPass.trim();
     const raw = editEmpPassValue.trim();
+
+    if (empHasExistingPass) {
+      if (!currentCandidate) {
+        setEmpErr(
+          hasOwnerPassword
+            ? `Ingresa la contraseña actual de ${emp.name} (o la clave del Dueño) para confirmar.`
+            : `Ingresa la contraseña actual de ${emp.name} para poder cambiarla.`,
+        );
+        return;
+      }
+      const valid = await verifyEmployeeOrOwnerCurrentPass(emp, currentCandidate);
+      if (!valid) {
+        setEmpErr('La contraseña actual es incorrecta.');
+        return;
+      }
+    }
+
     if (raw.length < 4 || raw.length > 32) {
-      setEmpErr('La contraseña debe tener entre 4 y 32 caracteres.');
+      setEmpErr('La nueva contraseña debe tener entre 4 y 32 caracteres.');
+      return;
+    }
+    if (raw !== editEmpPassConfirm.trim()) {
+      setEmpErr('La confirmación de la nueva contraseña no coincide.');
       return;
     }
     setSavingEmpId(emp.id);
     try {
       await onUpdateEmployee(emp, { pin: raw });
       setEditingPassEmpId(null);
+      setEditEmpCurrentPass('');
       setEditEmpPassValue('');
+      setEditEmpPassConfirm('');
       setEmpMsg(`Contraseña actualizada para ${emp.name}.`);
     } catch (err) {
       setEmpErr(err instanceof Error ? err.message : 'No se pudo actualizar la contraseña.');
@@ -401,9 +488,27 @@ export function SecuritySettingsPanel({
     if (!onUpdateEmployee) return;
     setEmpErr(null);
     setEmpMsg(null);
+    const currentCandidate = editEmpCurrentPass.trim();
+    if (!currentCandidate) {
+      setEmpErr(
+        hasOwnerPassword
+          ? `Confirma la contraseña actual de ${emp.name} (o la clave del Dueño) para quitarla.`
+          : `Confirma la contraseña actual de ${emp.name} para quitarla.`,
+      );
+      return;
+    }
+    const valid = await verifyEmployeeOrOwnerCurrentPass(emp, currentCandidate);
+    if (!valid) {
+      setEmpErr('La contraseña actual es incorrecta.');
+      return;
+    }
     setSavingEmpId(emp.id);
     try {
       await onUpdateEmployee(emp, { clearPin: true });
+      setEditingPassEmpId(null);
+      setEditEmpCurrentPass('');
+      setEditEmpPassValue('');
+      setEditEmpPassConfirm('');
       setEmpMsg(`Se quitó la contraseña de ${emp.name}.`);
     } catch (err) {
       setEmpErr(err instanceof Error ? err.message : 'No se pudo quitar la contraseña.');
@@ -600,7 +705,31 @@ export function SecuritySettingsPanel({
           </span>
         </div>
 
-        <form onSubmit={(e) => void handleSaveOwnerPassword(e)} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <form
+          onSubmit={(e) => void handleSaveOwnerPassword(e)}
+          className={`grid grid-cols-1 gap-3 items-end ${
+            hasOwnerPassword ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+          }`}
+        >
+          {hasOwnerPassword && (
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                Contraseña actual del Dueño
+              </label>
+              <input
+                type={showOwnerPass ? 'text' : 'password'}
+                value={ownerCurrentPass}
+                onChange={(e) => {
+                  setOwnerCurrentPass(e.target.value.slice(0, 32));
+                  setOwnerErr(null);
+                }}
+                placeholder="Confirmar clave actual"
+                autoComplete="current-password"
+                className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
+              />
+            </div>
+          )}
+
           <div className="space-y-1">
             <label className="block text-xs font-semibold text-[var(--text-secondary)]">
               {hasOwnerPassword ? 'Nueva contraseña del Dueño' : 'Asignar contraseña del Dueño'}
@@ -609,9 +738,13 @@ export function SecuritySettingsPanel({
               <input
                 type={showOwnerPass ? 'text' : 'password'}
                 value={ownerPass}
-                onChange={(e) => setOwnerPass(e.target.value.slice(0, 32))}
+                onChange={(e) => {
+                  setOwnerPass(e.target.value.slice(0, 32));
+                  setOwnerErr(null);
+                }}
                 placeholder="4 a 32 caracteres"
-                className="bizu-input w-full pr-9 py-2 text-sm rounded-xl"
+                autoComplete="new-password"
+                className="bizu-input w-full pl-3.5 pr-9 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
               />
               <button
                 type="button"
@@ -626,14 +759,18 @@ export function SecuritySettingsPanel({
 
           <div className="space-y-1">
             <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-              Confirmar contraseña
+              Confirmar nueva contraseña
             </label>
             <input
               type={showOwnerPass ? 'text' : 'password'}
               value={ownerPassConfirm}
-              onChange={(e) => setOwnerPassConfirm(e.target.value.slice(0, 32))}
+              onChange={(e) => {
+                setOwnerPassConfirm(e.target.value.slice(0, 32));
+                setOwnerErr(null);
+              }}
               placeholder="Repite la contraseña"
-              className="bizu-input w-full py-2 text-sm rounded-xl"
+              autoComplete="new-password"
+              className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
             />
           </div>
 
@@ -643,14 +780,14 @@ export function SecuritySettingsPanel({
               disabled={ownerBusy}
               className="bizu-btn-primary flex-1 py-2 px-4 text-xs font-bold rounded-xl cursor-pointer disabled:opacity-60"
             >
-              {ownerBusy ? 'Guardando...' : hasOwnerPassword ? 'Cambiar clave' : 'Guardar clave'}
+              {ownerBusy ? 'Verificando...' : hasOwnerPassword ? 'Cambiar clave' : 'Guardar clave'}
             </button>
             {hasOwnerPassword && (
               <button
                 type="button"
                 disabled={ownerBusy}
                 onClick={() => void handleClearOwnerPassword()}
-                title="Quitar contraseña del Dueño"
+                title="Quitar contraseña del Dueño (requiere escribir tu clave actual)"
                 className="p-2 rounded-xl bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger)] hover:brightness-95 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
@@ -735,7 +872,7 @@ export function SecuritySettingsPanel({
               maxLength={48}
               onChange={(e) => setNewRoleName(e.target.value)}
               placeholder="Ej. Cocinero, Barista..."
-              className="bizu-input w-full py-2 text-xs rounded-lg"
+              className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
             />
           </div>
           <div className="sm:col-span-4 space-y-1">
@@ -748,7 +885,7 @@ export function SecuritySettingsPanel({
               maxLength={120}
               onChange={(e) => setNewRoleDesc(e.target.value)}
               placeholder="Ej. Solo comandas de cocina y recetas"
-              className="bizu-input w-full py-2 text-xs rounded-lg"
+              className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
             />
           </div>
           <div className="sm:col-span-3 space-y-1">
@@ -758,7 +895,7 @@ export function SecuritySettingsPanel({
             <select
               value={newRoleBase}
               onChange={(e) => setNewRoleBase(e.target.value as 'cajero' | 'encargado')}
-              className="bizu-input w-full py-2 text-xs rounded-lg"
+              className="bizu-input w-full px-3.5 py-2 text-xs rounded-lg"
             >
               <option value="cajero">Base: Cajero / Operativo</option>
               <option value="encargado">Base: Encargado / Gerente</option>
@@ -854,7 +991,7 @@ export function SecuritySettingsPanel({
                 value={newEmpName}
                 onChange={(e) => setNewEmpName(e.target.value)}
                 placeholder="Nombre completo"
-                className="bizu-input w-full py-2 text-xs rounded-lg"
+                className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
               />
             </div>
             <div className="sm:col-span-3 space-y-1">
@@ -864,7 +1001,7 @@ export function SecuritySettingsPanel({
               <select
                 value={newEmpRoleKey}
                 onChange={(e) => setNewEmpRoleKey(e.target.value)}
-                className="bizu-input w-full py-2 text-xs rounded-lg"
+                className="bizu-input w-full px-3.5 py-2 text-xs rounded-lg"
               >
                 <option value="cajero">Cajero / Operador</option>
                 <option value="encargado">Encargado de Turno</option>
@@ -885,7 +1022,7 @@ export function SecuritySettingsPanel({
                 value={newEmpPass}
                 onChange={(e) => setNewEmpPass(e.target.value.slice(0, 32))}
                 placeholder="4 a 32 caracteres"
-                className="bizu-input w-full py-2 text-xs rounded-lg"
+                className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
               />
             </div>
             <div className="sm:col-span-2">
@@ -985,18 +1122,28 @@ export function SecuritySettingsPanel({
                           type="button"
                           disabled={isBusy}
                           onClick={() => {
-                            if (isEditingThis) {
+                            setEmpErr(null);
+                            if (isEditingThis && editingPassMode === 'change') {
                               setEditingPassEmpId(null);
+                              setEditEmpCurrentPass('');
                               setEditEmpPassValue('');
+                              setEditEmpPassConfirm('');
                             } else {
                               setEditingPassEmpId(emp.id);
+                              setEditingPassMode('change');
+                              setEditEmpCurrentPass('');
                               setEditEmpPassValue('');
+                              setEditEmpPassConfirm('');
                               setShowEditEmpPass(false);
                             }
                           }}
                           className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors cursor-pointer"
                         >
-                          {isEditingThis ? 'Cancelar' : hasPass ? 'Cambiar clave' : 'Asignar clave'}
+                          {isEditingThis && editingPassMode === 'change'
+                            ? 'Cancelar'
+                            : hasPass
+                              ? 'Cambiar clave'
+                              : 'Asignar clave'}
                         </button>
                       )}
 
@@ -1004,7 +1151,20 @@ export function SecuritySettingsPanel({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => void handleClearEmpPass(emp)}
+                          onClick={() => {
+                            setEmpErr(null);
+                            if (isEditingThis && editingPassMode === 'clear') {
+                              setEditingPassEmpId(null);
+                              setEditEmpCurrentPass('');
+                            } else {
+                              setEditingPassEmpId(emp.id);
+                              setEditingPassMode('clear');
+                              setEditEmpCurrentPass('');
+                              setEditEmpPassValue('');
+                              setEditEmpPassConfirm('');
+                              setShowEditEmpPass(false);
+                            }
+                          }}
                           title="Quitar contraseña de este empleado"
                           className="p-1.5 rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger)] hover:brightness-95 cursor-pointer"
                         >
@@ -1014,16 +1174,23 @@ export function SecuritySettingsPanel({
                     </div>
                   </div>
 
-                  {isEditingThis && (
+                  {isEditingThis && editingPassMode === 'clear' && (
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
                       <div className="relative flex-1">
                         <input
                           type={showEditEmpPass ? 'text' : 'password'}
-                          value={editEmpPassValue}
-                          onChange={(e) => setEditEmpPassValue(e.target.value.slice(0, 32))}
-                          placeholder={`Nueva contraseña para ${emp.name} (4 a 32 caracteres)`}
+                          value={editEmpCurrentPass}
+                          onChange={(e) => {
+                            setEditEmpCurrentPass(e.target.value.slice(0, 32));
+                            setEmpErr(null);
+                          }}
+                          placeholder={
+                            hasOwnerPassword
+                              ? `Contraseña actual de ${emp.name} (o clave del Dueño) para quitarla`
+                              : `Contraseña actual de ${emp.name} para quitarla`
+                          }
                           autoFocus
-                          className="bizu-input w-full pr-9 py-2 text-xs rounded-lg"
+                          className="bizu-input w-full pl-3.5 pr-9 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
                         />
                         <button
                           type="button"
@@ -1037,11 +1204,78 @@ export function SecuritySettingsPanel({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleSaveEmpPass(emp)}
-                        className="bizu-btn-primary px-4 py-2 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-60"
+                        onClick={() => void handleClearEmpPass(emp)}
+                        className="px-4 py-2 text-xs font-bold rounded-lg bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger)] hover:brightness-95 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
-                        {isBusy ? 'Guardando...' : 'Guardar clave'}
+                        {isBusy ? 'Verificando...' : 'Confirmar y quitar clave'}
                       </button>
+                    </div>
+                  )}
+
+                  {isEditingThis && editingPassMode === 'change' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[var(--border-subtle)] items-center">
+                      {hasPass && (
+                        <div className="sm:col-span-4">
+                          <input
+                            type={showEditEmpPass ? 'text' : 'password'}
+                            value={editEmpCurrentPass}
+                            onChange={(e) => {
+                              setEditEmpCurrentPass(e.target.value.slice(0, 32));
+                              setEmpErr(null);
+                            }}
+                            placeholder={
+                              hasOwnerPassword
+                                ? 'Clave actual (o clave del Dueño)'
+                                : 'Contraseña actual'
+                            }
+                            autoFocus
+                            className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
+                          />
+                        </div>
+                      )}
+                      <div className={hasPass ? 'relative sm:col-span-3' : 'relative sm:col-span-5'}>
+                        <input
+                          type={showEditEmpPass ? 'text' : 'password'}
+                          value={editEmpPassValue}
+                          onChange={(e) => {
+                            setEditEmpPassValue(e.target.value.slice(0, 32));
+                            setEmpErr(null);
+                          }}
+                          placeholder="Nueva clave (4-32)"
+                          autoFocus={!hasPass}
+                          className="bizu-input w-full pl-3.5 pr-9 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowEditEmpPass((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] cursor-pointer"
+                          aria-label="Mostrar contraseña"
+                        >
+                          {showEditEmpPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <div className={hasPass ? 'sm:col-span-3' : 'sm:col-span-5'}>
+                        <input
+                          type={showEditEmpPass ? 'text' : 'password'}
+                          value={editEmpPassConfirm}
+                          onChange={(e) => {
+                            setEditEmpPassConfirm(e.target.value.slice(0, 32));
+                            setEmpErr(null);
+                          }}
+                          placeholder="Confirmar nueva"
+                          className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-lg"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleSaveEmpPass(emp)}
+                          className="bizu-btn-primary w-full px-3 py-2 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {isBusy ? '...' : 'Guardar'}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1300,7 +1534,7 @@ export function SecuritySettingsPanel({
               const items = HOME_PERMISSION_CATALOG.filter((item) => item.group === groupName);
               return (
                 <div key={groupName} className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-secondary)] px-0.5">
+                  <h3 className="text-xs font-semibold text-[var(--text-secondary)] px-0.5">
                     {groupName}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">

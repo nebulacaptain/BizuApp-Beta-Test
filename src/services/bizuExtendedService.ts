@@ -958,7 +958,7 @@ export async function publishLiveEvent(
     return id;
   } catch (err) {
     // Non-blocking: never interrupt primary POS / cash operations if network or rules fail
-    console.warn('[BizuApp] No se pudo publicar notificación a otros dispositivos:', err);
+    console.warn('[POSData] No se pudo publicar notificación a otros dispositivos:', err);
     return null;
   }
 }

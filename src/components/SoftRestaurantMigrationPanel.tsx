@@ -439,13 +439,13 @@ export function SoftRestaurantMigrationPanel({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[var(--accent-primary)]">
               <FileSpreadsheet className="w-4 h-4" />
-              <span>Migración Directa · Soft Restaurant 9 / 10 / 11 / 12</span>
+              <span>Migrar base de datos · Compatible con Soft Restaurant 9 / 10 / 11 / 12 y Excel</span>
             </div>
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              Importar Catálogo, Ventas Anteriores, Gastos, Clientes y Proveedores
+              Migrar base de datos (Catálogo, Ventas, Gastos, Clientes y Proveedores)
             </h2>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-2xl">
-              Sube tus archivos exportados desde Soft Restaurant (incluyendo <strong className="text-[var(--text-primary)]">Soft Restaurant 12</strong>) en formato{' '}
+              Sube tus archivos exportados desde Soft Restaurant (incluyendo <strong className="text-[var(--text-primary)]">Soft Restaurant 12</strong>) u otro sistema en formato{' '}
               <strong className="text-[var(--text-primary)]">.xlsx, .xls, .csv o .xml</strong>. Todos los datos se cargan directo a tu base de datos en la nube (sucursal{' '}
               <strong className="text-[var(--text-primary)]">{activeBranch?.name ?? 'activa'}</strong>) y se reflejan de inmediato en POS, Historial de Cortes, Reportes, Gráficas e Inventario.
             </p>
@@ -462,12 +462,12 @@ export function SoftRestaurantMigrationPanel({
           </button>
         </div>
 
-        {/* Guía rápida paso a paso desde Soft Restaurant */}
+        {/* Guía rápida paso a paso */}
         <div className="rounded-xl bizu-subtle overflow-hidden">
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[var(--bg-surface-hover)] transition-colors"
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
           >
             <span className="inline-flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
               <BookOpen className="w-4 h-4 text-[var(--accent-secondary)] shrink-0" />
@@ -488,7 +488,7 @@ export function SoftRestaurantMigrationPanel({
                 </li>
                 <li>
                   <strong className="text-[var(--text-primary)]">Ventas Anteriores (SR 12 Módulo de Ventas / Exportar Movimientos):</strong> Entra a{' '}
-                  <code>Reportes → Módulo de Ventas</code> (<em>Ventas Generales</em>, <em>Detalle de Ventas</em>, <em>Cortes</em> o <em>Ventas por Producto</em>) o <code>Herramientas → Exportar Movimientos</code>, elige el rango de fechas y exporta a <strong>Excel (.xlsx/.xls), CSV o XML</strong>. Si el reporte <em>Ventas por Producto</em> de SR 12 no trae columna de Fecha, BizuApp detecta la fecha del encabezado o te deja elegirla.
+                  <code>Reportes → Módulo de Ventas</code> (<em>Ventas Generales</em>, <em>Detalle de Ventas</em>, <em>Cortes</em> o <em>Ventas por Producto</em>) o <code>Herramientas → Exportar Movimientos</code>, elige el rango de fechas y exporta a <strong>Excel (.xlsx/.xls), CSV o XML</strong>. Si el reporte <em>Ventas por Producto</em> de SR 12 no trae columna de Fecha, POSData detecta la fecha del encabezado o te deja elegirla.
                 </li>
                 <li>
                   <strong className="text-[var(--text-primary)]">Gastos, Clientes y Proveedores:</strong> Exporta sus listados desde <code>Catálogos</code> o <code>Reportes</code> y súbelos eligiendo la pestaña correspondiente abajo.
@@ -522,10 +522,10 @@ export function SoftRestaurantMigrationPanel({
                 key={m.id}
                 type="button"
                 onClick={() => handleSwitchKind(m.id)}
-                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer min-h-[76px] flex flex-col justify-between gap-1.5 ${
+                className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer min-h-[76px] flex flex-col justify-between gap-1.5 ${
                   active
                     ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary-border)] shadow-sm'
-                    : 'bg-[var(--bg-surface-subtle)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                    : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="flex items-center gap-2">
@@ -580,7 +580,7 @@ export function SoftRestaurantMigrationPanel({
               type="button"
               disabled={loadingFile}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full p-6 sm:p-8 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] transition-all flex flex-col items-center justify-center gap-2.5 cursor-pointer"
+              className="w-full p-6 sm:p-8 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] transition-colors flex flex-col items-center justify-center gap-2.5 cursor-pointer"
             >
               <Upload className="w-7 h-7 text-[var(--accent-primary)]" />
               <div className="text-sm font-bold text-[var(--text-primary)]">
@@ -646,7 +646,7 @@ export function SoftRestaurantMigrationPanel({
                 3. Verifica el mapeo de columnas y opciones
               </h3>
               <p className="text-[11px] text-[var(--text-muted)]">
-                BizuApp detectó las columnas automáticamente; ajústalas si tu reporte usa otros encabezados.
+                POSData detectó las columnas automáticamente; ajústalas si tu reporte usa otros encabezados.
               </p>
             </div>
             <button
@@ -1087,7 +1087,7 @@ export function SoftRestaurantMigrationPanel({
           <div className="rounded-xl border border-[var(--border-subtle)] overflow-auto max-h-80">
             {kind === 'products' && (
               <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="sticky top-0 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2">Clave</th>
@@ -1122,7 +1122,7 @@ export function SoftRestaurantMigrationPanel({
 
             {kind === 'sales' && (
               <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="sticky top-0 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2">Fecha</th>
@@ -1169,7 +1169,7 @@ export function SoftRestaurantMigrationPanel({
 
             {kind === 'expenses' && (
               <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="sticky top-0 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2">Fecha</th>
@@ -1200,7 +1200,7 @@ export function SoftRestaurantMigrationPanel({
 
             {kind === 'customers' && (
               <table className="w-full min-w-[600px] text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="sticky top-0 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2">Nombre</th>
@@ -1231,7 +1231,7 @@ export function SoftRestaurantMigrationPanel({
 
             {kind === 'suppliers' && (
               <table className="w-full min-w-[620px] text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="sticky top-0 bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2">Proveedor</th>
@@ -1277,13 +1277,13 @@ export function SoftRestaurantMigrationPanel({
               </div>
               <div className="w-full h-2 rounded-full bg-[var(--border-subtle)] overflow-hidden">
                 <div
-                  className="h-full bg-[var(--accent-primary)] transition-all duration-200"
+                  className="w-full h-full bg-[var(--accent-primary)] origin-left transition-transform duration-200"
                   style={{
-                    width: `${
+                    transform: `scaleX(${
                       progress.total > 0
-                        ? Math.min(100, Math.round((progress.done / progress.total) * 100))
-                        : 10
-                    }%`,
+                        ? Math.max(0, Math.min(1, progress.done / progress.total))
+                        : 0.1
+                    })`,
                   }}
                 />
               </div>
@@ -1388,7 +1388,7 @@ function StatusBadge({ status, reason }: { status: 'new' | 'update' | 'skip'; re
   return (
     <span
       title={reason}
-      className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--bg-surface-subtle)] text-[var(--text-muted)]"
+      className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--bg-subtle)] text-[var(--text-muted)]"
     >
       {reason ? reason.slice(0, 28) : 'Omitido'}
     </span>

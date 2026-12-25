@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Calendar,
   FileSpreadsheet,
   FolderOpen,
@@ -367,7 +366,6 @@ export function HistoryAndNewCutView({
                 className="bizu-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-bold disabled:opacity-60 rounded-xl whitespace-nowrap cursor-pointer"
               >
                 {setupBusy ? 'Iniciando...' : 'Iniciar primera jornada'}
-                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </form>
@@ -382,15 +380,12 @@ export function HistoryAndNewCutView({
       <section className="bizu-card rounded-2xl p-6 sm:p-9 lg:p-10 space-y-8">
         {/* Cabecera editorial minimalista */}
         <header className="flex flex-wrap items-end justify-between gap-6 pb-7 border-b border-[var(--border-subtle)]">
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-[var(--accent-primary)] capitalize">
-              Cafe Bizu · {todayLabel}
-            </p>
+          <div className="space-y-1">
             <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
               Iniciar nueva jornada
             </h1>
-            <p className="text-sm text-[var(--text-muted)] max-w-xl">
-              Asigna sucursal, responsables y el fondo de apertura de caja para comenzar a registrar comandas.
+            <p className="text-xs text-[var(--text-muted)] capitalize">
+              {todayLabel}
             </p>
           </div>
 
@@ -427,7 +422,6 @@ export function HistoryAndNewCutView({
               className="bizu-btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Ir a la caja abierta</span>
-              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         ) : (
@@ -599,7 +593,6 @@ export function HistoryAndNewCutView({
               >
                 <Plus className="w-4 h-4" />
                 {creating ? 'Iniciando jornada...' : 'Iniciar Turno'}
-                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>

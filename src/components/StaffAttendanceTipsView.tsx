@@ -62,7 +62,7 @@ export const StaffAttendanceTipsView = memo(function StaffAttendanceTipsView({
   uid,
   activeBranch,
   activeCut,
-  businessName = 'BizuApp',
+  businessName = 'Café Bisú',
   soundEnabled = true,
   employees,
   attendanceLogs,

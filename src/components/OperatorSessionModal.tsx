@@ -391,7 +391,7 @@ export function OperatorSessionModal({
                     }}
                     placeholder="Ingresa tu contraseña personal"
                     autoFocus
-                    className="bizu-input w-full pr-10 py-2.5 text-sm rounded-xl"
+                    className="bizu-input w-full pl-3.5 pr-10 py-2.5 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
                   />
                   <button
                     type="button"
@@ -457,7 +457,7 @@ export function OperatorSessionModal({
                     setError(null);
                   }}
                   placeholder="Escribe tu contraseña actual"
-                  className="bizu-input w-full py-2 text-sm rounded-xl"
+                  className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
                 />
               </div>
             )}
@@ -474,7 +474,7 @@ export function OperatorSessionModal({
                   setError(null);
                 }}
                 placeholder="Mínimo 4 caracteres"
-                className="bizu-input w-full py-2 text-sm rounded-xl"
+                className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
               />
             </div>
 
@@ -490,7 +490,7 @@ export function OperatorSessionModal({
                   setError(null);
                 }}
                 placeholder="Repite la nueva contraseña"
-                className="bizu-input w-full py-2 text-sm rounded-xl"
+                className="bizu-input w-full px-3.5 py-2 text-xs placeholder:text-[11px] placeholder:opacity-50 rounded-xl"
               />
             </div>
 

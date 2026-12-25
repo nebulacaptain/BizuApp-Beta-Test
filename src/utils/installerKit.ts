@@ -1,3 +1,4 @@
+import { CURRENT_APP_VERSION } from './appUpdater';
 import { createZipBlob, triggerBlobDownload } from './zipBuilder';
 
 export interface InstallerKitOptions {
@@ -136,7 +137,7 @@ export function buildAndDownloadInstallerZip(options: InstallerKitOptions): stri
   const electronPackageJson = JSON.stringify(
     {
       name: 'bizuapp-desktop-windows',
-      version: '1.0.0',
+      version: CURRENT_APP_VERSION,
       description: 'BizuApp - Corte de Caja Diario Cafe Bizu (Windows .exe con archivo .txt local)',
       main: 'main.cjs',
       scripts: {
@@ -527,7 +528,7 @@ contextBridge.exposeInMainWorld('bizuDesktop', {
   const capacitorPackageJson = JSON.stringify(
     {
       name: 'bizuapp-android-apk',
-      version: '1.0.0',
+      version: CURRENT_APP_VERSION,
       description: 'Proyecto Capacitor para compilar BizuApp-Android.apk vinculado con Windows',
       scripts: {
         'init:android': 'npx cap add android',

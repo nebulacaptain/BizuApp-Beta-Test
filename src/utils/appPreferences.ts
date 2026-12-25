@@ -17,7 +17,7 @@ import {
   type ThermalPrinterConfig,
 } from '../types/bizu';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.3';
 
 export type UiDensity = 'comfortable' | 'compact';
 
@@ -208,8 +208,10 @@ export type DisplayResolutionPreset =
   | 'auto'
   | 'hd-720'
   | 'laptop-768'
+  | 'hd-plus-900'
   | 'fhd-1080'
   | 'qhd-1440'
+  | 'uhd-4k'
   | 'touch-pos';
 
 export type TicketSeparatorStyle = 'dashed' | 'solid' | 'dotted' | 'double';
@@ -265,7 +267,7 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   showLogo: false,
   logoDataUrl: null,
   logoHeightPx: 44,
-  businessName: 'CAFE BIZU',
+  businessName: 'CAFÉ BISÚ',
   subtitle: '',
   customerTitle: 'TICKET DE COMPRA',
   cutTitle: 'CORTE DE CAJA DIARIO',
@@ -284,7 +286,7 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   showPaymentBreakdown: true,
   showCashAndChange: true,
   showCutSignatureLine: true,
-  cutSignatureLabel: 'Firma de Conformidad · Cafe Bizu',
+  cutSignatureLabel: 'Firma de Conformidad · Café Bisú',
 
   footerThankYou: '¡Gracias por tu preferencia!',
   footerMessage: '',
@@ -326,7 +328,7 @@ export const QUOTE_IMAGE_THEMES: QuoteImageThemePreset[] = [
   {
     id: 'cyberpunk-oscuro',
     name: 'Cyberpunk Carmesí',
-    description: 'Estilo oscuro premium con acentos rojo neón y cian característicos de BizuApp.',
+    description: 'Estilo oscuro premium con acentos rojo neón y cian característicos de POSData.',
     swatches: ['#14060A', '#FF2E4C', '#38E8FF'],
   },
   {
@@ -431,6 +433,14 @@ export const DISPLAY_RESOLUTION_PRESETS: DisplayResolutionOption[] = [
     maxWidthPx: 1366,
   },
   {
+    id: 'hd-plus-900',
+    label: 'HD+ Escritorio',
+    dimensions: '1600 × 900 · 97%',
+    description: 'Ajuste intermedio equilibrado para monitores panorámicos HD+.',
+    rootFontPx: 15.5,
+    maxWidthPx: 1520,
+  },
+  {
     id: 'fhd-1080',
     label: 'Full HD',
     dimensions: '1920 × 1080 · 100%',
@@ -440,11 +450,19 @@ export const DISPLAY_RESOLUTION_PRESETS: DisplayResolutionOption[] = [
   },
   {
     id: 'qhd-1440',
-    label: 'Amplia 2K',
+    label: 'Amplia 2K (QHD)',
     dimensions: '2560 × 1440 · 108%',
-    description: 'Textos y paneles ampliados para pantallas grandes 2K/4K.',
+    description: 'Textos y paneles ampliados para monitores 2K de alta densidad.',
     rootFontPx: 17.5,
     maxWidthPx: 1840,
+  },
+  {
+    id: 'uhd-4k',
+    label: 'Ultra HD 4K',
+    dimensions: '3840 × 2160 · 115%',
+    description: 'Escala amplia para pantallas 4K o monitores de mostrador muy grandes.',
+    rootFontPx: 18.5,
+    maxWidthPx: 1960,
   },
   {
     id: 'touch-pos',
@@ -597,7 +615,7 @@ export interface AppPreferences {
 
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   businessSector: 'cafeteria',
-  businessName: 'BizuApp',
+  businessName: 'Café Bisú',
   businessLogoDataUrl: null,
   currency: 'MXN',
   taxEnabled: false,
@@ -957,7 +975,18 @@ export function loadAppPreferences(): AppPreferences {
         parsed.businessSector && ALLOWED_SECTORS.includes(parsed.businessSector)
           ? parsed.businessSector
           : DEFAULT_APP_PREFERENCES.businessSector,
-      businessName: cleanStr(parsed.businessName, DEFAULT_APP_PREFERENCES.businessName, 60).trim() || 'BizuApp',
+      businessName: (() => {
+        const cleaned = cleanStr(
+          parsed.businessName,
+          DEFAULT_APP_PREFERENCES.businessName,
+          60,
+        ).trim();
+        const lower = cleaned.toLowerCase();
+        if (!cleaned || lower === 'bizuapp' || lower === 'bizu app' || lower === 'cafe bizu') {
+          return 'Café Bisú';
+        }
+        return cleaned;
+      })(),
       businessLogoDataUrl: rawBrandLogo,
       currency:
         parsed.currency && ALLOWED_CURRENCIES.includes(parsed.currency)

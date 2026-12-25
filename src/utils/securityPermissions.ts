@@ -7,8 +7,6 @@ export type HomePermissionKey =
   | 'mesas'
   | 'delivery'
   | 'cotizaciones'
-  | 'comandas'
-  | 'gastos'
   | 'lealtad'
   | 'corte'
   | 'cierre'
@@ -39,135 +37,123 @@ export const HOME_PERMISSION_CATALOG: HomePermissionMeta[] = [
   {
     id: 'caja',
     group: 'Operación y Venta',
-    label: '01 · Entradas y Salidas',
+    label: 'Entradas y Salidas',
     description: 'Registrar entradas directas, reposiciones y movimientos de caja.',
   },
   {
     id: 'pos',
     group: 'Operación y Venta',
-    label: '02 · POS',
+    label: 'POS',
     description: 'Cobro rápido y directo, cuentas abiertas e impresión de tickets.',
   },
   {
     id: 'mesas',
     group: 'Operación y Venta',
-    label: '03 · Mapa de Mesas',
+    label: 'Mapa de Mesas',
     description: 'Plano interactivo de salón, zonas, estados, dividir, juntar y transferir cuentas.',
   },
   {
     id: 'delivery',
     group: 'Operación y Venta',
-    label: '04 · Pedidos Delivery',
+    label: 'Pedidos Delivery',
     description: 'Recibir y cobrar pedidos de Uber Eats, Rappi y DiDi Food con cálculo de comisión.',
   },
   {
     id: 'cotizaciones',
     group: 'Operación y Venta',
-    label: '03 · Cotizaciones',
+    label: 'Cotizaciones',
     description: 'Crear presupuestos, enviar por WhatsApp y convertir a POS.',
-  },
-  {
-    id: 'comandas',
-    group: 'Operación y Venta',
-    label: '04 · Lista de Ventas / Comandas',
-    description: 'Consultar ventas del turno y gestionar devoluciones de tickets.',
-  },
-  {
-    id: 'gastos',
-    group: 'Operación y Venta',
-    label: '05 · Compras y Gastos',
-    description: 'Registrar salidas de efectivo, compras de insumos y comprobantes.',
   },
   {
     id: 'lealtad',
     group: 'Operación y Venta',
-    label: '06 · Lealtad y Promos',
+    label: 'Lealtad y Promos',
     description: 'Administrar puntos, promociones, descuentos y devoluciones.',
   },
   // Control de Caja y Reportes
   {
     id: 'corte',
     group: 'Control de Caja y Reportes',
-    label: '07 · Corte por Turno',
+    label: 'Corte por Turno',
     description: 'Contar efectivo, revisar arqueos y registrar retiros parciales.',
   },
   {
     id: 'cierre',
     group: 'Control de Caja y Reportes',
-    label: '08 · Cierre y Ticket',
+    label: 'Cierre y Ticket',
     description: 'Validar el cierre final del día e imprimir el ticket de corte.',
   },
   {
     id: 'notebook',
     group: 'Control de Caja y Reportes',
-    label: '09 · Modo Notebook',
+    label: 'Modo Notebook',
     description: 'Ver la libreta diaria de ventas y gastos lista para compartir.',
   },
   {
     id: 'estadisticas',
     group: 'Control de Caja y Reportes',
-    label: '10 · Estadísticas',
+    label: 'Estadísticas',
     description: 'Ver gráficas de ventas, utilidades y rendimiento financiero.',
   },
   {
     id: 'kds',
     group: 'Control de Caja y Reportes',
-    label: '11 · Monitor KDS Cocina/Barra',
+    label: 'Monitor KDS Cocina/Barra',
     description: 'Pantalla horizontal en tiempo real con semáforo de tiempos y alertas al POS.',
   },
   {
     id: 'preparacion',
     group: 'Control de Caja y Reportes',
-    label: '12 · Cocina y Recetas',
+    label: 'Cocina y Recetas',
     description: 'Ver historial de comandas y recetario visual de platillos.',
   },
   {
     id: 'facturacion',
     group: 'Control de Caja y Reportes',
-    label: '12 · Facturación SAT (CFDI 4.0)',
+    label: 'Facturación SAT (CFDI 4.0)',
     description: 'Generar solicitudes de factura CFDI 4.0, exportar JSON y registrar UUID.',
   },
   // Administración
   {
     id: 'historial',
     group: 'Administración',
-    label: '13 · Jornadas / Historial',
+    label: 'Jornadas / Historial',
     description: 'Consultar días anteriores, exportar Excel o reabrir jornadas.',
   },
   {
     id: 'creditos',
     group: 'Administración',
-    label: '14 · Créditos y Fiados',
+    label: 'Créditos y Fiados',
     description: 'Ver cuentas por cobrar, registrar abonos y enviar recordatorios.',
   },
   {
     id: 'inventario',
     group: 'Administración',
-    label: '15 · Inventario / Stock',
+    label: 'Inventario / Stock',
     description: 'Ajustar existencias, mermas y órdenes de compra a proveedores.',
   },
   {
     id: 'personal',
     group: 'Administración',
-    label: '16 · Personal y Propinas',
+    label: 'Personal y Propinas',
     description: 'Checador de asistencia (PIN y huella USB) y reparto de propinas.',
   },
   {
     id: 'multisucursal',
     group: 'Administración',
-    label: '17 · Multi-Sucursal',
+    label: 'Multi-Sucursal',
     description: 'Ver resumen consolidado de todas las sucursales del negocio.',
   },
   {
     id: 'base',
     group: 'Administración',
-    label: '18 · Base de Datos',
+    label: 'Base de Datos',
     description: 'Editar catálogo de productos, clientes, empleados y respaldos.',
   },
   {
     id: 'sucursal',
     group: 'Administración',
-    label: '19 · Cambiar Sucursal',
+    label: 'Cambiar Sucursal',
     description: 'Bloquear la sucursal actual y cambiar a otra tienda.',
   },
   // Caja y Sistema
@@ -203,8 +189,6 @@ export const DEFAULT_ENCARGADO_PERMISSIONS: ModulePermissionsMap = {
   mesas: true,
   delivery: true,
   cotizaciones: true,
-  comandas: true,
-  gastos: true,
   lealtad: true,
   corte: true,
   cierre: true,
@@ -230,8 +214,6 @@ export const DEFAULT_CAJERO_PERMISSIONS: ModulePermissionsMap = {
   mesas: true,
   delivery: true,
   cotizaciones: true,
-  comandas: true,
-  gastos: true,
   lealtad: true,
   corte: true,
   cierre: false,

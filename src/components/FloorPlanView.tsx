@@ -12,7 +12,6 @@ import {
   Plus,
   Receipt,
   Save,
-  Sparkles,
   Trash2,
   User,
   Users,
@@ -604,7 +603,6 @@ export function FloorPlanView({
               onClick={() => void handleSeedClick()}
               className="bizu-btn-primary min-h-[46px] px-5 text-xs font-bold rounded-xl inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <Sparkles className="w-4 h-4" />
               <span>{seeding ? 'Creando plano...' : 'Crear plano sugerido (10 mesas)'}</span>
             </button>
             <button
@@ -1005,7 +1003,6 @@ export function FloorPlanView({
                       }}
                       className="bizu-btn-secondary min-h-[44px] px-3 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer text-[var(--status-danger)]"
                     >
-                      <Sparkles className="w-4 h-4" />
                       <span>Marcar por limpiar</span>
                     </button>
                   </div>

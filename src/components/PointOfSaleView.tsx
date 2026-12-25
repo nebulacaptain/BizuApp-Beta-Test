@@ -28,7 +28,6 @@ import {
   Search,
   ShoppingCart,
   SlidersHorizontal,
-  Sparkles,
   Split,
   Trash2,
   Unlock,
@@ -2294,7 +2293,7 @@ export function PointOfSaleView({
                   href={buildWhatsAppUrl(
                     lastSalePhone,
                     formatSaleTicketWhatsApp(
-                      preferences.businessName || 'BizuApp',
+                      preferences.businessName || 'Café Bisú',
                       activeBranch.name,
                       lastReceipt,
                     ),
@@ -2483,7 +2482,7 @@ export function PointOfSaleView({
                         key={product.id}
                         type="button"
                         onClick={() => handleProductTap(product)}
-                        className="group relative text-left p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition-all min-h-[94px] flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] min-w-0"
+                        className="group relative text-left p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition-colors min-h-[94px] flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] min-w-0"
                       >
                         <div className="flex items-start justify-between gap-1.5 w-full">
                           <span
@@ -2631,26 +2630,40 @@ export function PointOfSaleView({
                       <button
                         type="button"
                         onClick={() => setUseStoreCredit((prev) => !prev)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
                           useStoreCredit
                             ? 'bg-[var(--status-ok)] text-white border-[var(--status-ok)]'
                             : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)]'
                         }`}
                       >
-                        {useStoreCredit ? '✓ Saldo aplicado' : 'Usar saldo'}
+                        {useStoreCredit ? (
+                          <>
+                            <Check className="w-3 h-3 shrink-0" />
+                            <span>Saldo aplicado</span>
+                          </>
+                        ) : (
+                          'Usar saldo'
+                        )}
                       </button>
                     )}
                     {availableLoyaltyPoints > 0 && (
                       <button
                         type="button"
                         onClick={() => setUseLoyaltyPoints((prev) => !prev)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
                           useLoyaltyPoints
                             ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] border-[var(--accent-primary)]'
                             : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)]'
                         }`}
                       >
-                        {useLoyaltyPoints ? '✓ Puntos canjeados' : 'Canjear pts'}
+                        {useLoyaltyPoints ? (
+                          <>
+                            <Check className="w-3 h-3 shrink-0" />
+                            <span>Puntos canjeados</span>
+                          </>
+                        ) : (
+                          'Canjear pts'
+                        )}
                       </button>
                     )}
                   </div>
@@ -2683,7 +2696,7 @@ export function PointOfSaleView({
                             </div>
                           )}
                           {line.note && editingNoteLineId !== line.lineId && (
-                            <div className="text-[11px] italic text-[var(--accent-secondary)] mt-0.5">
+                            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                               Nota: {line.note}
                             </div>
                           )}
@@ -2808,7 +2821,6 @@ export function PointOfSaleView({
                   {bestAutoPromo && bestAutoPromo.savings > 0 && discountType === 'none' && (
                     <div className="p-2.5 rounded-xl bg-[var(--status-ok-bg)] border border-[var(--status-ok-border)] flex items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-1.5 min-w-0 text-[var(--status-ok)]">
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate font-semibold">
                           Promo: {bestAutoPromo.promo.name} (-{formatCurrency(bestAutoPromo.savings)})
                         </span>

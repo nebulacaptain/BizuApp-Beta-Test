@@ -95,7 +95,7 @@ export function EmailVerificationScreen({ user, onVerified }: Props) {
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent-primary)]">
             <Coffee className="w-3.5 h-3.5" />
-            <span>BizuApp · Cafe Bizu</span>
+            <span>POSData · Café Bisú</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">
             Verifica tu correo

@@ -249,7 +249,7 @@ export function AntifraudAuditView({ auditLogs, branchName }: AntifraudAuditView
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `BizuApp-Auditoria-Antifraude-${branchName.replace(/[^a-zA-Z0-9]/g, '_')}.csv`;
+    a.download = `POSData-Auditoria-Antifraude-${branchName.replace(/[^a-zA-Z0-9]/g, '_')}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

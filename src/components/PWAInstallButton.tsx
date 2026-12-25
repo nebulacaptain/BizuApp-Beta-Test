@@ -13,7 +13,7 @@ export function PWAInstallButton({ compact = false }: Props) {
     return (
       <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--status-ok-bg)] border border-[var(--status-ok-border)] text-xs font-medium text-[var(--status-ok)]">
         <CheckCircle2 className="w-4 h-4 shrink-0" />
-        <span>BizuApp instalada en este dispositivo</span>
+        <span>POSData instalada en este dispositivo</span>
       </div>
     );
   }
@@ -31,7 +31,7 @@ export function PWAInstallButton({ compact = false }: Props) {
       }
     >
       <Download className="w-3.5 h-3.5 shrink-0" />
-      <span>{compact ? 'Instalar App' : 'Instalar BizuApp (PC / Android)'}</span>
+      <span>{compact ? 'Instalar App' : 'Instalar POSData (PC / Android)'}</span>
     </button>
   );
 }

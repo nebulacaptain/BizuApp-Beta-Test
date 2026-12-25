@@ -362,7 +362,7 @@ function NotebookPage({
   );
 
   const brandTitle = style.customTitle.trim() || businessName || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || `BizuApp · ${businessName || 'Cafe Bizu'}`;
+  const footerText = style.customFooter.trim() || `POSData · ${businessName || 'Café Bisú'}`;
 
   const outflows: OutflowEntry[] = useMemo(
     () =>
@@ -898,7 +898,7 @@ function NotebookOrdersPage({
   );
 
   const brandTitle = style.customTitle.trim() || businessName || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || `BizuApp · ${businessName || 'Cafe Bizu'}`;
+  const footerText = style.customFooter.trim() || `POSData · ${businessName || 'Café Bisú'}`;
 
   const sortedOrders = useMemo(
     () => [...shiftOrders].sort((a, b) => a.time.localeCompare(b.time) || a.folio.localeCompare(b.folio)),
@@ -1806,7 +1806,7 @@ export function NotebookPreviewView({
                     maxLength={64}
                     value={style.customFooter}
                     onChange={(e) => updateStyle('customFooter', e.target.value)}
-                    placeholder="BizuApp · Cafe Bizu"
+                    placeholder="POSData · Café Bisú"
                     className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
                   />
                 </div>

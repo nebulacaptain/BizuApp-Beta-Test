@@ -14,7 +14,6 @@ import {
   Printer,
   Save,
   Search,
-  Sparkles,
   Trash2,
   UtensilsCrossed,
   Volume2,
@@ -499,7 +498,7 @@ export function KitchenRecipesView({
       <div class="header">
         <div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#64748b;">${escapeHtml(
-            businessName || 'BizuApp'
+            businessName || 'Café Bisú'
           )} · Ficha Técnica de Cocina</div>
           <h1 style="margin:4px 0 0;font-size:24px;">${escapeHtml(selectedProduct.name)}</h1>
         </div>
@@ -718,32 +717,32 @@ export function KitchenRecipesView({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             <div className="bizu-card p-3">
               <div className="text-[11px] text-[var(--text-muted)] font-semibold">Pendientes</div>
-              <div className="font-mono-num text-xl font-extrabold text-[var(--status-warn)]">
+              <div className="font-mono-num text-xl font-bold text-[var(--status-warn)]">
                 {kdsStats.pending}
               </div>
             </div>
             <div className="bizu-card p-3">
               <div className="text-[11px] text-[var(--text-muted)] font-semibold">En Fuego / Prep</div>
-              <div className="font-mono-num text-xl font-extrabold text-[var(--accent-secondary)]">
+              <div className="font-mono-num text-xl font-bold text-[var(--accent-secondary)]">
                 {kdsStats.preparing}
               </div>
             </div>
             <div className="bizu-card p-3">
               <div className="text-[11px] text-[var(--text-muted)] font-semibold">Listas</div>
-              <div className="font-mono-num text-xl font-extrabold text-[var(--status-ok)]">
+              <div className="font-mono-num text-xl font-bold text-[var(--status-ok)]">
                 {kdsStats.ready}
               </div>
             </div>
             <div className="bizu-card p-3">
               <div className="text-[11px] text-[var(--text-muted)] font-semibold">Entregadas</div>
-              <div className="font-mono-num text-xl font-extrabold text-[var(--text-primary)]">
+              <div className="font-mono-num text-xl font-bold text-[var(--text-primary)]">
                 {kdsStats.delivered}
               </div>
             </div>
             <div className="bizu-card p-3 col-span-2 sm:col-span-1">
               <div className="text-[11px] text-[var(--text-muted)] font-semibold">Demoradas (+15m)</div>
               <div
-                className={`font-mono-num text-xl font-extrabold ${
+                className={`font-mono-num text-xl font-bold ${
                   kdsStats.delayed > 0 ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'
                 }`}
               >
@@ -865,7 +864,7 @@ export function KitchenRecipesView({
               return (
                 <div key={col.status} className="bizu-card p-3 space-y-2.5 min-h-[300px]">
                   <div className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
-                    <h2 className={`font-display text-sm font-bold uppercase tracking-wider ${col.accent}`}>
+                    <h2 className={`font-display text-sm font-semibold ${col.accent}`}>
                       {col.title}
                     </h2>
                     <span
@@ -900,10 +899,10 @@ export function KitchenRecipesView({
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-mono-num text-xs font-extrabold text-[var(--accent-secondary)]">
+                                  <span className="font-mono-num text-xs font-bold text-[var(--accent-secondary)]">
                                     {t.folio}
                                   </span>
-                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                                     {t.station}
                                   </span>
                                 </div>
@@ -958,14 +957,14 @@ export function KitchenRecipesView({
                                       className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 cursor-pointer ${
                                         isDone
                                           ? 'bg-[var(--status-ok)] border-[var(--status-ok)] text-black'
-                                          : 'bg-[var(--bg-card)] border-[var(--border-strong)]'
+                                          : 'bg-[var(--bg-surface)] border-[var(--border-strong)]'
                                       }`}
                                       aria-label={`Marcar ${it.name} listo`}
                                     >
                                       {isDone && <Check className="w-3 h-3" />}
                                     </button>
                                     <div className={`flex-1 min-w-0 ${isDone ? 'line-through opacity-55' : ''}`}>
-                                      <span className="font-mono-num font-extrabold text-[var(--accent-primary)] mr-1.5">
+                                      <span className="font-mono-num font-bold text-[var(--accent-primary)] mr-1.5">
                                         {it.qty}x
                                       </span>
                                       <span className="font-semibold text-[var(--text-primary)]">
@@ -990,7 +989,7 @@ export function KitchenRecipesView({
                                         </div>
                                       )}
                                       {it.note && (
-                                        <div className="text-[11px] italic text-[var(--text-muted)]">
+                                        <div className="text-[11px] text-[var(--text-muted)]">
                                           {it.note}
                                         </div>
                                       )}
@@ -1011,7 +1010,7 @@ export function KitchenRecipesView({
                                 <button
                                   type="button"
                                   onClick={() => onPrintPrepTicket(t)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
                                   title="Imprimir comanda térmica sin precios"
                                 >
                                   <Printer className="w-3 h-3" />
@@ -1047,7 +1046,7 @@ export function KitchenRecipesView({
                                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)] cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
-                                  <span>¡Listo!</span>
+                                  <span>Listo</span>
                                 </button>
                               )}
                               {t.status === 'listo' && (
@@ -1178,7 +1177,7 @@ export function KitchenRecipesView({
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                             hasDetail
                               ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok)]'
-                              : 'bg-[var(--bg-card)] text-[var(--text-muted)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
                           }`}
                         >
                           {ings.length > 0 ? `${ings.length} ing.` : hasDetail ? 'Guía' : 'Sin receta'}
@@ -1208,8 +1207,8 @@ export function KitchenRecipesView({
               <div className="bizu-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                      Editando Ficha de Receta
+                    <div className="text-xs font-semibold text-[var(--accent-secondary)]">
+                      Editando ficha de receta
                     </div>
                     <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
                       {selectedProduct.name}
@@ -1360,7 +1359,7 @@ export function KitchenRecipesView({
                       {draftIngredients.map((ing, idx) => (
                         <div
                           key={`${ing.ingredientId}_${idx}`}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
                         >
                           <span className="font-semibold text-[var(--text-primary)]">
                             {ing.ingredientName}
@@ -1437,17 +1436,17 @@ export function KitchenRecipesView({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/30">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/30">
                           {selectedProduct.category || 'Receta de la Casa'}
                         </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                           Estación: {selectedMeta.station}
                         </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                           Dificultad: {selectedMeta.difficulty}
                         </span>
                       </div>
-                      <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+                      <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)] tracking-tight">
                         {selectedProduct.name}
                       </h2>
                     </div>
@@ -1464,7 +1463,7 @@ export function KitchenRecipesView({
                       <button
                         type="button"
                         onClick={handlePrintRecipeCard}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-md bg-[var(--bg-card)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-md bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent-secondary)] cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
                         <span>Imprimir Ficha</span>
@@ -1474,8 +1473,8 @@ export function KitchenRecipesView({
 
                   {/* Quick Spec Strip */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
-                    <div className="p-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)]">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+                    <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="text-[11px] text-[var(--text-muted)] font-medium">
                         Tiempo Prep
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[var(--text-primary)] mt-0.5 flex items-center gap-1.5">
@@ -1483,24 +1482,24 @@ export function KitchenRecipesView({
                         <span>{selectedMeta.prepMinutes} min</span>
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)]">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+                    <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="text-[11px] text-[var(--text-muted)] font-medium">
                         Rendimiento
                       </div>
                       <div className="text-sm font-bold text-[var(--text-primary)] mt-0.5 truncate">
                         {selectedMeta.servings}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)]">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+                    <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="text-[11px] text-[var(--text-muted)] font-medium">
                         Precio Venta
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[var(--status-ok)] mt-0.5">
                         {formatCurrency(selectedProduct.price)}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)]">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+                    <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div className="text-[11px] text-[var(--text-muted)] font-medium">
                         Costo Est. / Margen
                       </div>
                       <div className="font-mono-num text-sm font-bold text-[var(--accent-secondary)] mt-0.5">
@@ -1521,8 +1520,8 @@ export function KitchenRecipesView({
                   {/* Left: Ingredients Table */}
                   <div className="md:col-span-5 space-y-3">
                     <div className="flex items-center justify-between">
-                      <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                        <Package className="w-3.5 h-3.5" />
+                      <h3 className="font-display text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
                         <span>Ingredientes ({selectedIngredients.length})</span>
                       </h3>
                     </div>
@@ -1575,7 +1574,7 @@ export function KitchenRecipesView({
                                   </div>
                                 )}
                               </div>
-                              <span className="font-mono-num text-xs font-extrabold px-2 py-0.5 rounded bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--accent-secondary)] shrink-0">
+                              <span className="font-mono-num text-xs font-bold px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--accent-secondary)] shrink-0">
                                 {ing.qty} {ing.unit}
                               </span>
                             </li>
@@ -1597,9 +1596,8 @@ export function KitchenRecipesView({
 
                   {/* Right: Step-by-Step Instructions */}
                   <div className="md:col-span-7 space-y-4">
-                    <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Preparación Paso a Paso</span>
+                    <h3 className="font-display text-xs font-semibold text-[var(--text-primary)]">
+                      Preparación paso a paso
                     </h3>
 
                     {selectedMeta.steps.length === 0 ? (
@@ -1623,7 +1621,7 @@ export function KitchenRecipesView({
                             key={idx}
                             className="flex items-start gap-3 p-3 rounded-lg bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)]"
                           >
-                            <span className="w-6 h-6 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-mono-num text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                            <span className="w-6 h-6 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-mono-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                               {idx + 1}
                             </span>
                             <p className="text-sm text-[var(--text-primary)] leading-relaxed">
@@ -1636,8 +1634,8 @@ export function KitchenRecipesView({
 
                     {selectedMeta.chefNotes && (
                       <div className="p-3.5 rounded-lg bg-[var(--status-warn-bg)] border border-[var(--status-warn-border)] text-xs space-y-1">
-                        <div className="font-bold text-[var(--status-warn)] uppercase tracking-wider text-[11px]">
-                          Emplatado y Notas del Chef
+                        <div className="font-semibold text-[var(--status-warn)] text-xs">
+                          Emplatado y notas del chef
                         </div>
                         <p className="text-[var(--text-primary)] leading-relaxed">
                           {selectedMeta.chefNotes}

@@ -17,7 +17,6 @@ import {
   Save,
   Search,
   ShoppingCart,
-  Sparkles,
   Trash2,
   Upload,
   UserCheck,
@@ -740,7 +739,7 @@ export function QuotesView({
       if (copied) {
         showFeedback(
           'ok',
-          '¡Imagen copiada al portapapeles! Ve a WhatsApp y presiona Pegar (Ctrl+V).',
+          'Imagen copiada al portapapeles. Pégala en WhatsApp con Ctrl+V.',
         );
       } else {
         downloadQuoteImage(img.blob, targetPayload.folio);
@@ -782,7 +781,7 @@ export function QuotesView({
   const handleCopyWhatsAppText = async (targetPayload: QuotePreviewPayload = activeCanvasPayload) => {
     setActionBusy('copy-text');
     try {
-      const bizName = quoteConfig.businessName.trim() || preferences.businessName || 'BizuApp';
+      const bizName = quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú';
       const txt = buildQuoteWhatsAppText(targetPayload, bizName, quoteConfig.footerMessage);
       await navigator.clipboard.writeText(txt);
       showFeedback('ok', 'Resumen en texto copiado para pegar en WhatsApp.');
@@ -960,9 +959,9 @@ export function QuotesView({
             {/* 1. Datos del Cliente & Folio */}
             <div className="bizu-card p-3.5 sm:p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4" />
-                  <span>1. Datos del Cliente y Vigencia</span>
+                <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-[var(--accent-secondary)]" />
+                  <span>1. Datos del cliente y vigencia</span>
                 </h2>
                 {customers.length > 0 && (
                   <select
@@ -1113,9 +1112,9 @@ export function QuotesView({
 
             {/* 2. Productos y Servicios a Cotizar */}
             <div className="bizu-card p-3.5 sm:p-4 space-y-3.5">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                <Layers className="w-4 h-4" />
-                <span>2. Productos y Servicios a Cotizar</span>
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-[var(--accent-secondary)]" />
+                <span>2. Productos y servicios a cotizar</span>
               </h2>
 
               {/* Quick Catalog Picker */}
@@ -1155,7 +1154,7 @@ export function QuotesView({
                 onSubmit={handleAddManualItem}
                 className="p-3 rounded-lg bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] space-y-2.5"
               >
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="text-xs font-semibold text-[var(--text-muted)]">
                   Agregar producto o servicio personalizado
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -1424,7 +1423,7 @@ export function QuotesView({
                       {totals.discountAmount > 0 && ` · Desc -${formatCurrency(totals.discountAmount)}`}
                       {taxEnabled && totals.taxAmount > 0 && ` · IVA ${formatCurrency(totals.taxAmount)}`}
                     </div>
-                    <div className="font-mono-num text-xl font-extrabold text-[var(--accent-secondary)]">
+                    <div className="font-mono-num text-xl font-bold text-[var(--accent-secondary)]">
                       Total: {formatCurrency(totals.total)}
                     </div>
                   </div>
@@ -1471,8 +1470,8 @@ export function QuotesView({
             <div className="bizu-card p-3.5 sm:p-4 space-y-3">
               {/* Primary Share & Print Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                  Enviar por WhatsApp o Imprimir
+                <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                  Enviar por WhatsApp o imprimir
                 </h2>
                 <button
                   type="button"
@@ -1500,7 +1499,7 @@ export function QuotesView({
                 <button
                   type="button"
                   onClick={() => onPrintQuoteTicket(previewPayload)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-md bg-[var(--accent-secondary-soft)] text-[var(--accent-secondary)] border border-[var(--accent-secondary-border)] hover:brightness-110 transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-md bg-[var(--accent-secondary-soft)] text-[var(--accent-secondary)] border border-[var(--accent-secondary-border)] hover:brightness-110 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4 shrink-0" />
                   <span>Imprimir Ticket ({ticketWidth})</span>
@@ -1521,13 +1520,13 @@ export function QuotesView({
                     previewPayload.customerPhone,
                     buildQuoteWhatsAppText(
                       previewPayload,
-                      quoteConfig.businessName.trim() || preferences.businessName || 'BizuApp',
+                      quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú',
                       quoteConfig.footerMessage,
                     ),
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-md bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)] hover:brightness-110 transition-all"
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-md bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)] hover:brightness-110 transition-colors"
                 >
                   <MessageSquare className="w-4 h-4 shrink-0" />
                   <span>Abrir WhatsApp y Enviar Cotización (1 clic)</span>
@@ -1638,9 +1637,8 @@ export function QuotesView({
           {/* Controls */}
           <div className="xl:col-span-6 bizu-card p-3.5 sm:p-4 space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" />
-                <span>Personalización de Imagen de Cotización</span>
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Personalización de imagen de cotización
               </h2>
               <button
                 type="button"
@@ -1673,7 +1671,7 @@ export function QuotesView({
                           accentColor: t.swatches[2],
                         })
                       }
-                      className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                      className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                         selected
                           ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)]'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
@@ -1712,7 +1710,7 @@ export function QuotesView({
                     type="button"
                     onClick={() => updateQuoteConfig({ accentColor: hex })}
                     aria-label={`Color ${hex}`}
-                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform hover:scale-110 ${
+                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center cursor-pointer transition-colors ${
                       quoteConfig.accentColor.toLowerCase() === hex.toLowerCase()
                         ? 'border-white ring-2 ring-[var(--accent-secondary)]'
                         : 'border-black/20'
@@ -1927,7 +1925,7 @@ export function QuotesView({
                   value={quoteConfig.footerMessage}
                   maxLength={160}
                   onChange={(e) => updateQuoteConfig({ footerMessage: e.target.value })}
-                  placeholder="¡Gracias por tu preferencia!"
+                  placeholder="Gracias por tu preferencia"
                   className="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
                 />
               </div>
@@ -2111,7 +2109,7 @@ export function QuotesView({
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-num text-sm font-extrabold text-[var(--accent-secondary)]">
+                        <span className="font-mono-num text-sm font-bold text-[var(--accent-secondary)]">
                           {q.folio}
                         </span>
                         <span className="font-bold text-sm text-[var(--text-primary)] truncate">
@@ -2156,7 +2154,7 @@ export function QuotesView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <div className="font-mono-num text-base font-extrabold text-[var(--text-primary)] mr-1">
+                      <div className="font-mono-num text-base font-bold text-[var(--text-primary)] mr-1">
                         {formatCurrency(q.total)}
                       </div>
 
@@ -2178,7 +2176,7 @@ export function QuotesView({
                           q.customerPhone,
                           buildQuoteWhatsAppText(
                             payload,
-                            quoteConfig.businessName.trim() || preferences.businessName || 'BizuApp',
+                            quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú',
                             quoteConfig.footerMessage,
                           ),
                         )}

@@ -8,14 +8,12 @@ import {
   IconBaseDatos,
   IconCaja,
   IconCierre,
-  IconComandas,
   IconCorte,
   IconCotizaciones,
   IconCreditos,
   IconDelivery,
   IconEstadisticas,
   IconFacturacion,
-  IconGastos,
   IconHistorial,
   IconInventario,
   IconLealtad,
@@ -44,8 +42,6 @@ export type WorkspaceSectionId =
   | 'multisucursal'
   | 'historial'
   | 'estadisticas'
-  | 'comandas'
-  | 'gastos'
   | 'corte'
   | 'notebook'
   | 'cierre'
@@ -54,20 +50,19 @@ export type WorkspaceSectionId =
 
 interface MenuTileDef {
   id: WorkspaceSectionId | 'sucursal';
-  index: string;
   title: string;
   legacyTitle: string;
   legacyHint: string;
   icon: React.ComponentType<{ className?: string }>;
   requiresCut?: boolean;
   counter?: number;
+  shortcut?: string;
 }
 
 interface MenuGroupDef {
   id: string;
   title: string;
   legacyTitle: string;
-  subtitle: string;
   tiles: MenuTileDef[];
 }
 
@@ -129,206 +124,176 @@ export const MainMenuGrid = memo(function MainMenuGrid({
   const groups: MenuGroupDef[] = [
     {
       id: 'operacion',
-      title: 'Operación y Venta',
-      legacyTitle: '1. Ventas y Cobro Diario',
-      subtitle: 'Cobro diario, cuentas abiertas, promociones y devoluciones',
+      title: 'Operación y venta',
+      legacyTitle: 'Ventas y cobro diario',
       tiles: [
         {
           id: 'caja',
-          index: '01',
-          title: 'Entradas y Salidas',
-          legacyTitle: 'Dinero en Caja',
+          title: 'Entradas y salidas',
+          legacyTitle: 'Dinero en caja',
           legacyHint: 'Entradas y retiros',
           icon: IconCaja,
+          shortcut: 'Alt+1',
         },
         {
           id: 'pos',
-          index: '02',
           title: 'POS',
           legacyTitle: 'POS',
-          legacyHint: 'Cobro rápido y directo',
+          legacyHint: 'Cobro rápido',
           icon: IconPos,
           counter: openAccountsCount > 0 ? openAccountsCount : undefined,
+          shortcut: 'Alt+2',
         },
         {
           id: 'mesas',
-          index: '03',
-          title: 'Mapa de Mesas',
-          legacyTitle: 'Plano de Mesas',
-          legacyHint: 'Salón, terraza y barra',
+          title: 'Mapa de mesas',
+          legacyTitle: 'Plano de mesas',
+          legacyHint: 'Salón y barra',
           icon: IconMesas,
           counter: occupiedTablesCount > 0 ? occupiedTablesCount : undefined,
+          shortcut: 'Alt+3',
         },
         {
           id: 'delivery',
-          index: '04',
-          title: 'Pedidos Delivery',
-          legacyTitle: 'Apps Delivery',
+          title: 'Pedidos delivery',
+          legacyTitle: 'Apps delivery',
           legacyHint: 'Uber Eats, Rappi y DiDi',
           icon: IconDelivery,
           counter: pendingDeliveryCount > 0 ? pendingDeliveryCount : undefined,
+          shortcut: 'Alt+4',
         },
         {
           id: 'cotizaciones',
-          index: '05',
           title: 'Cotizaciones',
           legacyTitle: 'Cotizaciones',
-          legacyHint: 'Presupuestos y WhatsApp',
+          legacyHint: 'Presupuestos',
           icon: IconCotizaciones,
           counter: quotesCount > 0 ? quotesCount : undefined,
-        },
-        {
-          id: 'comandas',
-          index: '06',
-          title: sector.ordersLabel,
-          legacyTitle: 'Lista de Ventas',
-          legacyHint: 'Ver y devolver tickets',
-          icon: IconComandas,
-          requiresCut: true,
-        },
-        {
-          id: 'gastos',
-          index: '07',
-          title: 'Compras y Gastos',
-          legacyTitle: 'Anotar Gastos',
-          legacyHint: 'Pagos con efectivo',
-          icon: IconGastos,
-          requiresCut: true,
+          shortcut: 'Alt+5',
         },
         {
           id: 'lealtad',
-          index: '08',
-          title: 'Lealtad y Promos',
-          legacyTitle: 'Puntos y Promos',
-          legacyHint: 'Descuentos y devoluciones',
+          title: 'Lealtad y promos',
+          legacyTitle: 'Puntos y promos',
+          legacyHint: 'Descuentos y puntos',
           icon: IconLealtad,
           counter: activePromosCount > 0 ? activePromosCount : undefined,
+          shortcut: 'Alt+0',
         },
       ],
     },
     {
       id: 'control',
-      title: 'Control de Caja y Reportes',
-      legacyTitle: '2. Revisar Caja y Reportes',
-      subtitle: 'Arqueo por turno, tickets, cuaderno, recetas y facturación',
+      title: 'Control de caja y reportes',
+      legacyTitle: 'Caja y reportes',
       tiles: [
         {
           id: 'corte',
-          index: '09',
-          title: 'Corte por Turno',
-          legacyTitle: 'Contar Dinero',
-          legacyHint: 'Corte Turno 1 y 2',
+          title: 'Corte por turno',
+          legacyTitle: 'Contar dinero',
+          legacyHint: 'Turno 1 y 2',
           icon: IconCorte,
           requiresCut: true,
         },
         {
           id: 'cierre',
-          index: '10',
-          title: 'Cierre y Ticket',
-          legacyTitle: 'Cerrar el Día',
-          legacyHint: 'Imprimir corte final',
+          title: 'Cierre y ticket',
+          legacyTitle: 'Cerrar el día',
+          legacyHint: 'Corte final',
           icon: IconCierre,
           requiresCut: true,
         },
         {
           id: 'notebook',
-          index: '11',
-          title: 'Modo Notebook',
-          legacyTitle: 'Libreta del Día',
-          legacyHint: 'Vista tipo cuaderno',
+          title: 'Modo notebook',
+          legacyTitle: 'Libreta del día',
+          legacyHint: 'Hoja de cuaderno',
           icon: IconNotebook,
         },
         {
           id: 'estadisticas',
-          index: '12',
           title: 'Estadísticas',
-          legacyTitle: 'Reportes y Gráficas',
+          legacyTitle: 'Reportes y gráficas',
           legacyHint: 'Ventas y auditoría',
           icon: IconEstadisticas,
         },
         {
           id: 'preparacion',
-          index: '13',
-          title: 'Cocina y Recetas',
-          legacyTitle: 'Cocina y Recetas',
-          legacyHint: 'Recetario de platillos',
+          title: 'Cocina y recetas',
+          legacyTitle: 'Cocina y recetas',
+          legacyHint: 'Monitor y recetario',
           icon: IconPreparacion,
           counter: pendingPrepCount > 0 ? pendingPrepCount : undefined,
+          shortcut: 'Alt+6',
         },
         {
           id: 'facturacion',
-          index: '14',
           title: 'Facturación SAT',
           legacyTitle: 'Facturas SAT',
-          legacyHint: 'CFDI 4.0 y UUID',
+          legacyHint: 'CFDI 4.0',
           icon: IconFacturacion,
           counter: pendingCfdiCount > 0 ? pendingCfdiCount : undefined,
+          shortcut: 'Alt+7',
         },
       ],
     },
     {
       id: 'admin',
       title: 'Administración',
-      legacyTitle: '3. Inventario, Personal y Negocio',
-      subtitle: 'Jornadas, créditos, inventario, personal, sucursales y base de datos',
+      legacyTitle: 'Inventario, personal y negocio',
       tiles: [
         {
           id: 'historial',
-          index: '15',
-          title: 'Jornadas / Historial',
-          legacyTitle: 'Días Anteriores',
-          legacyHint: 'Buscar fechas pasadas',
+          title: 'Jornadas e historial',
+          legacyTitle: 'Días anteriores',
+          legacyHint: 'Fechas pasadas',
           icon: IconHistorial,
         },
         {
           id: 'creditos',
-          index: '16',
-          title: 'Créditos y Fiados',
-          legacyTitle: 'Cuentas por Cobrar',
-          legacyHint: 'Fiados y recordatorios',
+          title: 'Créditos y fiados',
+          legacyTitle: 'Cuentas por cobrar',
+          legacyHint: 'Saldos pendientes',
           icon: IconCreditos,
           counter: pendingReceivablesCount > 0 ? pendingReceivablesCount : undefined,
+          shortcut: 'Alt+8',
         },
         {
           id: 'inventario',
-          index: '17',
-          title: 'Inventario / Stock',
-          legacyTitle: 'Inventario y Compras',
+          title: 'Inventario',
+          legacyTitle: 'Inventario y compras',
           legacyHint: 'Stock y proveedores',
           icon: IconInventario,
           counter: lowStockCount > 0 ? lowStockCount : undefined,
+          shortcut: 'Alt+9',
         },
         {
           id: 'personal',
-          index: '18',
-          title: 'Personal y Propinas',
-          legacyTitle: 'Checador y Propinas',
-          legacyHint: 'Huella, turno y pago',
+          title: 'Personal y propinas',
+          legacyTitle: 'Checador y propinas',
+          legacyHint: 'Asistencia y reparto',
           icon: IconPersonal,
           counter: clockedInCount > 0 ? clockedInCount : undefined,
         },
         {
           id: 'multisucursal',
-          index: '19',
-          title: 'Multi-Sucursal',
-          legacyTitle: 'Todas las Tiendas',
-          legacyHint: 'Resumen del dueño',
+          title: 'Multi-sucursal',
+          legacyTitle: 'Todas las tiendas',
+          legacyHint: 'Resumen consolidado',
           icon: IconMultiSucursal,
           counter: branchesCount > 1 ? branchesCount : undefined,
         },
         {
           id: 'base',
-          index: '20',
-          title: 'Base de Datos',
-          legacyTitle: 'Catálogo y Datos',
-          legacyHint: 'Clientes, staff y copia',
+          title: 'Base de datos',
+          legacyTitle: 'Catálogo y datos',
+          legacyHint: 'Productos y clientes',
           icon: IconBaseDatos,
         },
         {
           id: 'sucursal',
-          index: '21',
-          title: 'Cambiar Sucursal',
-          legacyTitle: 'Cambiar de Tienda',
+          title: 'Cambiar sucursal',
+          legacyTitle: 'Cambiar de tienda',
           legacyHint: 'Elegir otra sucursal',
           icon: IconSucursal,
         },
@@ -337,75 +302,57 @@ export const MainMenuGrid = memo(function MainMenuGrid({
   ];
 
   return (
-    <div className={isLegacy ? 'flex flex-col gap-5' : 'flex flex-col gap-3 sm:gap-3.5'}>
+    <div className={isLegacy ? 'flex flex-col gap-5' : 'flex flex-col gap-4'}>
       {/* Slim contextual status bar right below top bar */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2.5 border-b ${
+        className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-3 border-b ${
           isLegacy
             ? 'border-[#CBD5E1] bg-white px-4 py-3 rounded-xl border'
             : 'border-[var(--border-subtle)]'
         }`}
       >
         <div
-          className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 ${
+          className={`flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0 ${
             isLegacy ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
           }`}
         >
-          <span className="font-display font-bold tracking-wide text-[var(--text-primary)] truncate max-w-[180px] sm:max-w-none">
+          <span className="font-display font-medium text-[var(--text-primary)] truncate max-w-[180px] sm:max-w-none">
             {activeBranch.name}
-          </span>
-          <span className="text-[var(--accent-primary)]" aria-hidden="true">
-            /
           </span>
           {activeCut ? (
             <>
-              <span className="font-mono-num text-[var(--text-secondary)]">
+              <span className="tabular-nums text-[var(--text-secondary)]">
                 {formatDateShortEs(activeCut.date)}
-              </span>
-              <span className="text-[var(--text-muted)]" aria-hidden="true">
-                ·
               </span>
               <span
                 className={
                   activeCut.status === 'cerrado'
-                    ? 'font-mono-num text-red-600 font-bold'
-                    : 'font-mono-num text-[var(--status-ok)] font-bold'
+                    ? 'text-[var(--status-danger)] font-medium'
+                    : 'text-[var(--status-ok)] font-medium'
                 }
               >
                 {activeCut.status === 'cerrado'
                   ? isLegacy
-                    ? 'Caja Cerrada'
+                    ? 'Caja cerrada'
                     : 'Cerrada'
                   : isLegacy
-                    ? 'Caja Abierta'
+                    ? 'Caja abierta'
                     : 'Abierta'}
               </span>
               {openAccountsCount > 0 && (
-                <>
-                  <span className="text-[var(--text-muted)]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="font-mono-num font-semibold text-[var(--accent-primary)]">
-                    {openAccountsCount} {sector.openAccountsLabel.toLowerCase()}
-                  </span>
-                </>
+                <span className="tabular-nums font-medium text-[var(--accent-primary)]">
+                  {openAccountsCount} {sector.openAccountsLabel.toLowerCase()}
+                </span>
               )}
               {lowStockCount > 0 && (
-                <>
-                  <span className="text-[var(--text-muted)]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="font-mono-num font-semibold text-[var(--status-warn)]">
-                    {lowStockCount} stock bajo
-                  </span>
-                </>
+                <span className="tabular-nums font-medium text-[var(--status-warn)]">
+                  {lowStockCount} con stock bajo
+                </span>
               )}
             </>
           ) : (
             <span className="text-[var(--text-muted)]">
-              {isLegacy
-                ? 'Todavía no abres la caja de hoy — presiona el botón azul "Abrir Caja del Día"'
-                : 'Sin jornada abierta — presiona Abrir Turno para iniciar'}
+              Sin jornada abierta
             </span>
           )}
         </div>
@@ -416,15 +363,15 @@ export const MainMenuGrid = memo(function MainMenuGrid({
             type="button"
             onClick={onOpenShift}
             title="Iniciar o abrir un nuevo turno / jornada"
-            className={`bizu-hud-bevel inline-flex items-center gap-1.5 font-bold tracking-wide transition-colors whitespace-nowrap cursor-pointer ${
-              isLegacy ? 'px-4 py-2 text-sm' : 'px-2.5 py-1 text-[11px]'
+            className={`bizu-hud-bevel inline-flex items-center gap-1.5 font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              isLegacy ? 'px-4 py-2 text-sm' : 'px-3 py-1.5 text-xs'
             } ${
               !isShiftOpen
                 ? 'bizu-btn-primary'
-                : 'bg-[var(--bg-subtle)]/90 text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent-secondary)] hover:text-[var(--accent-secondary)]'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
             }`}
           >
-            <Unlock className={isLegacy ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'} />
+            <Unlock className={isLegacy ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
             <span>{isLegacy ? 'Abrir Caja del Día' : 'Abrir Turno'}</span>
           </button>
 
@@ -436,15 +383,15 @@ export const MainMenuGrid = memo(function MainMenuGrid({
                 ? 'Ir al cierre para cerrar el turno / jornada actual'
                 : 'No hay un turno abierto para cerrar'
             }
-            className={`bizu-hud-bevel inline-flex items-center gap-1.5 font-bold tracking-wide transition-colors whitespace-nowrap cursor-pointer ${
-              isLegacy ? 'px-4 py-2 text-sm' : 'px-2.5 py-1 text-[11px]'
+            className={`bizu-hud-bevel inline-flex items-center gap-1.5 font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              isLegacy ? 'px-4 py-2 text-sm' : 'px-3 py-1.5 text-xs'
             } ${
               isShiftOpen
                 ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger)] border border-[var(--status-danger-border)] hover:brightness-95'
-                : 'bg-[var(--bg-subtle)]/60 text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--status-danger-border)] hover:text-[var(--status-danger)]'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--status-danger-border)] hover:text-[var(--status-danger)]'
             }`}
           >
-            <Lock className={isLegacy ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'} />
+            <Lock className={isLegacy ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
             <span>{isLegacy ? 'Cerrar Caja' : 'Cerrar Turno'}</span>
           </button>
         </div>
@@ -453,42 +400,29 @@ export const MainMenuGrid = memo(function MainMenuGrid({
       {/* Grouped Modules — responsive 2-col mobile, 4-col tablet, full desktop grid with zero overlap */}
       <nav
         aria-label="Menú principal de módulos"
-        className={`w-full mx-auto ${
-          isLegacy ? 'max-w-[1220px] space-y-5' : 'max-w-[1220px] space-y-4 sm:space-y-4'
+        className={`w-full mx-auto max-w-[1220px] ${
+          isLegacy ? 'space-y-5' : 'space-y-6'
         }`}
       >
         {groups.map((group) => (
-          <section key={group.id} className={isLegacy ? 'space-y-2.5' : 'space-y-2'}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-0.5">
+          <section key={group.id} className="space-y-3">
+            <div className="px-0.5">
               <h2
                 className={
                   isLegacy
-                    ? 'font-display text-base sm:text-lg font-bold text-[#0F172A]'
-                    : 'font-display text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-secondary)]'
+                    ? 'font-display text-base font-semibold text-[#0F172A]'
+                    : 'font-display text-xs sm:text-sm font-medium text-[var(--text-secondary)]'
                 }
               >
                 {isLegacy ? group.legacyTitle : group.title}
               </h2>
-              {!isLegacy && (
-                <span className="hidden sm:inline text-[11px] text-[var(--text-muted)]">
-                  {group.subtitle}
-                </span>
-              )}
             </div>
 
             <div
               className={
-                isLegacy
-                  ? group.tiles.length >= 8
-                    ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3'
-                    : group.tiles.length > 6
-                      ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3'
-                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3'
-                  : group.tiles.length >= 8
-                    ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-2.5'
-                    : group.tiles.length > 6
-                      ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2.5'
-                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5'
+                group.tiles.length > 6
+                  ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3'
+                  : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3'
               }
             >
               {group.tiles.map((tile) => {
@@ -500,7 +434,13 @@ export const MainMenuGrid = memo(function MainMenuGrid({
                     key={tile.id}
                     type="button"
                     aria-disabled={!isAllowed}
-                    title={!isAllowed ? `Acceso restringido para tu usuario (${displayTitle})` : displayTitle}
+                    title={
+                      !isAllowed
+                        ? `Acceso restringido (${displayTitle})`
+                        : tile.shortcut
+                          ? `${displayTitle} (${tile.shortcut})`
+                          : displayTitle
+                    }
                     onClick={() => {
                       if (!isAllowed) {
                         onRestrictedClick?.(tile.id, displayTitle);
@@ -512,71 +452,63 @@ export const MainMenuGrid = memo(function MainMenuGrid({
                         onSelectSection(tile.id);
                       }
                     }}
-                    className={`bizu-menu-tile group w-full flex flex-col items-center justify-between text-center cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-secondary)] ${
+                    className={`bizu-menu-tile group w-full flex flex-col items-center justify-between text-center cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
                       isLegacy
-                        ? 'min-h-[126px] p-3.5 gap-2'
-                        : 'min-h-[104px] sm:min-h-[116px] lg:min-h-[122px] p-2.5 gap-1.5'
+                        ? 'min-h-[124px] p-4 gap-2'
+                        : 'min-h-[108px] sm:min-h-[116px] lg:min-h-[120px] p-3 gap-2'
                     } ${!isAllowed ? 'opacity-45 grayscale-[45%]' : ''}`}
                   >
-                    {/* Top Slot Number / Counter / Lock */}
-                    {isLegacy ? (
-                      <div className="w-full flex items-center justify-end min-h-[18px] shrink-0">
+                    {/* Desktop keycap shortcut (left) + Conditional Counter or Restricted Lock (right) */}
+                    <div className="w-full flex items-center justify-between gap-1 min-h-[18px] shrink-0">
+                      <span className="inline-flex items-center">
+                        {!isLegacy && tile.shortcut ? (
+                          <kbd className="bizu-keycap hidden sm:inline-flex">
+                            {tile.shortcut}
+                          </kbd>
+                        ) : null}
+                      </span>
+                      <span className="inline-flex items-center">
                         {!isAllowed ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 leading-none">
-                            <Lock className="w-3 h-3" />
-                            Bloqueado
-                          </span>
+                          <Lock className="w-3.5 h-3.5 text-[var(--status-danger)]" />
                         ) : tile.counter !== undefined ? (
-                          <span className="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white leading-none">
+                          <span
+                            className={
+                              isLegacy
+                                ? 'tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white leading-none'
+                                : 'font-mono-num text-xs font-medium text-[var(--accent-primary)] leading-none'
+                            }
+                          >
                             {tile.counter}
                           </span>
                         ) : null}
-                      </div>
-                    ) : (
-                      <div className="w-full flex items-center justify-between gap-1 px-0.5 shrink-0">
-                        <span className="font-mono-num text-[10px] font-semibold tracking-widest text-[var(--accent-primary)] group-hover:text-[var(--accent-secondary)] transition-colors leading-none">
-                          {tile.index}
-                        </span>
-                        {!isAllowed ? (
-                          <Lock className="w-3 h-3 text-[var(--status-danger)]" />
-                        ) : tile.counter !== undefined ? (
-                          <span className="font-mono-num text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] leading-none">
-                            {tile.counter}
-                          </span>
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="w-1.5 h-1.5 border-t border-r border-[var(--accent-primary)]/60 group-hover:border-[var(--accent-secondary)] transition-colors"
-                          />
-                        )}
-                      </div>
-                    )}
+                      </span>
+                    </div>
 
-                    {/* Proportional Icon */}
+                    {/* Icon */}
                     <div className="flex-1 w-full flex items-center justify-center py-0.5 shrink-0">
                       <Icon
                         className={
                           isLegacy
-                            ? 'w-10 h-10 text-[#1D4ED8]'
-                            : 'w-[34px] h-[34px] sm:w-[40px] sm:h-[40px] lg:w-[42px] lg:h-[42px] text-[var(--text-primary)] transition-transform duration-200 ease-out group-hover:scale-105'
+                            ? 'w-9 h-9 text-[#1D4ED8]'
+                            : 'w-7 h-7 sm:w-8 sm:h-8 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors'
                         }
                       />
                     </div>
 
-                    {/* Clear Module Label (+ Plain-Language Hint in Skin Legacy) */}
+                    {/* Label */}
                     <div className="w-full shrink-0 px-0.5">
                       <span
                         className={
                           isLegacy
-                            ? 'block font-display text-sm font-bold text-[#0F172A] leading-snug break-words'
-                            : 'block font-display text-[11px] sm:text-xs font-bold tracking-wide text-[var(--text-primary)] group-hover:text-[var(--accent-secondary)] transition-colors leading-snug line-clamp-2 break-words'
+                            ? 'block font-display text-sm font-semibold text-[#0F172A] leading-snug break-words'
+                            : 'block font-display text-xs font-medium text-[var(--text-primary)] leading-snug line-clamp-2 break-words'
                         }
                       >
                         {displayTitle}
                       </span>
                       {isLegacy && (
                         <span className="block text-[11px] text-[#475569] leading-snug mt-0.5">
-                          {!isAllowed ? 'Sin permiso de acceso' : tile.legacyHint}
+                          {!isAllowed ? 'Sin permiso' : tile.legacyHint}
                         </span>
                       )}
                     </div>

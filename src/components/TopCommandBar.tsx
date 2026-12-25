@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ArrowLeft,
   Bell,
+  Camera,
   ChevronRight,
   KeyRound,
   LayoutGrid,
@@ -11,11 +12,10 @@ import {
   Play,
   Printer,
   Settings,
-  UserCheck,
   X,
 } from 'lucide-react';
 import type { Branch, DailyCut } from '../types/bizu';
-import { BizuBrandMark } from './BizuMinimalIcons';
+import { BizuBrandMark, CafeBisuProvisionalLogo } from './BizuMinimalIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopCommandBarProps {
@@ -35,6 +35,7 @@ interface TopCommandBarProps {
   onGoToOpenCaja: () => void;
   onOpenNotifications: () => void;
   onOpenOperatorSwitcher?: () => void;
+  onUploadBusinessLogo?: (dataUrl: string) => void;
   onPrintTicket: () => void;
   onLockBranch: () => void;
   onSignOut: () => void;
@@ -115,17 +116,17 @@ function ChronometerClockWidget({
           : 'hidden xl:flex items-center gap-3.5 px-4 py-2 whitespace-nowrap shrink-0'
       }`}
     >
-      <div className="flex items-center gap-1.5 shrink-0">
-        <span className="font-display tabular-nums text-[20px] lg:text-[22px] font-bold tracking-tight leading-none text-[var(--text-primary)]">
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="font-mono-num text-[20px] lg:text-[22px] font-medium tracking-tight leading-none text-[var(--text-primary)]">
           {parts.hours}
           <span className="text-[var(--accent-primary)] mx-[1px]">:</span>
           {parts.minutes}
         </span>
         <span
-          className={`font-mono-num text-[10px] font-extrabold tracking-wider px-1.5 py-0.5 rounded border leading-none transition-colors ${
+          className={`bizu-keycap ${
             parts.use24Hour
-              ? 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-strong)] group-hover:border-[var(--accent-secondary)] group-hover:text-[var(--accent-secondary)]'
-              : 'bg-[var(--accent-secondary-soft)] text-[var(--accent-secondary)] border-[var(--accent-secondary-border)]'
+              ? ''
+              : '!text-[var(--text-primary)] !border-[var(--border-strong)]'
           }`}
         >
           {parts.formatBadge}
@@ -134,14 +135,14 @@ function ChronometerClockWidget({
 
       <span
         aria-hidden="true"
-        className="h-7 w-px bg-[var(--border-strong)] shrink-0"
+        className="h-7 w-px bg-[var(--border-subtle)] shrink-0"
       />
 
       <div className="flex flex-col justify-center leading-none min-w-0">
-        <span className="font-display text-[11px] font-semibold text-[var(--accent-secondary)] truncate">
+        <span className="font-display text-[11px] font-medium text-[var(--text-muted)] truncate">
           {parts.weekday}
         </span>
-        <span className="font-display tabular-nums text-[12px] lg:text-[13px] font-semibold text-[var(--text-primary)] truncate mt-1">
+        <span className="font-display tabular-nums text-[12px] lg:text-[13px] font-medium text-[var(--text-primary)] truncate mt-1">
           {parts.dateLine}
         </span>
       </div>
@@ -166,6 +167,7 @@ export const TopCommandBar = memo(function TopCommandBar({
   onGoToOpenCaja,
   onOpenNotifications,
   onOpenOperatorSwitcher,
+  onUploadBusinessLogo,
   onPrintTicket,
   onLockBranch,
   onSignOut,
@@ -176,6 +178,7 @@ export const TopCommandBar = memo(function TopCommandBar({
   const operatorPopoverRef = useRef<HTMLDivElement>(null);
   const mobileOperatorBtnRef = useRef<HTMLButtonElement>(null);
   const mobileOperatorPopoverRef = useRef<HTMLDivElement>(null);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
 
   const [use24Hour, setUse24Hour] = useState<boolean>(() => {
     try {
@@ -248,9 +251,48 @@ export const TopCommandBar = memo(function TopCommandBar({
 
   const clockParts = formatClockParts(now, use24Hour);
   const rawBrand = businessName.trim();
-  const displayBrand = !rawBrand || rawBrand.toLowerCase() === 'bizuapp' ? 'Bizu App' : rawBrand;
+  const normalizedBrandLower = rawBrand.toLowerCase();
+  const displayBrand =
+    !rawBrand ||
+    normalizedBrandLower === 'bizuapp' ||
+    normalizedBrandLower === 'bizu app' ||
+    normalizedBrandLower === 'cafe bizu'
+      ? 'Café Bisú'
+      : rawBrand;
   const resolvedUserName = (activeOperatorName || '').trim() || 'Dueño';
   const resolvedRoleLabel = (operatorRoleLabel || '').trim() || 'Dueño / Administrador';
+
+  function handleLogoFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onUploadBusinessLogo) return;
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 180;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          const dataUrl = canvas.toDataURL('image/png');
+          onUploadBusinessLogo(dataUrl);
+        } catch {
+          // ignore canvas export errors
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  }
 
   function runDrawerAction(action: () => void) {
     setMobileDrawerOpen(false);
@@ -259,48 +301,103 @@ export const TopCommandBar = memo(function TopCommandBar({
 
   return (
     <>
+      {onUploadBusinessLogo && (
+        <input
+          ref={logoFileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleLogoFileChange}
+          aria-label="Subir logo del establecimiento"
+          className="hidden"
+        />
+      )}
+
       <header className="bizu-topbar-glass w-full sticky top-0 z-30">
         <div className="w-full h-[60px] sm:h-[68px] md:h-[72px] px-3 sm:px-5 lg:px-8 grid grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4">
-          {/* Zone 1: Brand Lockup & Back-to-Menu */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {/* Zone 1: POSData Brand Mark + Uploadable Café Bisú Logo + Establishment & Branch */}
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {!isMenuHome && (
               <button
                 type="button"
                 onClick={onGoToMenu}
                 title="Volver al menú principal (Backspace)"
                 aria-label="Volver al menú principal"
-                className="md:hidden bizu-hud-bevel inline-flex items-center justify-center w-11 h-11 text-[var(--text-primary)] bg-[var(--bg-subtle)]/90 border border-[var(--border-strong)] hover:border-[var(--accent-secondary)] shrink-0 cursor-pointer"
+                className="md:hidden bizu-hud-bevel inline-flex items-center justify-center w-10 h-10 text-[var(--text-primary)] bg-[var(--bg-subtle)]/90 border border-[var(--border-strong)] hover:border-[var(--accent-secondary)] shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 text-[var(--accent-secondary)]" />
               </button>
             )}
 
+            {/* POSData Platform Logo at the very beginning */}
+            <button
+              type="button"
+              onClick={onGoToMenu}
+              title="POSData — Ir al menú principal"
+              aria-label="POSData — Ir al menú principal"
+              className="group inline-flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-secondary)]"
+            >
+              <BizuBrandMark className="w-8 h-8 sm:w-9 sm:h-9 text-[var(--text-primary)] shrink-0" />
+              <span className="hidden 2xl:inline font-display text-xs font-semibold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
+                POSData
+              </span>
+            </button>
+
+            <span
+              className="h-6 w-px bg-[var(--border-strong)] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* Uploadable Establishment Logo (borderless clean image; provisional Café Bisú logo by default) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (onUploadBusinessLogo) {
+                  logoFileInputRef.current?.click();
+                } else {
+                  onGoToMenu();
+                }
+              }}
+              title={
+                onUploadBusinessLogo
+                  ? `Subir o cambiar logo de ${displayBrand}`
+                  : displayBrand
+              }
+              aria-label={
+                onUploadBusinessLogo
+                  ? `Subir o cambiar logo de ${displayBrand}`
+                  : displayBrand
+              }
+              className="group relative inline-flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            >
+              {businessLogoDataUrl ? (
+                <img
+                  src={businessLogoDataUrl}
+                  alt={displayBrand}
+                  className="h-9 sm:h-10 w-auto max-w-[112px] object-contain block"
+                />
+              ) : (
+                <CafeBisuProvisionalLogo className="w-9 h-9 sm:w-10 sm:h-10" />
+              )}
+              {onUploadBusinessLogo && (
+                <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-black/75 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Camera className="w-2.5 h-2.5 text-white" />
+                </span>
+              )}
+            </button>
+
+            {/* Establishment Name (Café Bisú) + Active Branch (Finca Alejandra) */}
             <button
               type="button"
               onClick={onGoToMenu}
               title="Ir al menú principal"
-              className="group inline-flex items-center gap-2.5 sm:gap-3 text-left cursor-pointer min-w-0 shrink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-secondary)]"
+              className="group flex flex-col leading-none text-left min-w-0 shrink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
             >
-              {businessLogoDataUrl ? (
-                <div className="relative p-1 bg-[var(--accent-primary-soft)] border border-[var(--border-strong)] rounded-xl transition-colors group-hover:border-[var(--accent-secondary)] shrink-0">
-                  <img
-                    src={businessLogoDataUrl}
-                    alt={displayBrand}
-                    className="w-8 h-8 sm:w-9 sm:h-9 object-contain"
-                  />
-                </div>
-              ) : (
-                <BizuBrandMark className="w-9 h-9 sm:w-10 sm:h-10 text-[var(--text-primary)] transition-transform duration-150 group-hover:scale-105 shrink-0" />
-              )}
-
-              <div className="flex flex-col leading-none min-w-0">
-                <span className="font-brand-cyber text-[14px] sm:text-lg lg:text-xl text-[var(--text-primary)] truncate leading-tight">
-                  {displayBrand}
-                </span>
-                <span className="font-mono-num text-[10px] sm:text-[11px] font-medium text-[var(--accent-secondary)] tracking-wider mt-0.5 truncate">
-                  {activeBranch.name}
-                </span>
-              </div>
+              <span className="font-brand-cyber text-[15px] sm:text-[17px] lg:text-[18px] text-[var(--text-primary)] truncate leading-tight">
+                {displayBrand}
+              </span>
+              <span className="text-[11px] sm:text-xs font-medium text-[var(--text-muted)] mt-0.5 truncate">
+                {activeBranch.name}
+              </span>
             </button>
 
             {!isMenuHome && (
@@ -429,21 +526,16 @@ export const TopCommandBar = memo(function TopCommandBar({
                       aria-label="Sesión de usuario activa"
                       className="absolute right-0 top-[calc(100%+8px)] w-64 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-2xl p-3.5 space-y-3 z-50"
                     >
-                      <div className="flex items-start gap-2.5 pb-2.5 border-b border-[var(--border-subtle)]">
-                        <div className="w-9 h-9 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary-border)] flex items-center justify-center shrink-0">
-                          <UserCheck className="w-4 h-4 text-[var(--accent-primary)]" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] leading-none">
-                            Usuario activo
-                          </p>
-                          <p className="text-sm font-bold text-[var(--text-primary)] truncate mt-1 leading-tight">
-                            {resolvedUserName}
-                          </p>
-                          <p className="text-[11px] font-medium text-[var(--accent-secondary)] truncate mt-0.5">
-                            {resolvedRoleLabel}
-                          </p>
-                        </div>
+                      <div className="pb-2.5 border-b border-[var(--border-subtle)] min-w-0">
+                        <p className="text-[11px] font-medium text-[var(--text-muted)] leading-none">
+                          Usuario activo
+                        </p>
+                        <p className="text-sm font-semibold text-[var(--text-primary)] truncate mt-1.5 leading-tight">
+                          {resolvedUserName}
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                          {resolvedRoleLabel}
+                        </p>
                       </div>
 
                       <button
@@ -522,18 +614,13 @@ export const TopCommandBar = memo(function TopCommandBar({
             className="md:hidden px-3 pb-3 pt-1 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl"
           >
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary-border)] flex items-center justify-center shrink-0">
-                  <UserCheck className="w-4 h-4 text-[var(--accent-primary)]" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[var(--text-primary)] truncate leading-tight">
-                    {resolvedUserName}
-                  </p>
-                  <p className="text-[11px] text-[var(--accent-secondary)] truncate">
-                    {resolvedRoleLabel}
-                  </p>
-                </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[var(--text-primary)] truncate leading-tight">
+                  {resolvedUserName}
+                </p>
+                <p className="text-xs text-[var(--text-secondary)] truncate">
+                  {resolvedRoleLabel}
+                </p>
               </div>
               <button
                 type="button"
@@ -569,31 +656,29 @@ export const TopCommandBar = memo(function TopCommandBar({
 
           {/* Slide-out panel */}
           <aside className="bizu-drawer-panel relative z-10 w-[min(86vw,330px)] h-full bg-[var(--bg-surface)] border-l border-[var(--border-strong)] shadow-2xl flex flex-col overflow-hidden">
-            {/* Top accent bar */}
-            <div
-              className="h-[2px] w-full shrink-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, var(--accent-primary) 0%, var(--accent-secondary) 100%)',
-              }}
-              aria-hidden="true"
-            />
 
             {/* Drawer Header: Brand + Live Clock + Close */}
             <div className="px-4 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 space-y-3 shrink-0">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {businessLogoDataUrl ? (
-                    <div className="p-1 bg-[var(--accent-primary-soft)] border border-[var(--border-strong)] bizu-hud-bevel shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BizuBrandMark className="w-7 h-7 text-[var(--text-primary)] shrink-0" />
+                  <span className="h-5 w-px bg-[var(--border-strong)] shrink-0" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => logoFileInputRef.current?.click()}
+                    title={`Subir o cambiar logo de ${displayBrand}`}
+                    className="relative inline-flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    {businessLogoDataUrl ? (
                       <img
                         src={businessLogoDataUrl}
                         alt={displayBrand}
-                        className="w-7 h-7 object-contain"
+                        className="h-8 w-auto max-w-[88px] object-contain block"
                       />
-                    </div>
-                  ) : (
-                    <BizuBrandMark className="w-9 h-9 text-[var(--text-primary)] shrink-0" />
-                  )}
+                    ) : (
+                      <CafeBisuProvisionalLogo className="w-8 h-8" />
+                    )}
+                  </button>
                   <div className="min-w-0">
                     <div className="font-brand-cyber text-sm text-[var(--text-primary)] truncate leading-none">
                       {displayBrand}
@@ -650,35 +735,25 @@ export const TopCommandBar = memo(function TopCommandBar({
                 <button
                   type="button"
                   onClick={() => runDrawerAction(onPrintTicket)}
-                  className="w-full min-h-[52px] px-3.5 py-2.5 bizu-btn-primary bizu-hud-bevel flex items-center justify-between gap-3 text-left cursor-pointer"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bizu-btn-primary bizu-hud-bevel flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Printer className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold leading-tight">Imprimir Ticket</div>
-                      <div className="text-[11px] opacity-85 truncate mt-0.5">
-                        Corte de caja de la jornada activa
-                      </div>
-                    </div>
+                    <span className="text-sm font-semibold leading-tight">Imprimir ticket</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 shrink-0 opacity-85" />
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-80" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => runDrawerAction(onGoToOpenCaja)}
-                  className="w-full min-h-[52px] px-3.5 py-2.5 bizu-btn-primary bizu-hud-bevel flex items-center justify-between gap-3 text-left cursor-pointer"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bizu-btn-primary bizu-hud-bevel flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Play className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold leading-tight">Abrir Caja</div>
-                      <div className="text-[11px] opacity-85 truncate mt-0.5">
-                        Iniciar jornada del día
-                      </div>
-                    </div>
+                    <span className="text-sm font-semibold leading-tight">Abrir caja</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 shrink-0 opacity-85" />
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-80" />
                 </button>
               )}
 
@@ -686,17 +761,19 @@ export const TopCommandBar = memo(function TopCommandBar({
                 <button
                   type="button"
                   onClick={() => runDrawerAction(onOpenOperatorSwitcher)}
-                  className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--accent-secondary)] transition-colors cursor-pointer"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <KeyRound className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--text-primary)] leading-tight truncate">
-                        Usuario: {activeOperatorName || 'Dueño'}
+                        {activeOperatorName || 'Dueño'}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                        {operatorRoleLabel ? `${operatorRoleLabel} · ` : ''}Cambiar usuario o contraseña
-                      </div>
+                      {operatorRoleLabel && (
+                        <div className="text-xs text-[var(--text-muted)] truncate mt-0.5">
+                          {operatorRoleLabel}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
@@ -707,23 +784,16 @@ export const TopCommandBar = memo(function TopCommandBar({
               <button
                 type="button"
                 onClick={() => runDrawerAction(onOpenNotifications)}
-                className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--accent-secondary)] transition-colors cursor-pointer"
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Bell className="w-4 h-4 text-[var(--accent-secondary)] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
-                      Notificaciones
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                      {unreadNotificationsCount > 0
-                        ? `${unreadNotificationsCount} aviso(s) sin leer`
-                        : 'Alertas y eventos del turno'}
-                    </div>
-                  </div>
+                  <Bell className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
+                    Notificaciones
+                  </span>
                 </div>
                 {unreadNotificationsCount > 0 ? (
-                  <span className="min-w-[22px] h-5 px-1.5 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-mono-num text-[11px] font-bold flex items-center justify-center leading-none shrink-0">
+                  <span className="min-w-[22px] h-5 px-1.5 rounded bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] tabular-nums text-[11px] font-semibold flex items-center justify-center leading-none shrink-0">
                     {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                   </span>
                 ) : (
@@ -735,26 +805,21 @@ export const TopCommandBar = memo(function TopCommandBar({
               <button
                 type="button"
                 onClick={() => runDrawerAction(onGoToConfig)}
-                className={`w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border transition-colors cursor-pointer ${
+                className={`w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border transition-colors cursor-pointer ${
                   isConfigActive
-                    ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-secondary)] text-[var(--accent-secondary)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--accent-secondary)]'
+                    ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Settings
                     className={`w-4 h-4 shrink-0 ${
-                      isConfigActive ? 'text-[var(--accent-secondary)]' : 'text-[var(--text-secondary)]'
+                      isConfigActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
                     }`}
                   />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
-                      Configuración
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                      Negocio, tema visual, impresora y respaldos
-                    </div>
-                  </div>
+                  <span className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
+                    Configuración
+                  </span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               </button>
@@ -763,18 +828,13 @@ export const TopCommandBar = memo(function TopCommandBar({
               <button
                 type="button"
                 onClick={() => runDrawerAction(onLockBranch)}
-                className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--accent-secondary)] transition-colors cursor-pointer"
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Lock className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
-                      Cambiar sucursal
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                      Bloquear o elegir otra sucursal
-                    </div>
-                  </div>
+                  <span className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
+                    Cambiar sucursal
+                  </span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               </button>

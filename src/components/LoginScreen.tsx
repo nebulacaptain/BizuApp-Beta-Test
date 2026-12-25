@@ -9,7 +9,6 @@ import {
 } from 'firebase/auth';
 import {
   ArrowLeft,
-  ArrowRight,
   Eye,
   EyeOff,
   Lock,
@@ -154,37 +153,26 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
         {/* Left brand panel */}
         <aside className="lg:col-span-5 bg-[var(--bg-sidebar)] text-[var(--text-sidebar)] p-8 sm:p-10 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[var(--border-sidebar)]">
           <div className="space-y-6">
-            <div className="flex items-center gap-3">
-              <BizuBrandMark className="w-11 h-11 text-[var(--text-sidebar)] shrink-0" />
-              <div>
-                <h1 className="font-brand-cyber text-xl text-[var(--text-sidebar)] leading-none">
-                  BizuApp
-                </h1>
-                <p className="font-mono-num text-xs text-[var(--accent-secondary)] mt-1">
-                  Cafe Bizu · Corte de Caja Diario
-                </p>
-              </div>
+            <div className="flex items-center gap-2.5">
+              <BizuBrandMark className="w-10 h-10 text-[var(--text-sidebar)] shrink-0" />
+              <h1 className="font-brand-cyber text-xl text-[var(--text-sidebar)] leading-none">
+                POSData
+              </h1>
             </div>
 
             <div className="space-y-3">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
-                Tu caja en Windows y tu celular, siempre enlazados.
+              <h2 className="font-display text-2xl sm:text-3xl font-medium tracking-tight leading-tight">
+                Tu caja en Windows y celular, siempre sincronizada
               </h2>
               <p className="text-sm text-[var(--text-sidebar-muted)] leading-relaxed">
-                Crea tu cuenta en segundos para entrar. Una vez dentro podrás crear y elegir tus sucursales, cada una protegida con su propia contraseña.
+                Inicia sesión o crea tu cuenta para administrar tus sucursales y cortes de caja.
               </p>
             </div>
           </div>
 
-          <div className="space-y-3 text-xs text-[var(--text-sidebar-muted)] pt-4 border-t border-[var(--border-sidebar)]">
-            <div className="flex items-center gap-2.5">
-              <Lock className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
-              <span>Acceso protegido por sucursal con contraseña cifrada</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Smartphone className="w-4 h-4 text-[var(--accent-secondary)] shrink-0" />
-              <span>Base de datos local en PC enlazada en vivo con Android</span>
-            </div>
+          <div className="space-y-2 text-xs text-[var(--text-sidebar-muted)] pt-4 border-t border-[var(--border-sidebar)]">
+            <p>Acceso protegido por sucursal con contraseña cifrada</p>
+            <p>Sincronización en vivo entre Windows y móvil</p>
             <div className="pt-2">
               <PWAInstallButton />
             </div>
@@ -209,7 +197,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
             <div className="p-3.5 rounded-xl bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/40 text-xs text-[var(--text-primary)] flex items-center gap-2.5">
               <Smartphone className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
               <span>
-                Enlace desde PC detectado. Inicia sesión con tu cuenta de Cafe Bizu para abrir la sucursal vinculada.
+                Enlace desde PC detectado. Inicia sesión con tu cuenta de Café Bisú para abrir la sucursal vinculada.
               </span>
             </div>
           )}
@@ -222,7 +210,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
                 setMode('login');
                 setError(null);
               }}
-              className={`py-2.5 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+              className={`py-2.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                 mode === 'login'
                   ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -236,7 +224,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
                 setMode('register');
                 setError(null);
               }}
-              className={`py-2.5 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+              className={`py-2.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                 mode === 'register'
                   ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -330,25 +318,22 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="bizu-btn-primary w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold disabled:opacity-60 cursor-pointer"
+              className="bizu-btn-primary w-full inline-flex items-center justify-center py-3 px-4 rounded-lg text-sm font-medium disabled:opacity-60 cursor-pointer"
             >
-              <span>
-                {loading
-                  ? mode === 'login'
-                    ? 'Iniciando sesión...'
-                    : 'Creando cuenta...'
-                  : mode === 'login'
-                    ? 'Entrar a BizuApp'
-                    : 'Crear cuenta'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              {loading
+                ? mode === 'login'
+                  ? 'Iniciando sesión...'
+                  : 'Creando cuenta...'
+                : mode === 'login'
+                  ? 'Entrar a POSData'
+                  : 'Crear cuenta'}
             </button>
           </form>
 
           <div className="relative flex items-center justify-center">
             <div className="w-full border-t border-[var(--border-subtle)]" />
-            <span className="px-3 text-[11px] text-[var(--text-muted)] bg-[var(--bg-surface)] whitespace-nowrap">
-              o acceso rápido
+            <span className="px-3 text-xs text-[var(--text-muted)] bg-[var(--bg-surface)] whitespace-nowrap">
+              o
             </span>
             <div className="w-full border-t border-[var(--border-subtle)]" />
           </div>
@@ -357,7 +342,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
             type="button"
             onClick={() => void handleGoogleLogin()}
             disabled={loading || googleLoading}
-            className="bizu-btn-secondary w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl text-xs font-semibold disabled:opacity-60 cursor-pointer"
+            className="bizu-btn-secondary w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg text-xs font-medium disabled:opacity-60 cursor-pointer"
           >
             <span>
               {googleLoading ? 'Conectando con Google...' : 'Continuar con cuenta de Google'}

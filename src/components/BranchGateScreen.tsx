@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   Building2,
   Eye,
   EyeOff,
@@ -10,7 +9,6 @@ import {
   LogOut,
   Plus,
   RotateCcw,
-  ShieldCheck,
 } from 'lucide-react';
 import { LIMITS, type Branch } from '../types/bizu';
 import { validateBranchPasscode, verifyBranchPasscode } from '../utils/crypto';
@@ -58,7 +56,7 @@ export function BranchGateScreen({
   onFullDatabaseReset,
   onSignOut,
 }: Props) {
-  const displayBrand = businessName?.trim() || 'BizuApp';
+  const displayBrand = businessName?.trim() || 'Café Bisú';
   const backLabel = canReturnToBranch
     ? previousBranchName
       ? `Volver a ${previousBranchName}`
@@ -240,22 +238,20 @@ export function BranchGateScreen({
 
           <div className="flex items-center gap-2.5 min-w-0">
             {businessLogoDataUrl ? (
-              <div className="p-1 bg-[var(--accent-primary-soft)] border border-[var(--border-strong)] bizu-hud-bevel shrink-0">
-                <img
-                  src={businessLogoDataUrl}
-                  alt={displayBrand}
-                  className="w-7 h-7 sm:w-8 sm:h-8 object-contain"
-                />
-              </div>
+              <img
+                src={businessLogoDataUrl}
+                alt={displayBrand}
+                className="h-8 sm:h-9 w-auto max-w-[96px] object-contain shrink-0 block"
+              />
             ) : (
-              <BizuBrandMark className="w-9 h-9 sm:w-10 sm:h-10 text-[var(--text-primary)] shrink-0" />
+              <BizuBrandMark className="w-9 h-9 text-[var(--text-primary)] shrink-0" />
             )}
             <div className="min-w-0">
               <div className="font-brand-cyber text-sm sm:text-base text-[var(--text-primary)] truncate leading-none">
                 {displayBrand}
               </div>
-              <div className="font-mono-num text-[10px] sm:text-[11px] text-[var(--accent-secondary)] truncate mt-1">
-                {userDisplayName || 'Cuenta'} · {userEmail}
+              <div className="text-[11px] text-[var(--text-muted)] truncate mt-1">
+                {userEmail}
               </div>
             </div>
           </div>
@@ -292,43 +288,32 @@ export function BranchGateScreen({
 
           <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (mode === 'create' && activeBranches.length > 0) {
-                      setMode('select');
-                      setError(null);
-                    } else {
-                      onGoBack();
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>
-                    {mode === 'create' && activeBranches.length > 0
-                      ? 'Volver a mis sucursales'
-                      : canReturnToBranch
-                        ? backLabel
-                        : 'Volver al inicio'}
-                  </span>
-                </button>
-                <span className="text-[var(--border-strong)]" aria-hidden="true">
-                  /
+              <button
+                type="button"
+                onClick={() => {
+                  if (mode === 'create' && activeBranches.length > 0) {
+                    setMode('select');
+                    setError(null);
+                  } else {
+                    onGoBack();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>
+                  {mode === 'create' && activeBranches.length > 0
+                    ? 'Volver a mis sucursales'
+                    : canReturnToBranch
+                      ? backLabel
+                      : 'Volver al inicio'}
                 </span>
-                <p className="text-xs font-medium text-[var(--accent-primary)]">
-                  Control de Acceso por Sucursal
-                </p>
-              </div>
+              </button>
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
                 {mode === 'select' && activeBranches.length > 0
                   ? 'Selecciona tu sucursal'
                   : 'Crea una sucursal protegida'}
               </h1>
-              <p className="text-xs text-[var(--text-muted)]">
-                Cada sucursal tiene su propia contraseña para separar cajas entre Windows y tu celular Android.
-              </p>
             </div>
 
             {activeBranches.length > 0 && (
@@ -387,10 +372,10 @@ export function BranchGateScreen({
                           setConfirmLegacyPasscode('');
                           setError(null);
                         }}
-                        className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                        className={`w-full text-left p-4 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                           isSelected
                             ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <div className="min-w-0">
@@ -500,16 +485,13 @@ export function BranchGateScreen({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="bizu-btn-primary w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold disabled:opacity-60 cursor-pointer"
+                      className="bizu-btn-primary w-full inline-flex items-center justify-center py-3 px-4 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer"
                     >
-                      <span>
-                        {busy
-                          ? 'Verificando...'
-                          : isLegacyBranchWithoutPasscode
-                            ? 'Guardar clave y abrir'
-                            : 'Desbloquear sucursal'}
-                      </span>
-                      <ArrowRight className="w-4 h-4" />
+                      {busy
+                        ? 'Verificando...'
+                        : isLegacyBranchWithoutPasscode
+                          ? 'Guardar clave y abrir'
+                          : 'Desbloquear sucursal'}
                     </button>
                   </>
                 ) : (
@@ -591,12 +573,9 @@ export function BranchGateScreen({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs text-[var(--text-muted)] flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[var(--status-ok)] shrink-0 mt-0.5" />
-                <span>
-                  La contraseña se cifra con PBKDF2-SHA256 antes de guardarse en la base de datos local de tu PC y se sincroniza de forma segura con tu versión de Android.
-                </span>
-              </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                La contraseña se guarda cifrada para proteger el acceso a esta sucursal.
+              </p>
 
               {error && (
                 <p role="alert" className="text-xs text-[var(--status-danger)]">
@@ -608,11 +587,10 @@ export function BranchGateScreen({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="bizu-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-bold rounded-xl disabled:opacity-60 cursor-pointer"
+                  className="bizu-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold rounded-xl disabled:opacity-60 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{busy ? 'Creando sucursal...' : 'Crear y entrar a la sucursal'}</span>
-                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </form>

@@ -139,12 +139,6 @@ const BranchGateScreen = lazy(() =>
 const UnifiedCashDeskView = lazy(() =>
   import('./components/UnifiedCashDeskView').then((m) => ({ default: m.UnifiedCashDeskView })),
 );
-const ShiftAndOrdersView = lazy(() =>
-  import('./components/ShiftAndOrdersView').then((m) => ({ default: m.ShiftAndOrdersView })),
-);
-const ExpensesView = lazy(() =>
-  import('./components/ExpensesView').then((m) => ({ default: m.ExpensesView })),
-);
 const ShiftCutView = lazy(() =>
   import('./components/ShiftCutView').then((m) => ({ default: m.ShiftCutView })),
 );
@@ -227,7 +221,7 @@ function ViewLoadingFallback({ label = 'Cargando módulo...' }: { label?: string
   return (
     <div className="min-h-[42vh] flex items-center justify-center p-6">
       <div className="text-center space-y-2.5">
-        <div className="w-10 h-10 flex items-center justify-center mx-auto animate-pulse">
+        <div className="w-10 h-10 flex items-center justify-center mx-auto">
           <BizuBrandMark className="w-9 h-9" />
         </div>
         <p className="font-brand-cyber text-xs text-[var(--text-secondary)]">{label}</p>
@@ -253,8 +247,6 @@ const NAV_ITEMS: { id: WorkspaceSectionId; label: string }[] = [
   { id: 'multisucursal', label: 'Panel Multi-Sucursal' },
   { id: 'historial', label: 'Jornadas / Historial' },
   { id: 'estadisticas', label: 'Estadísticas' },
-  { id: 'comandas', label: 'Comandas Detalladas' },
-  { id: 'gastos', label: 'Compras y Gastos' },
   { id: 'corte', label: 'Corte por Turno' },
   { id: 'notebook', label: 'Modo Notebook' },
   { id: 'cierre', label: 'Cierre y Ticket' },
@@ -654,8 +646,8 @@ export default function App() {
     saveAppPreferences(preferences);
     setActiveCurrencyCode(preferences.currency);
     document.documentElement.classList.toggle('bizu-lite-mode', preferences.lowRamMode);
-    const bizTitle = preferences.businessName?.trim() || 'BizuApp';
-    document.title = `${bizTitle} · POS y Control de Caja`;
+    const bizTitle = preferences.businessName?.trim() || 'Café Bisú';
+    document.title = `POSData · ${bizTitle}`;
   }, [preferences]);
 
   useEffect(() => {
@@ -2291,7 +2283,7 @@ export default function App() {
     void printerRouterService
       .printCustomerTicketViaRouter({
         preferences,
-        businessName: preferences.businessName || 'BizuApp',
+        businessName: preferences.businessName || 'Café Bisú',
         branchName: activeBranch?.name ?? receipt.branchName,
         receipt,
         ticketWidth,
@@ -2301,7 +2293,7 @@ export default function App() {
         if (handledByRouter) return;
         if (preferences.directEscPosEnabled) {
           return printReceiptDirectOrSilent(
-            preferences.businessName || 'BizuApp',
+            preferences.businessName || 'Café Bisú',
             activeBranch?.name ?? receipt.branchName,
             receipt,
             ticketWidth,
@@ -2449,7 +2441,7 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `BizuApp-Respaldo-Local-${getTodayIsoDate()}.json`;
+      a.download = `POSData-Respaldo-Local-${getTodayIsoDate()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2480,7 +2472,7 @@ export default function App() {
         branchName: activeBranch.name,
         periodTitle,
         fileSlug,
-        businessName: preferences.businessName || 'Cafe Bizu',
+        businessName: preferences.businessName || 'Café Bisú',
         products,
       });
     }, true);
@@ -2666,9 +2658,9 @@ export default function App() {
   const cornerVersionBadge = (
     <div
       className="no-print hidden md:block fixed bottom-2 right-3 z-20 pointer-events-none select-none text-[10px] font-mono-num tracking-wide text-[var(--text-muted)] opacity-75"
-      aria-label={`Versión de BizuApp ${CURRENT_APP_VERSION}`}
+      aria-label={`Versión de POSData ${CURRENT_APP_VERSION}`}
     >
-      BizuApp v{CURRENT_APP_VERSION} · {runtimePlatform}
+      POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
     </div>
   );
 
@@ -2705,7 +2697,7 @@ export default function App() {
               <BizuBrandMark className="w-10 h-10" />
             </div>
             <p className="font-brand-cyber text-xs text-[var(--text-secondary)]">
-              Iniciando BizuApp...
+              Iniciando POSData...
             </p>
           </div>
         </div>
@@ -2720,7 +2712,7 @@ export default function App() {
       return (
         <>
           <CyberpunkBackdrop liteMode={preferences.lowRamMode} isLegacy={isLegacyTheme} />
-          <Suspense fallback={<ViewLoadingFallback label="Iniciando BizuApp..." />}>
+          <Suspense fallback={<ViewLoadingFallback label="Iniciando POSData..." />}>
             <WelcomeHomeScreen
               linkedBranchHint={linkedBranchId}
               onContinueToLogin={() => setShowLoginScreen(true)}
@@ -2848,16 +2840,12 @@ export default function App() {
     );
   }
 
-  const requiresCut =
-    activeTab === 'comandas' ||
-    activeTab === 'gastos' ||
-    activeTab === 'corte' ||
-    activeTab === 'cierre';
+  const requiresCut = activeTab === 'corte' || activeTab === 'cierre';
   const effectiveTab: NavTab = requiresCut && (!activeCut || !daySummary) ? 'historial' : activeTab;
   const currentNavLabel =
     effectiveTab === 'menu'
       ? 'Menú Principal'
-      : (NAV_ITEMS.find((item) => item.id === effectiveTab)?.label ?? 'BizuApp');
+      : (NAV_ITEMS.find((item) => item.id === effectiveTab)?.label ?? 'POSData');
   const isMenuHome = effectiveTab === 'menu';
 
   const activeShiftExpectedCash =
@@ -2908,7 +2896,7 @@ export default function App() {
           isConfigActive={effectiveTab === 'config'}
           isLegacy={isLegacyTheme}
           currentNavLabel={currentNavLabel}
-          businessName={preferences.businessName || 'BizuApp'}
+          businessName={preferences.businessName || 'Café Bisú'}
           businessLogoDataUrl={preferences.businessLogoDataUrl}
           operatorRoleLabel={operatorRoleLabel}
           activeOperatorName={activeOperatorSession.name}
@@ -2920,6 +2908,9 @@ export default function App() {
           onOpenOperatorSwitcher={() =>
             setOperatorModalState({ open: true, mandatory: false, defaultTarget: null })
           }
+          onUploadBusinessLogo={(dataUrl) => {
+            setPreferences((prev) => ({ ...prev, businessLogoDataUrl: dataUrl }));
+          }}
           onGoToMenu={() => setActiveTab('menu')}
           onGoToConfig={() => handleSelectSectionGuarded('config')}
           onGoToOpenCaja={handleHomeOpenShift}
@@ -3463,7 +3454,7 @@ export default function App() {
                       void printerRouterService
                         .routeOrderItemsToAreaPrinters({
                           preferences,
-                          businessName: preferences.businessName || 'BizuApp',
+                          businessName: preferences.businessName || 'Café Bisú',
                           folio: params.baseFolio,
                           accountName: params.accountName || params.baseFolio,
                           time: params.time,
@@ -4099,7 +4090,7 @@ export default function App() {
                 activeBranch={activeBranch}
                 receivables={branchReceivables}
                 customers={customers}
-                businessName={preferences.businessName || 'BizuApp'}
+                businessName={preferences.businessName || 'Café Bisú'}
                 operatorName={activeOperatorName}
                 hasOpenCut={Boolean(activeCut && activeCut.status === 'abierto')}
                 onCreateReceivable={async (params) => {
@@ -4209,7 +4200,7 @@ export default function App() {
                 suppliers={branchSuppliers}
                 movements={branchInventoryMovements}
                 purchaseOrders={purchaseOrders}
-                businessName={preferences.businessName || 'BizuApp'}
+                businessName={preferences.businessName || 'Café Bisú'}
                 operatorName={activeOperatorName}
                 hasOpenCut={Boolean(activeCut && activeCut.status === 'abierto')}
                 onRecordMovement={async (params) => {
@@ -4702,162 +4693,6 @@ export default function App() {
                 }}
                 onExportExcelPeriod={handleExportExcelPeriod}
               />
-            ) : effectiveTab === 'comandas' ? (
-              <ShiftAndOrdersView
-                cut={activeCut}
-                employees={employees}
-                orders={orders}
-                activeShift={activeShift}
-                defaultPaymentMethod={preferences.defaultPaymentMethod}
-                onActiveShiftChange={setActiveShift}
-                onUpdateManagers={async (s1, s2) => {
-                  await safeRun(async () => {
-                    await bizuService.updateDailyCutManagers(activeCut.id, s1, s2);
-                  });
-                }}
-                onUpdateOpeningFunds={async (values) => {
-                  await safeRun(async () => {
-                    await bizuService.updateDailyCutCashValues(activeCut.id, values);
-                  });
-                }}
-                onAddOrder={async (params) => {
-                  await safeRun(async () => {
-                    const offlineNow = !navigator.onLine;
-                    const resolvedFolio = offlineNow
-                      ? generateCollisionFreeFolio({
-                          prefix: 'COM',
-                          branchName: activeBranch.name,
-                          branchId: activeBranch.id,
-                          registerCode: preferences.registerCode,
-                        })
-                      : params.folio;
-                    const orderPayload = { ...params, folio: resolvedFolio };
-                    if (offlineNow) {
-                      await enqueueOfflineOp({
-                        kind: 'order',
-                        label: orderPayload.description || `Comanda ${resolvedFolio}`,
-                        amount: orderPayload.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: resolvedFolio,
-                        payload: orderPayload as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        'entrada',
-                        `Comanda guardada offline (${resolvedFolio})`,
-                        'Se sincronizará automáticamente al volver internet.',
-                        { amount: orderPayload.amount },
-                      );
-                      return;
-                    }
-                    await bizuService.createOrder(uid, activeCut.id, orderPayload);
-                    notifyOtherDevices(
-                      'cash_entry',
-                      'entrada',
-                      `Comanda ${resolvedFolio}`,
-                      `${params.description || 'Venta registrada'} · Turno ${params.shift}`,
-                      { amount: params.amount },
-                    );
-                  }, true);
-                }}
-                onUpdateOrder={async (orderId, params) => {
-                  await safeRun(async () => {
-                    await bizuService.updateOrder(activeCut.id, orderId, params);
-                  }, true);
-                }}
-                onDeleteOrder={async (orderId) => {
-                  const targetOrder = orders.find((o) => o.id === orderId);
-                  const approval = await requestPinAuthorization(
-                    `Cancelar venta cerrada ${targetOrder?.folio || orderId}`,
-                    'encargado',
-                    {
-                      sensitiveKey: 'cancelar_venta_cerrada',
-                      affectedAmount: targetOrder?.amount,
-                      referenceFolio: targetOrder?.folio,
-                    },
-                  );
-                  if (!approval) return;
-                  await safeRun(async () => {
-                    await bizuService.deleteOrder(activeCut.id, orderId);
-                    logAudit(
-                      'cancelar_venta_cerrada',
-                      `Venta ${targetOrder?.folio || orderId} cancelada desde Comandas`,
-                      {
-                        amount: targetOrder?.amount ?? 0,
-                        authorizedBy: approval.name,
-                        authorizerRole: approval.role,
-                        reason: approval.reason,
-                        referenceFolio: targetOrder?.folio,
-                      },
-                    );
-                  });
-                }}
-                onQuickAddEmployee={async (name, role) => {
-                  await safeRun(async () => {
-                    await bizuService.createEmployee(uid, name, role);
-                  });
-                }}
-              />
-            ) : effectiveTab === 'gastos' ? (
-              <ExpensesView
-                cut={activeCut}
-                expenses={expenses}
-                activeShift={activeShift}
-                onActiveShiftChange={setActiveShift}
-                onAddExpense={async (params) => {
-                  await safeRun(async () => {
-                    if (!navigator.onLine) {
-                      const safeFolio = generateCollisionFreeFolio({
-                        prefix: 'GAS',
-                        branchName: activeBranch.name,
-                        branchId: activeBranch.id,
-                        registerCode: preferences.registerCode,
-                      });
-                      await enqueueOfflineOp({
-                        kind: 'expense',
-                        label: `${params.concept} (${params.category})`,
-                        amount: params.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: safeFolio,
-                        payload: {
-                          ...params,
-                          folio: safeFolio,
-                          attachment: null,
-                        } as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        'salida',
-                        `Gasto guardado offline (${safeFolio})`,
-                        'Se sincronizará automáticamente al volver internet.',
-                        { amount: params.amount },
-                      );
-                      return;
-                    }
-                    await bizuService.createExpenseWithReceipt(uid, activeCut.id, params);
-                    notifyOtherDevices(
-                      'cash_exit',
-                      'salida',
-                      `Gasto ${params.folio}`,
-                      `${params.concept} (${params.category}) · Turno ${params.shift}`,
-                      { amount: params.amount },
-                    );
-                  }, true);
-                }}
-                onUpdateExpense={async (expenseId, params) => {
-                  await safeRun(async () => {
-                    await bizuService.updateExpense(activeCut.id, expenseId, params);
-                  }, true);
-                }}
-                onDeleteExpense={async (expense) => {
-                  await safeRun(async () => {
-                    await bizuService.deleteExpense(activeCut.id, expense.id, expense.hasAttachment);
-                  });
-                }}
-                onLoadReceipt={async (expenseId) => {
-                  return bizuService.fetchExpenseReceipt(activeCut.id, expenseId);
-                }}
-              />
             ) : effectiveTab === 'corte' ? (
               <ShiftCutView
                 cut={activeCut}
@@ -4949,7 +4784,7 @@ export default function App() {
                 onIncludeExpensesChange={setIncludeExpensesOnTicket}
                 ticketConfig={preferences.ticketConfig}
                 isAdmin={isAdmin}
-                defaultValidatorName={resolvedDisplayName || 'Encargado Cafe Bizu'}
+                defaultValidatorName={resolvedDisplayName || 'Encargado Café Bisú'}
                 onSaveObservations={async (obs) => {
                   await safeRun(async () => {
                     await bizuService.updateDailyCutObservations(activeCut.id, obs);
@@ -5010,7 +4845,7 @@ export default function App() {
           </Suspense>
           <footer className="no-print mt-6 pt-3 border-t border-[var(--border-subtle)]/60 flex items-center justify-end">
             <span className="text-[11px] font-mono-num tracking-wide text-[var(--text-muted)]">
-              BizuApp v{CURRENT_APP_VERSION} · {runtimePlatform}
+              POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
             </span>
           </footer>
           </main>
@@ -5073,7 +4908,7 @@ export default function App() {
           <KitchenPrepTicket
             ticket={prepTicketToPrint}
             branchName={activeBranch.name}
-            businessName={preferences.businessName || 'BizuApp'}
+            businessName={preferences.businessName || 'Café Bisú'}
             width={ticketWidth}
             isPrintMount
           />

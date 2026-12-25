@@ -516,7 +516,7 @@ export function KitchenDisplayView({
 
                     <div className="text-right shrink-0">
                       <div
-                        className={`font-mono-num text-lg font-extrabold leading-none flex items-center justify-end gap-1 ${traffic.textClass}`}
+                        className={`font-mono-num text-lg font-bold leading-none flex items-center justify-end gap-1 ${traffic.textClass}`}
                       >
                         <Clock className="w-4 h-4 shrink-0" />
                         <span>{formatWaitClock(elapsedSec)}</span>
@@ -553,7 +553,7 @@ export function KitchenDisplayView({
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0">
-                            <span className="font-mono-num text-base font-extrabold text-[var(--accent-primary)] shrink-0 min-w-[26px]">
+                            <span className="font-mono-num text-base font-bold text-[var(--accent-primary)] shrink-0 min-w-[26px]">
                               {item.qty}×
                             </span>
                             <div className="min-w-0">

@@ -932,11 +932,11 @@ export function StatisticsView({
                   Tendencia de Ventas vs Gastos por{' '}
                   {GRANULARITY_TABS.find((t) => t.id === granularity)?.label}
                 </h2>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {hoveredBucket
-                    ? `${hoveredBucket.label} — Ventas ${formatCurrency(hoveredBucket.sales)} · Gastos ${formatCurrency(hoveredBucket.expenses)} · Neto ${formatCurrency(hoveredBucket.netFlow)}`
-                    : 'Haz clic en cualquier barra para filtrar ese periodo.'}
-                </p>
+                {hoveredBucket && (
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                    {hoveredBucket.label} — Ventas {formatCurrency(hoveredBucket.sales)} · Gastos {formatCurrency(hoveredBucket.expenses)} · Neto {formatCurrency(hoveredBucket.netFlow)}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-4 text-xs text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1.5">
@@ -980,12 +980,12 @@ export function StatisticsView({
                         <div className="w-full flex items-end justify-center gap-1 h-[152px]">
                           <div
                             style={{ height: `${salesH}px` }}
-                            className="w-3.5 sm:w-5 rounded-t bg-[var(--accent-primary)] transition-all"
+                            className="w-3.5 sm:w-5 bg-[var(--accent-primary)] rounded-t-[2px]"
                           />
                           {expH > 0 && (
                             <div
                               style={{ height: `${expH}px` }}
-                              className="w-2.5 sm:w-3.5 rounded-t bg-[var(--status-danger)] opacity-85 transition-all"
+                              className="w-2.5 sm:w-3.5 bg-[var(--status-danger)] opacity-85 rounded-t-[2px]"
                             />
                           )}
                         </div>
@@ -1013,9 +1013,6 @@ export function StatisticsView({
                 <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
                   Curva de Ventas por Hora y Días Pico
                 </h2>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Detecta tus horas de mayor demanda para planificar personal e inventario.
-                </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 {insights.bestWeekday && (
@@ -1056,7 +1053,7 @@ export function StatisticsView({
                         </span>
                         <div
                           style={{ height: `${barH}px` }}
-                          className={`w-full max-w-[26px] rounded-t ${
+                          className={`w-full max-w-[26px] ${
                             isPeak ? 'bg-[var(--accent-primary)]' : 'bg-[var(--accent-secondary)] opacity-75'
                           }`}
                         />
@@ -1147,7 +1144,7 @@ export function StatisticsView({
 
                 {insights.managerRanking.length > 0 && (
                   <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <div className="text-xs font-semibold text-[var(--text-muted)]">
                       Ranking por encargado
                     </div>
                     {insights.managerRanking.map((m) => (

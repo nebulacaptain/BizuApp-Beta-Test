@@ -93,7 +93,7 @@ type InvTab = 'movimientos' | 'costeo' | 'recetas' | 'ordenes' | 'kardex' | 'pro
 
 export function InventorySuppliersView({
   uid = '',
-  businessName = 'BizuApp',
+  businessName = 'Café Bisú',
   operatorName = 'Operador',
   activeBranch,
   products,
@@ -651,8 +651,8 @@ export function InventorySuppliersView({
           {/* Form */}
           <form onSubmit={(e) => void handleSubmitMovement(e)} className="lg:col-span-7 bizu-card p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                Registrar Movimiento de Inventario
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Registrar movimiento de inventario
               </h2>
               <button
                 type="button"
@@ -848,9 +848,9 @@ export function InventorySuppliersView({
 
           {/* Low Stock Alert Panel */}
           <div className="lg:col-span-5 bizu-card p-4 space-y-3">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--status-warn)] flex items-center gap-1.5">
+            <h2 className="font-display text-sm font-semibold text-[var(--status-warn)] flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4" />
-              <span>Alertas de Stock Bajo ({lowStockProducts.length})</span>
+              <span>Alertas de stock bajo ({lowStockProducts.length})</span>
             </h2>
             {lowStockProducts.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)] py-6 text-center">
@@ -869,7 +869,7 @@ export function InventorySuppliersView({
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono-num text-xs font-extrabold text-[var(--status-danger)]">
+                      <span className="font-mono-num text-xs font-bold text-[var(--status-danger)]">
                         {p.stock ?? 0} u.
                       </span>
                       <button
@@ -896,8 +896,8 @@ export function InventorySuppliersView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-7 bizu-card p-4 space-y-3.5">
             <div>
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                Armar Receta por Producto (Descuento Automático en POS)
+              <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Armar receta por producto (Descuento automático en POS)
               </h2>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 Vincula los insumos que consume cada bebida o platillo (ej. 1 Latte descuenta 0.25 L de Leche y 0.02 kg de Café).
@@ -1025,8 +1025,8 @@ export function InventorySuppliersView({
           </div>
 
           <div className="lg:col-span-5 bizu-card p-4 space-y-3">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Unidades e Insumos del Catálogo
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+              Unidades e insumos del catálogo
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
               Marca materias primas (Leche, Café, Vasos, Carne) y define su unidad (kg, L, g, pz) para descontarlas con precisión.
@@ -1080,8 +1080,8 @@ export function InventorySuppliersView({
           <form onSubmit={(e) => void handleCreatePo(e)} className="bizu-card p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-                  Nueva Orden de Compra ({nextPoFolio})
+                <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                  Nueva orden de compra ({nextPoFolio})
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
                   Genera tu pedido en 1 clic desde stock bajo, envíalo por WhatsApp al proveedor y recíbelo en inventario al llegar.
@@ -1251,7 +1251,7 @@ export function InventorySuppliersView({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-num text-sm font-extrabold text-[var(--accent-secondary)]">
+                        <span className="font-mono-num text-sm font-bold text-[var(--accent-secondary)]">
                           {po.folio}
                         </span>
                         <span className="font-bold text-sm text-[var(--text-primary)]">
@@ -1390,7 +1390,7 @@ export function InventorySuppliersView({
                       <div className="flex items-center justify-end gap-2 font-mono-num text-xs">
                         <span className="text-[var(--text-muted)]">{m.previousStock}</span>
                         <span
-                          className={`font-extrabold ${
+                          className={`font-bold ${
                             isPositive ? 'text-[var(--status-ok)]' : 'text-[var(--status-danger)]'
                           }`}
                         >
@@ -1415,8 +1415,8 @@ export function InventorySuppliersView({
       {tab === 'proveedores' && (
         <div className="space-y-4">
           <form onSubmit={(e) => void handleCreateSupplier(e)} className="bizu-card p-4 space-y-3">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--accent-secondary)]">
-              Alta de Proveedor
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+              Alta de proveedor
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <input

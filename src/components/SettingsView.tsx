@@ -30,7 +30,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Store,
   Trash2,
   Upload,
@@ -66,7 +65,6 @@ import {
 import {
   APP_VERSION,
   AUTO_LOCK_OPTIONS,
-  BUSINESS_SECTORS,
   CURRENCY_OPTIONS,
   DEFAULT_APP_PREFERENCES,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -77,6 +75,7 @@ import {
   playActionChime,
   sanitizeQuickAmounts,
   type AppPreferences,
+  type DisplayResolutionPreset,
 } from '../utils/appPreferences';
 import {
   CURRENT_APP_VERSION,
@@ -195,13 +194,13 @@ const SECTION_TABS: {
   {
     id: 'general',
     label: 'Negocio y Caja',
-    hint: 'Giro, marca, IVA y código de caja',
+    hint: 'Nombre, logo, IVA y código de caja',
     icon: SlidersHorizontal,
   },
   {
     id: 'migracion',
-    label: 'Migrar Soft Restaurant',
-    hint: 'Catálogo, ventas anteriores, gastos y clientes',
+    label: 'Migrar base de datos',
+    hint: 'Importa catálogo, ventas, gastos y clientes',
     icon: FileSpreadsheet,
   },
   {
@@ -563,7 +562,7 @@ export function SettingsView({
     try {
       await onDownloadInstallerZip(normalizedOrigin);
       setZipMsg(
-        'Kit BizuApp-v1.0-Windows-Android-iOS-Kit.zip descargado. Incluye instalador inmediato para Windows, compilador de .exe, proyecto .apk (Android) y guía/lanzador gratis para iPhone/iPad (iOS).',
+        'Kit POSData-v1.0-Windows-Android-iOS-Kit.zip descargado. Incluye instalador inmediato para Windows, compilador de .exe, proyecto .apk (Android) y guía/lanzador gratis para iPhone/iPad (iOS).',
       );
     } catch (err) {
       setZipErr(err instanceof Error ? err.message : 'No se pudo generar el archivo .zip.');
@@ -621,7 +620,7 @@ export function SettingsView({
       const content = await onBuildEditableTxt();
       if (window.bizuDesktop?.isDesktop) {
         await window.bizuDesktop.writeTxtDb(content);
-        setTxtFeedback('Archivo local BizuApp-BaseDeDatos.txt actualizado con los últimos datos.');
+        setTxtFeedback('Archivo local POSData-BaseDeDatos.txt actualizado con los últimos datos.');
         return;
       }
       if (linkedTxtHandle) {
@@ -667,13 +666,13 @@ export function SettingsView({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'BizuApp-BaseDeDatos.txt';
+      a.download = 'POSData-BaseDeDatos.txt';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setTxtFeedback(
-        'Archivo BizuApp-BaseDeDatos.txt descargado. Edítalo en Bloc de notas y súbelo cuando quieras.',
+        'Archivo POSData-BaseDeDatos.txt descargado. Edítalo en Bloc de notas y súbelo cuando quieras.',
       );
     } catch (err) {
       setTxtError(err instanceof Error ? err.message : 'No se pudo generar el archivo .txt.');
@@ -856,7 +855,7 @@ export function SettingsView({
                 type="button"
                 onClick={() => handleSelectSettingsTab(tab.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`group text-left p-4 lg:p-3.5 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 lg:gap-3 min-h-[72px] lg:min-h-[62px] ${
+                className={`group text-left p-4 lg:p-3.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-3.5 lg:gap-3 min-h-[72px] lg:min-h-[62px] ${
                   active
                     ? 'lg:bg-[var(--accent-primary-soft)] lg:border-[var(--accent-primary)] bg-[var(--bg-surface)] border-[var(--border-strong)] shadow-sm'
                     : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--accent-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -901,45 +900,11 @@ export function SettingsView({
               <Store className="w-5 h-5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
               <div>
                 <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
-                  Negocio, Giro y Marca Blanca
+                  Identidad del Negocio y Marca
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Adapta el sistema a cafetería, restaurante, autolavado, tienda o servicios con tu propio nombre, logotipo, moneda e IVA.
+                  Personaliza el nombre de tu negocio, logotipo en la barra superior, moneda, código de caja e IVA.
                 </p>
-              </div>
-            </div>
-
-            {/* Giro del negocio */}
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-[var(--text-secondary)]">
-                Giro del negocio (adapta etiquetas y categorías sugeridas)
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {BUSINESS_SECTORS.map((sec) => {
-                  const active = preferences.businessSector === sec.id;
-                  return (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => updatePref('businessSector', sec.id)}
-                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1 ${
-                        active
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[var(--text-primary)]">
-                          {sec.name}
-                        </span>
-                        {active && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />}
-                      </div>
-                      <p className="text-[11px] text-[var(--text-muted)] line-clamp-2">
-                        {sec.description}
-                      </p>
-                    </button>
-                  );
-                })}
               </div>
             </div>
 
@@ -1035,7 +1000,7 @@ export function SettingsView({
                     <img
                       src={preferences.businessLogoDataUrl}
                       alt="Logotipo"
-                      className="w-9 h-9 rounded-lg object-cover border border-[var(--border-strong)] shrink-0"
+                      className="h-9 w-auto max-w-[96px] object-contain shrink-0"
                     />
                   ) : null}
                   <button
@@ -1615,28 +1580,32 @@ export function SettingsView({
                 </h3>
               </div>
               <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
-                <div className="text-[var(--text-secondary)]">Nueva Entrada</div>
+                <div className="text-[var(--text-secondary)]">Volver al Menú Principal</div>
+                <div className="font-mono-num text-right text-[var(--accent-secondary)]">Backspace / Esc / Alt + M</div>
+                <div className="text-[var(--text-secondary)]">Nueva Entrada (en Caja)</div>
                 <div className="font-mono-num text-right text-[var(--accent-primary)]">Alt + E</div>
-                <div className="text-[var(--text-secondary)]">Nueva Salida</div>
+                <div className="text-[var(--text-secondary)]">Nueva Salida (en Caja)</div>
                 <div className="font-mono-num text-right text-[var(--accent-primary)]">Alt + S</div>
-                <div className="text-[var(--text-secondary)]">Menú Principal</div>
-                <div className="font-mono-num text-right text-[var(--accent-secondary)]">Alt + M / Esc</div>
                 <div className="text-[var(--text-secondary)]">Entradas y Salidas</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 1</div>
                 <div className="text-[var(--text-secondary)]">Punto de Venta (POS)</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 2</div>
-                <div className="text-[var(--text-secondary)]">Cotizaciones</div>
+                <div className="text-[var(--text-secondary)]">Mapa de Mesas</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 3</div>
-                <div className="text-[var(--text-secondary)]">Cocina y Facturas</div>
+                <div className="text-[var(--text-secondary)]">Pedidos Delivery</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 4</div>
-                <div className="text-[var(--text-secondary)]">Créditos y Fiado</div>
+                <div className="text-[var(--text-secondary)]">Cotizaciones</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 5</div>
-                <div className="text-[var(--text-secondary)]">Inventario y Compras</div>
+                <div className="text-[var(--text-secondary)]">Cocina y Recetas</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 6</div>
-                <div className="text-[var(--text-secondary)]">Jornadas / Historial</div>
+                <div className="text-[var(--text-secondary)]">Facturación SAT (CFDI 4.0)</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 7</div>
-                <div className="text-[var(--text-secondary)]">Estadísticas</div>
+                <div className="text-[var(--text-secondary)]">Créditos y Fiados</div>
                 <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 8</div>
+                <div className="text-[var(--text-secondary)]">Inventario y Proveedores</div>
+                <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 9</div>
+                <div className="text-[var(--text-secondary)]">Lealtad, Promos y Devoluciones</div>
+                <div className="font-mono-num text-right text-[var(--text-primary)]">Alt + 0</div>
               </div>
             </section>
           </div>
@@ -1650,20 +1619,17 @@ export function SettingsView({
           {/* Tarjeta 1: Actualizaciones de la aplicación (.exe, .apk y Web) */}
           <section className="bizu-card rounded-2xl p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
-              <div className="flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
-                <div>
-                  <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
-                    Actualizaciones de la aplicación
-                  </h2>
-                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                    Tanto el programa de Windows (.exe) como la app Android (.apk) y la versión Web se conectan a la
-                    versión en vivo y te avisan cuando existe una mejora para que elijas actualizar ahora o después.
-                  </p>
-                </div>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                  Actualizaciones de la aplicación
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Tanto el programa de Windows (.exe) como la app Android (.apk) y la versión Web se conectan a la
+                  versión en vivo y te avisan cuando existe una mejora para que elijas actualizar ahora o después.
+                </p>
               </div>
               <span className="text-[11px] font-mono-num px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                BizuApp v{CURRENT_APP_VERSION} · {runtimePlatform}
+                POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
               </span>
             </div>
 
@@ -1944,43 +1910,6 @@ export function SettingsView({
       {/* SECCIÓN 2: APARIENCIA, PANTALLA Y FOTO DE FONDO */}
       {section === 'apariencia' && (
         <div className="space-y-6">
-          {/* Acceso rápido 1-clic a Skin Legacy (Minimalista y Ultra Legible para Adultos Mayores) */}
-          <section className="bizu-card rounded-2xl p-5 sm:p-6 border-2 border-[var(--accent-primary)] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                    Skin Legacy · Modo Fácil y Claro
-                  </h2>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)]">
-                    Ideal para adultos mayores y PCs básicas
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                  Reemplaza por completo el tema Cyberpunk por una interfaz blanca tipo papel, sin brillos ni adornos, con letra grande, botones claros con explicación en español sencillo y consumo mínimo de memoria RAM.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (theme === 'legacy') {
-                    onThemeChange('cyberpunk');
-                  } else {
-                    onThemeChange('legacy');
-                    if (bgImage) onBgImageChange(null);
-                  }
-                }}
-                className={`px-5 py-3 text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-all ${
-                  theme === 'legacy'
-                    ? 'bizu-btn-secondary border-2 border-[var(--border-strong)]'
-                    : 'bizu-btn-primary'
-                }`}
-              >
-                {theme === 'legacy' ? 'Volver al Tema Cyberpunk' : 'Activar Skin Legacy Ahora'}
-              </button>
-            </div>
-          </section>
-
           <section className="bizu-card rounded-2xl p-6 space-y-5">
             <div className="flex items-start gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <Palette className="w-5 h-5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
@@ -1989,7 +1918,7 @@ export function SettingsView({
                   Apariencia y Paletas de Color
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Elige entre {THEME_PRESETS.length} paletas diseñadas para BizuApp. Tu preferencia se guarda automáticamente en este equipo.
+                  Elige entre {THEME_PRESETS.length} paletas diseñadas para POSData (incluyendo Skin Legacy de alto contraste). Tu preferencia se guarda automáticamente en este equipo.
                 </p>
               </div>
             </div>
@@ -2001,8 +1930,13 @@ export function SettingsView({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => onThemeChange(preset.id)}
-                    className={`text-left p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                    onClick={() => {
+                      onThemeChange(preset.id);
+                      if (preset.id === 'legacy' && bgImage) {
+                        onBgImageChange(null);
+                      }
+                    }}
+                    className={`text-left p-4 rounded-xl border transition-colors cursor-pointer flex flex-col justify-between gap-4 ${
                       active
                         ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'
@@ -2043,7 +1977,7 @@ export function SettingsView({
                     Pantalla Completa y Resolución
                   </h2>
                   <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                    Ajusta la escala visual según tu monitor o tablet de caja y activa el modo kiosco en pantalla completa.
+                    Elige la resolución y escala visual desde la lista desplegable o activa el modo pantalla completa.
                   </p>
                 </div>
               </div>
@@ -2078,55 +2012,59 @@ export function SettingsView({
               </p>
             )}
 
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                  Resolución y escala de interfaz
-                </span>
-                {preferences.displayPreset !== 'auto' && (
-                  <button
-                    type="button"
-                    onClick={() => updatePref('displayPreset', 'auto')}
-                    className="text-xs font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
-                  >
-                    Volver a Automática
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {DISPLAY_RESOLUTION_PRESETS.map((opt) => {
-                  const active = preferences.displayPreset === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updatePref('displayPreset', opt.id)}
-                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer space-y-1 ${
-                        active
-                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-secondary)]'
-                      }`}
+            {(() => {
+              const currentRes =
+                DISPLAY_RESOLUTION_PRESETS.find((o) => o.id === preferences.displayPreset) ??
+                DISPLAY_RESOLUTION_PRESETS[0];
+              return (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="posdata-resolution-select"
+                      className="text-xs font-semibold text-[var(--text-secondary)]"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
-                          {opt.label}
-                        </span>
-                        {active && (
-                          <Check className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
-                        )}
-                      </div>
-                      <div className="font-mono-num text-[11px] font-medium text-[var(--accent-secondary)]">
-                        {opt.dimensions}
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)] leading-snug pt-0.5">
-                        {opt.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      Resolución y escala de interfaz
+                    </label>
+                    {preferences.displayPreset !== 'auto' && (
+                      <button
+                        type="button"
+                        onClick={() => updatePref('displayPreset', 'auto')}
+                        className="text-xs font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
+                      >
+                        Volver a Automática
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                    <div className="md:col-span-6">
+                      <select
+                        id="posdata-resolution-select"
+                        value={preferences.displayPreset}
+                        onChange={(e) =>
+                          updatePref('displayPreset', e.target.value as DisplayResolutionPreset)
+                        }
+                        className="bizu-input w-full px-3.5 py-2.5 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
+                      >
+                        {DISPLAY_RESOLUTION_PRESETS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label} — {opt.dimensions}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-6 px-3.5 py-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex flex-col justify-center">
+                      <span className="font-mono-num text-[11px] font-semibold text-[var(--accent-secondary)]">
+                        Activa: {currentRes.label} ({currentRes.dimensions})
+                      </span>
+                      <span className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">
+                        {currentRes.description}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Modo Ligero para PCs de 4 GB RAM */}
             <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-4">
@@ -2135,7 +2073,7 @@ export function SettingsView({
                   <span className="text-sm font-semibold text-[var(--text-primary)]">
                     Modo Ligero (PC de 4 GB RAM / Bajo Consumo)
                   </span>
-                  <span className="text-[10px] font-mono-num font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+                  <span className="text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
                     v{APP_VERSION}
                   </span>
                 </div>
@@ -2288,7 +2226,7 @@ export function SettingsView({
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
-                  alt="Código QR para vincular BizuApp en Android o iPhone"
+                  alt="Código QR para vincular POSData en Android o iPhone"
                   className="w-44 h-44 rounded-lg border border-black/10 bg-white p-1.5"
                 />
               ) : (
@@ -2303,7 +2241,7 @@ export function SettingsView({
                 <p className="text-[11px] text-[var(--text-muted)]">
                   {activeBranch
                     ? `Sucursal vinculada: ${activeBranch.name}`
-                    : 'Abre BizuApp en Chrome (Android) o Safari (iOS)'}
+                    : 'Abre POSData en Chrome (Android) o Safari (iOS)'}
                 </p>
               </div>
             </div>
@@ -2452,13 +2390,13 @@ export function SettingsView({
                   </div>
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed">
                     Incluye el instalador 1-clic para Windows y el proyecto Electron listo para compilar{' '}
-                    <code>BizuApp-Setup.exe</code> / <code>BizuApp-Portable.exe</code> con impresión térmica silenciosa y cajón RJ11.
+                    <code>POSData-Setup.exe</code> / <code>POSData-Portable.exe</code> con impresión térmica silenciosa y cajón RJ11.
                   </p>
                 </div>
                 <a
                   href="/BizuApp-Windows-Instalador.zip"
-                  download="BizuApp-Windows-Instalador.zip"
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-primary)] text-[var(--accent-primary-contrast)] hover:opacity-95 transition-opacity"
+                  download="POSData-Windows-Instalador.zip"
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-95 transition-opacity"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   Descargar Windows (.zip)
@@ -2472,13 +2410,13 @@ export function SettingsView({
                     <span>Android (APK Kit + Chrome)</span>
                   </div>
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    Incluye el proyecto Capacitor para generar <code>BizuApp-Android.apk</code> en 1 clic (local o GitHub Actions) y lanzador directo para instalar en Chrome Android.
+                    Incluye el proyecto Capacitor para generar <code>POSData-Android.apk</code> en 1 clic (local o GitHub Actions) y lanzador directo para instalar en Chrome Android.
                   </p>
                 </div>
                 <a
                   href="/BizuApp-Android-APK-Kit.zip"
-                  download="BizuApp-Android-APK-Kit.zip"
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-secondary)] text-[var(--accent-secondary-contrast)] hover:opacity-95 transition-opacity"
+                  download="POSData-Android-APK-Kit.zip"
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary-border)] text-[var(--accent-secondary)] hover:brightness-110 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   Descargar Android APK Kit (.zip)
@@ -2506,9 +2444,9 @@ export function SettingsView({
                     → <strong className="text-[var(--text-primary)]">Agregar</strong>.
                   </li>
                   <li>
-                    Abre el ícono de <strong className="text-[var(--text-primary)]">BizuApp</strong>{' '}
+                    Abre el ícono de <strong className="text-[var(--text-primary)]">POSData</strong>{' '}
                     desde tu pantalla de inicio, inicia sesión con{' '}
-                    <strong className="text-[var(--text-primary)]">{userEmail}</strong> y ¡listo! Se
+                    <strong className="text-[var(--text-primary)]">{userEmail}</strong> y listo. Se
                     sincroniza al instante y se actualiza sola sin App Store.
                   </li>
                 </ol>
@@ -2525,7 +2463,7 @@ export function SettingsView({
                   Base de Datos Editable en Archivo .txt (Bloc de notas)
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                  Genera <code>BizuApp-BaseDeDatos.txt</code> en tu PC para ver y editar sucursales, empleados o fondos iniciales directamente en texto plano y sincronizar tus cambios con Windows y Android.
+                  Genera <code>POSData-BaseDeDatos.txt</code> en tu PC para ver y editar sucursales, empleados o fondos iniciales directamente en texto plano y sincronizar tus cambios con Windows y Android.
                 </p>
               </div>
             </div>
@@ -2550,7 +2488,7 @@ export function SettingsView({
                   <span>
                     {linkedTxtHandle
                       ? `Archivo vinculado: ${linkedTxtHandle.name}`
-                      : 'Crear / Vincular BizuApp-BaseDeDatos.txt en mi PC'}
+                      : 'Crear / Vincular POSData-BaseDeDatos.txt en mi PC'}
                   </span>
                 </button>
               )}
