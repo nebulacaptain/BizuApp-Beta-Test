@@ -42,7 +42,12 @@ service cloud.firestore {
 
     function isValidEmployee(data) {
       return data.keys().hasAll(['ownerId', 'name', 'role', 'active', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'name', 'role', 'accessRole', 'commissionPercent', 'pinSalt', 'pinHash', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'role', 'accessRole', 'commissionPercent', 'pinSalt', 'pinHash',
+          'branchId', 'phone', 'email', 'curp', 'rfc', 'nss', 'hireDate', 'salaryType',
+          'baseSalary', 'shiftSchedule', 'emergencyContactName', 'emergencyContactPhone',
+          'address', 'notes', 'active', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
@@ -52,6 +57,20 @@ service cloud.firestore {
         && (!('pinSalt' in data) || (data.pinSalt is string && data.pinSalt.size() >= 16 && data.pinSalt.size() <= 64 && data.pinSalt.matches('^[a-f0-9]+$')))
         && (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() >= 32 && data.pinHash.size() <= 128 && data.pinHash.matches('^[a-f0-9]+$')))
         && (('pinSalt' in data) == ('pinHash' in data))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128 && (data.branchId.size() == 0 || data.branchId.matches('^[a-zA-Z0-9_\\-]+$'))))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('curp' in data) || (data.curp is string && data.curp.size() <= 24))
+        && (!('rfc' in data) || (data.rfc is string && data.rfc.size() <= 16))
+        && (!('nss' in data) || (data.nss is string && data.nss.size() <= 20))
+        && (!('hireDate' in data) || (data.hireDate is string && (data.hireDate.size() == 0 || (data.hireDate.size() == 10 && data.hireDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))))
+        && (!('salaryType' in data) || (data.salaryType is string && data.salaryType in ['diario', 'hora', 'semanal', 'quincenal', 'mensual']))
+        && (!('baseSalary' in data) || isValidNumberRange(data.baseSalary, 0, 1000000))
+        && (!('shiftSchedule' in data) || (data.shiftSchedule is string && data.shiftSchedule.size() <= 80))
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 32))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 180))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
         && data.active is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -319,15 +338,24 @@ service cloud.firestore {
           'visitsCount', 'totalSpent', 'active', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'branchId', 'name', 'phone', 'reference', 'notes',
-          'visitsCount', 'totalSpent', 'loyaltyPoints', 'storeCreditBalance',
-          'active', 'createdAt', 'updatedAt'
+          'ownerId', 'branchId', 'name', 'phone', 'email', 'rfc', 'razonSocial',
+          'codigoPostal', 'regimenFiscal', 'usoCfdi', 'birthday', 'tags',
+          'reference', 'notes', 'visitsCount', 'totalSpent', 'loyaltyPoints',
+          'storeCreditBalance', 'active', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && isValidId(data.branchId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.phone is string && data.phone.size() <= 32
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('rfc' in data) || (data.rfc is string && data.rfc.size() <= 16))
+        && (!('razonSocial' in data) || (data.razonSocial is string && data.razonSocial.size() <= 120))
+        && (!('codigoPostal' in data) || (data.codigoPostal is string && data.codigoPostal.size() <= 10))
+        && (!('regimenFiscal' in data) || (data.regimenFiscal is string && data.regimenFiscal.size() <= 10))
+        && (!('usoCfdi' in data) || (data.usoCfdi is string && data.usoCfdi.size() <= 10))
+        && (!('birthday' in data) || (data.birthday is string && (data.birthday.size() == 0 || (data.birthday.size() == 10 && data.birthday.matches('^\\d{4}-\\d{2}-\\d{2}$')))))
+        && (!('tags' in data) || (data.tags is string && data.tags.size() <= 120))
         && data.reference is string && data.reference.size() <= 80
         && data.notes is string && data.notes.size() <= 300
         && data.visitsCount is int && data.visitsCount >= 0 && data.visitsCount <= 1000000
@@ -878,8 +906,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Update employee details, role, commission, PIN hash, or active state
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'accessRole', 'commissionPercent', 'pinSalt', 'pinHash', 'active', 'updatedAt'])
+          // Action: Update employee details, HR dossier, role, commission, PIN hash, or active state
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'accessRole', 'commissionPercent', 'pinSalt', 'pinHash',
+            'branchId', 'phone', 'email', 'curp', 'rfc', 'nss', 'hireDate', 'salaryType',
+            'baseSalary', 'shiftSchedule', 'emergencyContactName', 'emergencyContactPhone',
+            'address', 'notes', 'active', 'updatedAt'
+          ])
         );
       allow delete: if (isVerifiedUser() && isValidId(employeeId) && existing().ownerId == request.auth.uid)
         || (isAdmin() && isValidId(employeeId));
@@ -1005,10 +1038,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Update customer profile, notes, loyalty points, store credit, or accumulated visit stats
+          // Action: Update customer CRM profile, fiscal fields, notes, loyalty points, store credit, or accumulated visit stats
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'branchId', 'name', 'phone', 'reference', 'notes',
-            'visitsCount', 'totalSpent', 'loyaltyPoints', 'storeCreditBalance', 'active', 'updatedAt'
+            'branchId', 'name', 'phone', 'email', 'rfc', 'razonSocial',
+            'codigoPostal', 'regimenFiscal', 'usoCfdi', 'birthday', 'tags',
+            'reference', 'notes', 'visitsCount', 'totalSpent',
+            'loyaltyPoints', 'storeCreditBalance', 'active', 'updatedAt'
           ])
         );
       allow delete: if (isVerifiedUser() && isValidId(customerId) && existing().ownerId == request.auth.uid)

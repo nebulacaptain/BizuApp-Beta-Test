@@ -10,6 +10,7 @@ import {
   Search,
   Tag,
   Trash2,
+  Users,
 } from 'lucide-react';
 import {
   parsePosOrderMetadata,
@@ -17,13 +18,17 @@ import {
   PROMOTION_TYPE_LABELS,
   REFUND_METHOD_LABELS,
   type Branch,
+  type CfdiInvoiceRecord,
   type CustomerRecord,
   type DailyCut,
+  type DeliveryOrderRecord,
   type OperatorRole,
   type OrderRecord,
   type Product,
   type PromotionRecord,
   type PromotionType,
+  type QuoteRecord,
+  type ReceivableRecord,
   type RefundItemSnapshot,
   type RefundMethod,
   type RefundRecord,
@@ -32,16 +37,23 @@ import type { AppPreferences } from '../utils/appPreferences';
 import { formatCurrency, getCurrentHHMM, getTodayIsoDate, roundMoney } from '../utils/calculations';
 import { buildWhatsAppUrl } from '../utils/whatsappShare';
 import * as extService from '../services/bizuExtendedService';
+import { CustomerCrmPanel } from './CustomerCrmPanel';
 
-type HubTab = 'promos' | 'lealtad' | 'devoluciones';
+type HubTab = 'crm' | 'promos' | 'lealtad' | 'devoluciones';
 
 interface LoyaltyPromosRefundsViewProps {
   uid: string;
+  businessName?: string;
   activeBranch: Branch;
+  branches?: Branch[];
   activeCut: DailyCut | null;
   orders: OrderRecord[];
   products: Product[];
   customers: CustomerRecord[];
+  receivables?: ReceivableRecord[];
+  quotes?: QuoteRecord[];
+  cfdiInvoices?: CfdiInvoiceRecord[];
+  deliveryOrders?: DeliveryOrderRecord[];
   promotions: PromotionRecord[];
   refunds: RefundRecord[];
   preferences: AppPreferences;
@@ -49,15 +61,24 @@ interface LoyaltyPromosRefundsViewProps {
   operatorRole: OperatorRole;
   onUpdatePreferences: (next: AppPreferences) => void;
   onNotify: (title: string, message: string, amount?: number) => void;
+  onJumpToInvoice?: (customer: CustomerRecord) => void;
+  onJumpToQuotes?: () => void;
+  onJumpToReceivables?: () => void;
 }
 
 export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
   uid,
+  businessName = 'Café Bisú',
   activeBranch,
+  branches = [],
   activeCut,
   orders,
   products,
   customers,
+  receivables = [],
+  quotes = [],
+  cfdiInvoices = [],
+  deliveryOrders = [],
   promotions,
   refunds,
   preferences,
@@ -65,8 +86,11 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
   operatorRole,
   onUpdatePreferences,
   onNotify,
+  onJumpToInvoice,
+  onJumpToQuotes,
+  onJumpToReceivables,
 }: LoyaltyPromosRefundsViewProps) {
-  const [tab, setTab] = useState<HubTab>('promos');
+  const [tab, setTab] = useState<HubTab>('crm');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
@@ -329,16 +353,17 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
       <div className="bizu-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
-            Lealtad, Promociones y Devoluciones
+            Clientes CRM, Lealtad y Promociones
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-            Reglas 2×1 / Happy Hour automáticas en caja, monedero de puntos y devoluciones parciales con retorno de stock.
+            Directorio unificado 360° con perfil fiscal SAT, reglas 2×1 / Happy Hour, monedero de puntos y devoluciones.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-[var(--bg-subtle)] p-1 rounded-lg border border-[var(--border-subtle)]">
           {(
             [
+              { id: 'crm', label: `Directorio CRM (${customers.length})`, icon: Users },
               { id: 'promos', label: 'Promociones', icon: Percent },
               { id: 'lealtad', label: 'Puntos y Sellos', icon: Award },
               { id: 'devoluciones', label: 'Devoluciones', icon: RotateCcw },
@@ -1060,6 +1085,25 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
             )}
           </div>
         </div>
+      )}
+      {/* TAB 0: DIRECTORIO UNIFICADO DE CLIENTES CRM */}
+      {tab === 'crm' && (
+        <CustomerCrmPanel
+          uid={uid}
+          businessName={businessName}
+          activeBranch={activeBranch}
+          branches={branches.length > 0 ? branches : [activeBranch]}
+          customers={customers}
+          orders={orders}
+          receivables={receivables}
+          quotes={quotes}
+          cfdiInvoices={cfdiInvoices}
+          deliveryOrders={deliveryOrders}
+          onNotify={onNotify}
+          onJumpToInvoice={onJumpToInvoice}
+          onJumpToQuotes={onJumpToQuotes}
+          onJumpToReceivables={onJumpToReceivables}
+        />
       )}
     </div>
   );

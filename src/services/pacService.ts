@@ -5,6 +5,7 @@ import {
   type CfdiInvoiceRecord,
   type PacIntegrationConfig,
 } from '../types/bizu';
+import { loadProductionBridgeConfig, stampCfdiViaBridge } from '../utils/productionBridge';
 
 export interface CfdiValidationResult {
   valid: boolean;
@@ -300,8 +301,13 @@ export async function stampCfdiInvoice(
 
   const stampedAtIso = new Date().toISOString();
 
-  // Production / Live Facturapi REST integration when sandboxMode is OFF and API key is configured
-  if (!pacConfig.sandboxMode && pacConfig.provider === 'facturapi' && pacConfig.apiKey.trim()) {
+  // Production / Live Facturapi REST integration when sandboxMode is OFF
+  // Prefers server-side Production Bridge (/api/sat/stamp-cfdi) when enabled to keep API keys server-side and avoid CORS
+  const bridgeCfg = loadProductionBridgeConfig();
+  const canUseBridgePac = !pacConfig.sandboxMode && pacConfig.provider === 'facturapi' && bridgeCfg.enabled;
+  const canUseDirectPac = !pacConfig.sandboxMode && pacConfig.provider === 'facturapi' && Boolean(pacConfig.apiKey.trim());
+
+  if (canUseBridgePac || canUseDirectPac) {
     const facturapiPayload = {
       type: 'I',
       customer: {
@@ -337,6 +343,28 @@ export async function stampCfdiInvoice(
     };
 
     try {
+      if (canUseBridgePac) {
+        const bridgeRes = await stampCfdiViaBridge(facturapiPayload);
+        if (!bridgeRes.ok || !bridgeRes.data?.uuid) {
+          throw new Error(
+            bridgeRes.error ||
+              bridgeRes.data?.message ||
+              'El puente SAT no devolvió un UUID timbrado. Verifica FACTURAPI_SECRET_KEY en el servidor.',
+          );
+        }
+        const xmlContent = buildCfdi40Xml(req, bridgeRes.data.uuid, stampedAtIso, pacConfig);
+        return {
+          ok: true,
+          mode: 'production',
+          provider: 'facturapi',
+          uuid: bridgeRes.data.uuid,
+          pacInvoiceId: bridgeRes.data.id || bridgeRes.data.uuid,
+          stampedAtIso,
+          xmlContent,
+          message: `Timbrado SAT vía Puente Servidor completado · UUID ${bridgeRes.data.uuid}`,
+        };
+      }
+
       const response = await fetch('https://www.facturapi.io/v2/invoices', {
         method: 'POST',
         headers: {

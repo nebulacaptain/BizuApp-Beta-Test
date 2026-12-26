@@ -46,6 +46,75 @@
           "pattern": "^[a-f0-9]+$",
           "description": "Hash PBKDF2-SHA256 del PIN de autorización del empleado."
         },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Sucursal asignada al empleado o 'all'."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Teléfono de contacto del empleado."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Correo electrónico del empleado."
+        },
+        "curp": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "CURP del empleado."
+        },
+        "rfc": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "RFC del empleado."
+        },
+        "nss": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Número de Seguridad Social (IMSS)."
+        },
+        "hireDate": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Fecha de ingreso YYYY-MM-DD."
+        },
+        "salaryType": {
+          "type": "string",
+          "enum": ["diario", "hora", "semanal", "quincenal", "mensual"],
+          "description": "Esquema de pago del sueldo base."
+        },
+        "baseSalary": {
+          "type": "number",
+          "description": "Sueldo base según el esquema configurado (0 a 1000000)."
+        },
+        "shiftSchedule": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Horario o turno habitual del trabajador."
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Nombre del contacto de emergencia."
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Teléfono del contacto de emergencia."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Domicilio del empleado."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Notas administrativas u observaciones del expediente."
+        },
         "active": {
           "type": "boolean",
           "description": "Indica si el empleado está activo para ser asignado."
@@ -704,6 +773,14 @@
         "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 },
+        "rfc": { "type": "string", "maxLength": 16 },
+        "razonSocial": { "type": "string", "maxLength": 120 },
+        "codigoPostal": { "type": "string", "maxLength": 10 },
+        "regimenFiscal": { "type": "string", "maxLength": 10 },
+        "usoCfdi": { "type": "string", "maxLength": 10 },
+        "birthday": { "type": "string", "maxLength": 10 },
+        "tags": { "type": "string", "maxLength": 120 },
         "reference": { "type": "string", "maxLength": 80 },
         "notes": { "type": "string", "maxLength": 300 },
         "visitsCount": { "type": "integer" },

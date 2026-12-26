@@ -97,11 +97,9 @@ import {
 } from './utils/appPreferences';
 import {
   applyAppUpdate,
-  checkForAppUpdate,
   CURRENT_APP_VERSION,
-  detectRuntimePlatform,
-  type AppUpdateInfo,
 } from './utils/appUpdater';
+import { buildPayrollCashExpensePayload } from './utils/staffPayrollExport';
 import type { CustomerReceiptData } from './components/CustomerSaleTicket';
 import type { QuotePreviewPayload } from './utils/quoteCanvas';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -120,6 +118,9 @@ import {
 } from './components/NotificationCenter';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
 import { OperatorSessionModal } from './components/OperatorSessionModal';
+import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts';
+import { useBranchInactivityLock } from './hooks/useBranchInactivityLock';
+import { useAppVersionUpdater } from './hooks/useAppVersionUpdater';
 
 // Code-split views & screens so initial bundle and RAM footprint stay ultra-light on 4 GB PCs
 const WelcomeHomeScreen = lazy(() =>
@@ -438,60 +439,17 @@ export default function App() {
   const liveEventsPrimedRef = useRef<boolean>(false);
   const seenLiveEventIdsRef = useRef<Set<string>>(new Set());
 
-  // App update detector (Opción A: Web, Android APK & Windows EXE)
-  const runtimePlatform = useMemo(() => detectRuntimePlatform(), []);
-  const [appUpdateInfo, setAppUpdateInfo] = useState<AppUpdateInfo | null>(null);
-  const [dismissedUpdateBuildId, setDismissedUpdateBuildId] = useState<string | null>(null);
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const [updateCheckFeedback, setUpdateCheckFeedback] = useState<string | null>(null);
-
-  async function handleCheckForUpdates(manual = false) {
-    if (manual) {
-      setCheckingUpdates(true);
-      setUpdateCheckFeedback(null);
-    }
-    try {
-      const info = await checkForAppUpdate();
-      if (info.available) {
-        setAppUpdateInfo(info);
-        if (manual) {
-          setDismissedUpdateBuildId(null);
-          setUpdateCheckFeedback(
-            `Nueva versión v${info.remoteVersion} disponible. Puedes actualizar ahora o más tarde.`,
-          );
-        }
-      } else if (manual) {
-        setUpdateCheckFeedback(`Ya tienes la última versión instalada (v${CURRENT_APP_VERSION}).`);
-      }
-    } finally {
-      if (manual) setCheckingUpdates(false);
-    }
-  }
-
-  // Periodic & focus-based update checks (only when app update alerts are enabled)
-  useEffect(() => {
-    if (!preferences.notificationSettings.appUpdatesEnabled) return;
-    const startupTimer = window.setTimeout(() => {
-      void handleCheckForUpdates(false);
-    }, 4500);
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void handleCheckForUpdates(false);
-      }
-    }, 5 * 60 * 1000);
-    const onFocusOrOnline = () => {
-      void handleCheckForUpdates(false);
-    };
-    window.addEventListener('online', onFocusOrOnline);
-    window.addEventListener('focus', onFocusOrOnline);
-    return () => {
-      window.clearTimeout(startupTimer);
-      window.clearInterval(intervalId);
-      window.removeEventListener('online', onFocusOrOnline);
-      window.removeEventListener('focus', onFocusOrOnline);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preferences.notificationSettings.appUpdatesEnabled]);
+  // App update detector (Web, Android APK & Windows EXE) + cross-module CRM -> SAT handoff
+  const {
+    runtimePlatform,
+    appUpdateInfo,
+    dismissedUpdateBuildId,
+    setDismissedUpdateBuildId,
+    checkingUpdates,
+    updateCheckFeedback,
+    handleCheckForUpdates,
+  } = useAppVersionUpdater(preferences.notificationSettings.appUpdatesEnabled);
+  const [satPreselectedCustomer, setSatPreselectedCustomer] = useState<CustomerRecord | null>(null);
 
   function pushNotification(
     kind: AppNotificationKind,
@@ -658,107 +616,43 @@ export default function App() {
   }, [activeDisplayPreset.rootFontPx]);
 
   // Global Escape / Backspace (Menú Inicio) and Alt+M / Alt+1..9 / Alt+0 tab keyboard shortcuts
-  useEffect(() => {
-    if (!unlockedBranchId) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.key === 'Escape' || e.key === 'Backspace') && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        const target = e.target as HTMLElement | null;
-        const isTyping =
-          target &&
-          (target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.tagName === 'SELECT' ||
-            target.isContentEditable);
-        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"]'));
-        if (!isTyping && !hasOpenDialog && !notifDrawerOpen && !pinAuthState && activeTab !== 'menu') {
-          e.preventDefault();
-          setActiveTab('menu');
-        }
-        return;
-      }
-      if (!preferences.keyboardShortcutsEnabled) return;
-      if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key.toLowerCase() === 'm') {
-        e.preventDefault();
-        setActiveTab('menu');
-        return;
-      }
-      const idx = e.key === '0' ? 9 : parseInt(e.key, 10) - 1;
-      if (idx >= 0 && idx < NAV_ITEMS.length) {
-        e.preventDefault();
-        handleSelectSectionGuarded(NAV_ITEMS[idx].id);
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    preferences.keyboardShortcutsEnabled,
-    unlockedBranchId,
+  useGlobalKeyboardShortcuts({
+    enabled: preferences.keyboardShortcutsEnabled,
+    isBranchUnlocked: Boolean(unlockedBranchId),
     activeTab,
-    notifDrawerOpen,
-    pinAuthState,
-    resolvedPermissions,
-    activeOperatorSession,
-  ]);
+    isOverlayOpen: Boolean(notifDrawerOpen || pinAuthState),
+    navItems: NAV_ITEMS,
+    onGoToMenu: () => setActiveTab('menu'),
+    onSelectSection: handleSelectSectionGuarded,
+  });
 
   // Auto-lock branch after configured inactivity minutes (with 20s warning countdown)
-  useEffect(() => {
-    const minutes = preferences.autoLockMinutes;
-    if (!unlockedBranchId || !minutes || minutes <= 0) {
-      setAutoLockSecondsLeft(null);
-      return;
-    }
-
-    const totalMs = minutes * 60 * 1000;
-    const warnMs = 20_000;
-    let lastActivityAt = Date.now();
-    let lastThrottle = 0;
-
-    const markActivity = () => {
-      const now = Date.now();
-      if (now - lastThrottle < 1000) return;
-      lastThrottle = now;
-      lastActivityAt = now;
-      setAutoLockSecondsLeft(null);
-    };
-
-    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
-    events.forEach((ev) => window.addEventListener(ev, markActivity, { passive: true }));
-
-    const intervalId = window.setInterval(() => {
-      const remainingMs = totalMs - (Date.now() - lastActivityAt);
-      if (remainingMs <= 0) {
-        setAutoLockSecondsLeft(null);
-        setBranchLockNotice(
-          `Sucursal bloqueada automáticamente tras ${minutes} min de inactividad. Ingresa la contraseña para continuar.`,
-        );
-        pendingCreatedCutIdRef.current = null;
-        setReturnableBranchId(null);
-        setUnlockedBranchId(null);
-        setSelectedCutId(null);
-        setOrders([]);
-        setExpenses([]);
-        setMovements([]);
-        setActiveTab('menu');
-        if (user?.uid) {
-          try {
-            sessionStorage.removeItem(`${UNLOCKED_BRANCH_PREFIX}${user.uid}`);
-          } catch {
-            // ignore
-          }
+  useBranchInactivityLock({
+    unlockedBranchId,
+    autoLockMinutes: preferences.autoLockMinutes,
+    onCountdownChange: (secs) =>
+      setAutoLockSecondsLeft((prev) => (prev === secs ? prev : secs)),
+    onTriggerLock: (minutes) => {
+      setBranchLockNotice(
+        `Sucursal bloqueada automáticamente tras ${minutes} min de inactividad. Ingresa la contraseña para continuar.`,
+      );
+      pendingCreatedCutIdRef.current = null;
+      setReturnableBranchId(null);
+      setUnlockedBranchId(null);
+      setSelectedCutId(null);
+      setOrders([]);
+      setExpenses([]);
+      setMovements([]);
+      setActiveTab('menu');
+      if (user?.uid) {
+        try {
+          sessionStorage.removeItem(`${UNLOCKED_BRANCH_PREFIX}${user.uid}`);
+        } catch {
+          // ignore
         }
-      } else if (remainingMs <= warnMs) {
-        setAutoLockSecondsLeft(Math.ceil(remainingMs / 1000));
-      } else {
-        setAutoLockSecondsLeft((prev) => (prev !== null ? null : prev));
       }
-    }, 1000);
-
-    return () => {
-      window.clearInterval(intervalId);
-      events.forEach((ev) => window.removeEventListener(ev, markActivity));
-    };
-  }, [preferences.autoLockMinutes, unlockedBranchId, user?.uid]);
+    },
+  });
 
   // 1. Auth readiness gate
   useEffect(() => {
@@ -4346,6 +4240,9 @@ export default function App() {
                 activeBranch={activeBranch}
                 cfdiInvoices={branchCfdiInvoices}
                 recentOrders={orders}
+                customers={customers}
+                preselectedCustomer={satPreselectedCustomer}
+                onClearPreselectedCustomer={() => setSatPreselectedCustomer(null)}
                 preferences={preferences}
                 onPreferencesChange={setPreferences}
                 onCreateCfdi={async (params) => {
@@ -4380,17 +4277,29 @@ export default function App() {
             ) : effectiveTab === 'lealtad' ? (
               <LoyaltyPromosRefundsView
                 uid={uid}
+                businessName={preferences.businessName}
                 activeBranch={activeBranch}
+                branches={branches}
                 activeCut={activeCut}
                 orders={orders}
                 products={products}
                 customers={customers}
+                receivables={receivables}
+                quotes={quotes}
+                cfdiInvoices={cfdiInvoices}
+                deliveryOrders={deliveryOrders}
                 promotions={promotions}
                 refunds={refunds}
                 preferences={preferences}
                 operatorName={activeOperatorName}
                 operatorRole={preferences.operatorRole}
                 onUpdatePreferences={setPreferences}
+                onJumpToInvoice={(customer) => {
+                  setSatPreselectedCustomer(customer);
+                  handleSelectSectionGuarded('facturacion');
+                }}
+                onJumpToQuotes={() => handleSelectSectionGuarded('cotizaciones')}
+                onJumpToReceivables={() => handleSelectSectionGuarded('creditos')}
                 onNotify={(title, message, amount) =>
                   notifyOtherDevices('staff_loyalty', 'cuenta', title, message, { amount })
                 }
@@ -4399,12 +4308,51 @@ export default function App() {
               <StaffAttendanceTipsView
                 uid={uid}
                 activeBranch={activeBranch}
+                branches={branches}
                 activeCut={activeCut}
                 businessName={preferences.businessName}
                 soundEnabled={preferences.soundEnabled}
                 employees={employees}
                 attendanceLogs={attendanceLogs}
                 tipCommissions={tipCommissions}
+                onPostPayrollExpense={async (row, fromDate, toDate) => {
+                  if (!activeCut || activeCut.status !== 'abierto') {
+                    throw new Error('Abre una jornada de caja primero para pagar nómina.');
+                  }
+                  const payload = buildPayrollCashExpensePayload(row, fromDate, toDate);
+                  if (payload.amount <= 0) {
+                    throw new Error('El total a pagar debe ser mayor a $0.00.');
+                  }
+                  const date = activeCut.date || getTodayIsoDate();
+                  const time = getCurrentHHMM();
+                  await safeRun(async () => {
+                    await bizuService.createExpenseWithReceipt(uid, activeCut.id, {
+                      folio: nextExpenseFolio(date, expenses),
+                      shift: activeShift,
+                      managerName: activeOperatorName,
+                      time,
+                      category: payload.category,
+                      concept: payload.concept,
+                      amount: payload.amount,
+                      receiptType: 'nota',
+                      receiptNote: payload.receiptNote,
+                      attachment: null,
+                    });
+                    logAudit(
+                      'checador_asistencia',
+                      `${payload.concept} · ${formatCurrency(payload.amount)}`,
+                      { amount: payload.amount },
+                    );
+                    notifyOtherDevices(
+                      'cash_exit',
+                      'salida',
+                      `Pago de nómina: ${row.employee.name}`,
+                      `${formatCurrency(payload.amount)} descontado de Caja (Turno ${activeShift})`,
+                      { amount: payload.amount },
+                    );
+                  }, true);
+                }}
+                onJumpToCashDesk={() => handleSelectSectionGuarded('caja')}
                 onNotify={(title, message, amount) =>
                   notifyOtherDevices('staff_loyalty', 'cuenta', title, message, { amount })
                 }

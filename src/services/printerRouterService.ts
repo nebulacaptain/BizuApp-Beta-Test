@@ -11,6 +11,11 @@ import {
   buildCustomerReceiptEscPosBytes,
   triggerCashDrawerOpen,
 } from '../utils/thermalEscPos';
+import {
+  dispatchEscPosViaBridge,
+  loadProductionBridgeConfig,
+  openCashDrawerViaBridge,
+} from '../utils/productionBridge';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -285,13 +290,31 @@ async function sendBytesToPrinter(
           : res.error || 'Error enviando a impresora LAN.',
       };
     }
+    const httpBridge = loadProductionBridgeConfig();
+    if (httpBridge.enabled && printer.address.trim()) {
+      const res = await dispatchEscPosViaBridge({
+        host: printer.address.trim(),
+        port: printer.port || 9100,
+        bytesBase64: b64,
+      });
+      return {
+        printerId: printer.id,
+        printerName: printer.name,
+        area: PRINTER_AREA_LABELS[printer.area],
+        ok: res.ok,
+        mode: 'hardware',
+        message: res.ok
+          ? `Enviado por Puente HTTP → LAN TCP (${printer.address}:${printer.port || 9100})`
+          : res.error || 'Error enviando por Puente HTTP a impresora LAN.',
+      };
+    }
     return {
       printerId: printer.id,
       printerName: printer.name,
       area: PRINTER_AREA_LABELS[printer.area],
       ok: true,
       mode: 'sandbox',
-      message: `Simulación LAN lista (${printer.address || 'sin IP'}:${printer.port || 9100}) · En Windows .exe envía TCP directo.`,
+      message: `Simulación LAN lista (${printer.address || 'sin IP'}:${printer.port || 9100}) · Activa el Puente HTTP o Windows .exe para envío TCP directo.`,
     };
   }
 
@@ -409,6 +432,20 @@ export async function kickCashDrawer(
     });
     if (res.ok) {
       return { ok: true, message: 'Cajón de dinero abierto (pulso RJ11 Electron).' };
+    }
+  }
+
+  const httpBridge = loadProductionBridgeConfig();
+  if (httpBridge.enabled && drawerPrinter?.transport === 'lan_tcp' && drawerPrinter.address.trim()) {
+    const res = await openCashDrawerViaBridge({
+      host: drawerPrinter.address.trim(),
+      port: drawerPrinter.port || 9100,
+    });
+    if (res.ok) {
+      return {
+        ok: true,
+        message: `Cajón abierto vía Puente HTTP (${drawerPrinter.address}:${drawerPrinter.port || 9100}).`,
+      };
     }
   }
 

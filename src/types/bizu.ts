@@ -106,6 +106,16 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
+export type EmployeeSalaryType = 'diario' | 'hora' | 'semanal' | 'quincenal' | 'mensual';
+
+export const EMPLOYEE_SALARY_TYPE_LABELS: Record<EmployeeSalaryType, string> = {
+  diario: 'Por día',
+  hora: 'Por hora',
+  semanal: 'Semanal',
+  quincenal: 'Quincenal',
+  mensual: 'Mensual',
+};
+
 export interface Employee {
   id: string;
   ownerId: string;
@@ -115,6 +125,20 @@ export interface Employee {
   commissionPercent?: number;
   pinSalt?: string;
   pinHash?: string;
+  branchId?: string;
+  phone?: string;
+  email?: string;
+  curp?: string;
+  rfc?: string;
+  nss?: string;
+  hireDate?: string; // YYYY-MM-DD
+  salaryType?: EmployeeSalaryType;
+  baseSalary?: number;
+  shiftSchedule?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  address?: string;
+  notes?: string;
   active: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -146,6 +170,14 @@ export interface CustomerRecord {
   branchId: string;
   name: string;
   phone: string;
+  email?: string;
+  rfc?: string;
+  razonSocial?: string;
+  codigoPostal?: string;
+  regimenFiscal?: string;
+  usoCfdi?: string;
+  birthday?: string; // YYYY-MM-DD
+  tags?: string;
   reference: string;
   notes: string;
   visitsCount: number;

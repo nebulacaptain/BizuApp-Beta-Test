@@ -4,6 +4,7 @@ import {
   CreditCard,
   FileCheck2,
   QrCode,
+  Server,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
@@ -14,6 +15,14 @@ import {
   type TerminalProvider,
 } from '../types/bizu';
 import type { AppPreferences } from '../utils/appPreferences';
+import {
+  checkProductionBridgeHealth,
+  hasElectronDesktopBridge,
+  loadProductionBridgeConfig,
+  saveProductionBridgeConfig,
+  type BridgeHealthResult,
+  type ProductionBridgeConfig,
+} from '../utils/productionBridge';
 
 interface Props {
   preferences: AppPreferences;
@@ -29,6 +38,27 @@ export function IntegrationsSettingsPanel({
   onOpenSelfInvoicePortal,
 }: Props) {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [bridgeConfig, setBridgeConfig] = useState<ProductionBridgeConfig>(() =>
+    loadProductionBridgeConfig(),
+  );
+  const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResult | null>(null);
+  const [bridgeChecking, setBridgeChecking] = useState(false);
+
+  const updateBridge = (patch: Partial<ProductionBridgeConfig>) => {
+    const saved = saveProductionBridgeConfig({ ...bridgeConfig, ...patch });
+    setBridgeConfig(saved);
+    flashSaved('Configuración de Puente Nativo guardada.');
+  };
+
+  const handleTestBridge = async () => {
+    setBridgeChecking(true);
+    try {
+      const res = await checkProductionBridgeHealth(bridgeConfig);
+      setBridgeHealth(res);
+    } finally {
+      setBridgeChecking(false);
+    }
+  };
 
   const flashSaved = (msg: string) => {
     setSavedNotice(msg);
@@ -464,6 +494,89 @@ export function IntegrationsSettingsPanel({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* 4. Puente Nativo de Escritorio y Backend de Producción */}
+      <section className="bizu-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Server className="w-4 h-4 text-[var(--accent-primary)]" />
+              <span>Puente Nativo de Escritorio y Backend de Producción</span>
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Conecta la aplicación web con el servidor local (npm run bridge) o la app de escritorio Electron para impresión térmica ESC/POS silenciosa, apertura de cajón RJ11, timbrado SAT seguro y webhooks reales de delivery.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={bridgeConfig.enabled}
+              onChange={(e) => updateBridge({ enabled: e.target.checked })}
+              className="accent-[var(--accent-primary)]"
+            />
+            <span>Activar puente HTTP</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div className="sm:col-span-6">
+            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              URL del servidor puente local o producción
+            </label>
+            <input
+              type="url"
+              value={bridgeConfig.baseUrl}
+              onChange={(e) => updateBridge({ baseUrl: e.target.value })}
+              placeholder="http://127.0.0.1:41736"
+              className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              Token local (POSDATA_BRIDGE_TOKEN)
+            </label>
+            <input
+              type="password"
+              value={bridgeConfig.authToken}
+              onChange={(e) => updateBridge({ authToken: e.target.value })}
+              placeholder="Opcional en localhost"
+              className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <button
+              type="button"
+              onClick={() => void handleTestBridge()}
+              disabled={bridgeChecking}
+              className="bizu-btn-secondary w-full px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {bridgeChecking ? 'Probando...' : 'Probar puente'}
+            </button>
+          </div>
+        </div>
+
+        <div className="text-xs text-[var(--text-secondary)] bg-[var(--bg-subtle)] rounded-lg p-3 space-y-1">
+          <div>
+            <strong>Modo detectado:</strong>{' '}
+            {hasElectronDesktopBridge()
+              ? 'Escritorio nativo Electron (impresión silenciosa y TCP LAN integrados).'
+              : 'Navegador web / PWA (usa el puente local npm run bridge o compila native-desktop para impresión directa).'}
+          </div>
+          {bridgeHealth && (
+            <div
+              className={
+                bridgeHealth.ok
+                  ? 'text-[var(--status-ok)] font-medium'
+                  : 'text-[var(--status-danger)] font-medium'
+              }
+            >
+              {bridgeHealth.ok
+                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Puente HTTP v${bridgeHealth.version || '1.2.0'}`}) · ESC/POS LAN y cajón listos.`
+                : bridgeHealth.error}
+            </div>
+          )}
         </div>
       </section>
     </div>

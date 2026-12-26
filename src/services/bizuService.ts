@@ -28,6 +28,7 @@ import {
   type DailyCut,
   type DaySummary,
   type Employee,
+  type EmployeeSalaryType,
   type ExpenseReceiptDoc,
   type ExpenseRecord,
   type InventoryMovementType,
@@ -63,11 +64,88 @@ import {
 
 // --- EMPLOYEES ---
 
+export interface EmployeeDossierInput {
+  accessRole?: OperatorRole;
+  commissionPercent?: number;
+  pin?: string;
+  branchId?: string;
+  phone?: string;
+  email?: string;
+  curp?: string;
+  rfc?: string;
+  nss?: string;
+  hireDate?: string;
+  salaryType?: EmployeeSalaryType;
+  baseSalary?: number;
+  shiftSchedule?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  address?: string;
+  notes?: string;
+}
+
+function applyEmployeeDossierFields(
+  payload: Record<string, unknown>,
+  options?: EmployeeDossierInput,
+) {
+  if (!options) return;
+  if (options.accessRole !== undefined) {
+    payload.accessRole = options.accessRole;
+  }
+  if (options.commissionPercent !== undefined && Number.isFinite(options.commissionPercent)) {
+    payload.commissionPercent = Math.min(100, Math.max(0, roundMoney(options.commissionPercent)));
+  }
+  if (options.branchId !== undefined) {
+    const raw = options.branchId.trim();
+    payload.branchId = /^[a-zA-Z0-9_-]{1,128}$/.test(raw) ? raw : '';
+  }
+  if (options.phone !== undefined) {
+    payload.phone = sanitizeText(options.phone, 32);
+  }
+  if (options.email !== undefined) {
+    payload.email = sanitizeText(options.email, 120);
+  }
+  if (options.curp !== undefined) {
+    payload.curp = sanitizeText(options.curp, 24).toUpperCase();
+  }
+  if (options.rfc !== undefined) {
+    payload.rfc = sanitizeText(options.rfc, 16).toUpperCase();
+  }
+  if (options.nss !== undefined) {
+    payload.nss = sanitizeText(options.nss, 20);
+  }
+  if (options.hireDate !== undefined) {
+    const rawDate = options.hireDate.trim();
+    payload.hireDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '';
+  }
+  if (options.salaryType !== undefined) {
+    payload.salaryType = options.salaryType;
+  }
+  if (options.baseSalary !== undefined && Number.isFinite(options.baseSalary)) {
+    payload.baseSalary = Math.min(1000000, Math.max(0, roundMoney(options.baseSalary)));
+  }
+  if (options.shiftSchedule !== undefined) {
+    payload.shiftSchedule = sanitizeText(options.shiftSchedule, 80);
+  }
+  if (options.emergencyContactName !== undefined) {
+    payload.emergencyContactName = sanitizeText(options.emergencyContactName, 80);
+  }
+  if (options.emergencyContactPhone !== undefined) {
+    payload.emergencyContactPhone = sanitizeText(options.emergencyContactPhone, 32);
+  }
+  if (options.address !== undefined) {
+    payload.address = sanitizeText(options.address, 180);
+  }
+  if (options.notes !== undefined) {
+    payload.notes = sanitizeText(options.notes, 300);
+  }
+}
+
 export async function createEmployee(
   uid: string,
   name: string,
   role: string,
-  options?: { accessRole?: OperatorRole; pin?: string },
+  options?: EmployeeDossierInput,
 ): Promise<string> {
   const id = generateSafeId('emp');
   const path = `employees/${id}`;
@@ -84,9 +162,7 @@ export async function createEmployee(
     updatedAt: serverTimestamp(),
   };
 
-  if (options?.accessRole) {
-    payload.accessRole = options.accessRole;
-  }
+  applyEmployeeDossierFields(payload, options);
 
   const rawPin = options?.pin?.trim() ?? '';
   if (rawPin) {
@@ -108,12 +184,10 @@ export async function createEmployee(
 
 export async function updateEmployee(
   employee: Employee,
-  updates: {
+  updates: EmployeeDossierInput & {
     name?: string;
     role?: string;
     active?: boolean;
-    accessRole?: OperatorRole;
-    pin?: string;
     clearPin?: boolean;
   },
 ): Promise<void> {
@@ -133,9 +207,7 @@ export async function updateEmployee(
     updatedAt: serverTimestamp(),
   };
 
-  if (updates.accessRole !== undefined) {
-    payload.accessRole = updates.accessRole;
-  }
+  applyEmployeeDossierFields(payload, updates);
 
   if (updates.clearPin) {
     payload.pinSalt = deleteField();
@@ -2260,6 +2332,14 @@ export async function createCustomer(
     branchId: string;
     name: string;
     phone?: string;
+    email?: string;
+    rfc?: string;
+    razonSocial?: string;
+    codigoPostal?: string;
+    regimenFiscal?: string;
+    usoCfdi?: string;
+    birthday?: string;
+    tags?: string;
     reference?: string;
     notes?: string;
   },
@@ -2270,20 +2350,34 @@ export async function createCustomer(
   if (!cleanName) throw new Error('El nombre del cliente es obligatorio.');
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
 
+  const payload: Record<string, unknown> = {
+    ownerId: uid,
+    branchId: cleanBranchId,
+    name: cleanName,
+    phone: sanitizeText(params.phone ?? '', LIMITS.PHONE_MAX),
+    reference: sanitizeText(params.reference ?? '', LIMITS.CUSTOMER_REF_MAX),
+    notes: sanitizeText(params.notes ?? '', LIMITS.CUSTOMER_NOTES_MAX),
+    visitsCount: 0,
+    totalSpent: 0,
+    active: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (params.email !== undefined) payload.email = sanitizeText(params.email, 120);
+  if (params.rfc !== undefined) payload.rfc = sanitizeText(params.rfc, 16).toUpperCase();
+  if (params.razonSocial !== undefined) payload.razonSocial = sanitizeText(params.razonSocial, 120);
+  if (params.codigoPostal !== undefined) payload.codigoPostal = sanitizeText(params.codigoPostal, 10);
+  if (params.regimenFiscal !== undefined) payload.regimenFiscal = sanitizeText(params.regimenFiscal, 10);
+  if (params.usoCfdi !== undefined) payload.usoCfdi = sanitizeText(params.usoCfdi, 10);
+  if (params.birthday !== undefined) {
+    const rawBday = params.birthday.trim();
+    payload.birthday = /^\d{4}-\d{2}-\d{2}$/.test(rawBday) ? rawBday : '';
+  }
+  if (params.tags !== undefined) payload.tags = sanitizeText(params.tags, 120);
+
   try {
-    await setDoc(doc(db, 'customers', id), {
-      ownerId: uid,
-      branchId: cleanBranchId,
-      name: cleanName,
-      phone: sanitizeText(params.phone ?? '', LIMITS.PHONE_MAX),
-      reference: sanitizeText(params.reference ?? '', LIMITS.CUSTOMER_REF_MAX),
-      notes: sanitizeText(params.notes ?? '', LIMITS.CUSTOMER_NOTES_MAX),
-      visitsCount: 0,
-      totalSpent: 0,
-      active: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'customers', id), payload);
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -2296,6 +2390,14 @@ export async function updateCustomer(
     branchId: string;
     name: string;
     phone: string;
+    email: string;
+    rfc: string;
+    razonSocial: string;
+    codigoPostal: string;
+    regimenFiscal: string;
+    usoCfdi: string;
+    birthday: string;
+    tags: string;
     reference: string;
     notes: string;
     visitsCount: number;
@@ -2309,18 +2411,32 @@ export async function updateCustomer(
   const rawBranch = updates.branchId ?? customer.branchId;
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(rawBranch) ? rawBranch : 'all';
 
+  const payload: Record<string, unknown> = {
+    branchId: cleanBranchId,
+    name: cleanName,
+    phone: sanitizeText(updates.phone ?? customer.phone, LIMITS.PHONE_MAX),
+    reference: sanitizeText(updates.reference ?? customer.reference, LIMITS.CUSTOMER_REF_MAX),
+    notes: sanitizeText(updates.notes ?? customer.notes, LIMITS.CUSTOMER_NOTES_MAX),
+    visitsCount: Math.min(1000000, Math.max(0, Math.round(updates.visitsCount ?? customer.visitsCount))),
+    totalSpent: Math.min(100000000, Math.max(0, roundMoney(updates.totalSpent ?? customer.totalSpent))),
+    active: updates.active ?? customer.active,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.email !== undefined) payload.email = sanitizeText(updates.email, 120);
+  if (updates.rfc !== undefined) payload.rfc = sanitizeText(updates.rfc, 16).toUpperCase();
+  if (updates.razonSocial !== undefined) payload.razonSocial = sanitizeText(updates.razonSocial, 120);
+  if (updates.codigoPostal !== undefined) payload.codigoPostal = sanitizeText(updates.codigoPostal, 10);
+  if (updates.regimenFiscal !== undefined) payload.regimenFiscal = sanitizeText(updates.regimenFiscal, 10);
+  if (updates.usoCfdi !== undefined) payload.usoCfdi = sanitizeText(updates.usoCfdi, 10);
+  if (updates.birthday !== undefined) {
+    const rawBday = updates.birthday.trim();
+    payload.birthday = /^\d{4}-\d{2}-\d{2}$/.test(rawBday) ? rawBday : '';
+  }
+  if (updates.tags !== undefined) payload.tags = sanitizeText(updates.tags, 120);
+
   try {
-    await updateDoc(doc(db, 'customers', customer.id), {
-      branchId: cleanBranchId,
-      name: cleanName,
-      phone: sanitizeText(updates.phone ?? customer.phone, LIMITS.PHONE_MAX),
-      reference: sanitizeText(updates.reference ?? customer.reference, LIMITS.CUSTOMER_REF_MAX),
-      notes: sanitizeText(updates.notes ?? customer.notes, LIMITS.CUSTOMER_NOTES_MAX),
-      visitsCount: Math.min(1000000, Math.max(0, Math.round(updates.visitsCount ?? customer.visitsCount))),
-      totalSpent: Math.min(100000000, Math.max(0, roundMoney(updates.totalSpent ?? customer.totalSpent))),
-      active: updates.active ?? customer.active,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'customers', customer.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

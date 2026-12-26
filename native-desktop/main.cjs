@@ -149,7 +149,7 @@ async function createWindow() {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'BizuApp v1.0 · POS y Control Operativo',
+    title: 'POSData v1.2.0 · POS y Control Operativo',
     autoHideMenuBar: true,
     backgroundColor: '#120408',
     webPreferences: {

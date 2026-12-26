@@ -4,6 +4,7 @@ import {
   Clock,
   Coins,
   Fingerprint,
+  FolderKanban,
   Keyboard,
   LogIn,
   LogOut,
@@ -37,18 +38,23 @@ import {
   type SerialPortLike,
 } from '../utils/usbFingerprint';
 import * as extService from '../services/bizuExtendedService';
+import type { EmployeePayrollRow } from '../utils/staffPayrollExport';
+import { EmployeeDirectoryPanel } from './EmployeeDirectoryPanel';
 
-type StaffTab = 'checador' | 'propinas';
+type StaffTab = 'checador' | 'propinas' | 'directorio';
 
 interface StaffAttendanceTipsViewProps {
   uid: string;
   activeBranch: Branch;
+  branches?: Branch[];
   activeCut: DailyCut | null;
   businessName?: string;
   soundEnabled?: boolean;
   employees: Employee[];
   attendanceLogs: AttendanceRecord[];
   tipCommissions: TipCommissionRecord[];
+  onPostPayrollExpense?: (row: EmployeePayrollRow, fromDate: string, toDate: string) => Promise<void>;
+  onJumpToCashDesk?: () => void;
   onNotify: (title: string, message: string, amount?: number) => void;
 }
 
@@ -61,12 +67,15 @@ function formatDuration(mins: number): string {
 export const StaffAttendanceTipsView = memo(function StaffAttendanceTipsView({
   uid,
   activeBranch,
+  branches = [],
   activeCut,
   businessName = 'Café Bisú',
   soundEnabled = true,
   employees,
   attendanceLogs,
   tipCommissions,
+  onPostPayrollExpense,
+  onJumpToCashDesk,
   onNotify,
 }: StaffAttendanceTipsViewProps) {
   const [tab, setTab] = useState<StaffTab>('checador');
@@ -589,7 +598,7 @@ export const StaffAttendanceTipsView = memo(function StaffAttendanceTipsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-[var(--bg-subtle)] p-1 rounded-lg border border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center gap-1.5 bg-[var(--bg-subtle)] p-1 rounded-lg border border-[var(--border-subtle)]">
           <button
             type="button"
             onClick={() => setTab('checador')}
@@ -609,6 +618,16 @@ export const StaffAttendanceTipsView = memo(function StaffAttendanceTipsView({
           >
             <Coins className="w-3.5 h-3.5" />
             <span>Propinas y Comisiones</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('directorio')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold cursor-pointer ${
+              tab === 'directorio' ? 'bizu-btn-primary' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <FolderKanban className="w-3.5 h-3.5" />
+            <span>Base de datos y nómina ({employees.length})</span>
           </button>
         </div>
       </div>
@@ -1255,6 +1274,22 @@ export const StaffAttendanceTipsView = memo(function StaffAttendanceTipsView({
             </div>
           </div>
         </div>
+      )}
+      {/* TAB 3: BASE DE DATOS DE EMPLEADOS Y PRE-NÓMINA */}
+      {tab === 'directorio' && (
+        <EmployeeDirectoryPanel
+          uid={uid}
+          businessName={businessName}
+          activeBranch={activeBranch}
+          activeCut={activeCut}
+          branches={branches.length > 0 ? branches : [activeBranch]}
+          employees={employees}
+          attendanceLogs={attendanceLogs}
+          tipCommissions={tipCommissions}
+          onPostPayrollExpense={onPostPayrollExpense}
+          onJumpToCashDesk={onJumpToCashDesk}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

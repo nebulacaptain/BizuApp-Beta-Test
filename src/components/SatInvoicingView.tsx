@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Download,
@@ -20,6 +20,7 @@ import {
   type Branch,
   type CfdiInvoiceRecord,
   type CfdiStatus,
+  type CustomerRecord,
   type OrderRecord,
 } from '../types/bizu';
 import type { AppPreferences } from '../utils/appPreferences';
@@ -29,6 +30,7 @@ import {
   getTodayIsoDate,
   roundMoney,
 } from '../utils/calculations';
+import { mapCustomerToSatAutofill } from '../utils/customerCrmExport';
 import {
   buildCfdiPrintableHtml,
   buildXmlFromRecord,
@@ -41,6 +43,9 @@ interface SatInvoicingViewProps {
   activeBranch: Branch;
   cfdiInvoices: CfdiInvoiceRecord[];
   recentOrders: OrderRecord[];
+  customers?: CustomerRecord[];
+  preselectedCustomer?: CustomerRecord | null;
+  onClearPreselectedCustomer?: () => void;
   preferences: AppPreferences;
   onPreferencesChange: (next: AppPreferences) => void;
   onCreateCfdi: (params: {
@@ -97,6 +102,9 @@ export function SatInvoicingView({
   activeBranch,
   cfdiInvoices,
   recentOrders,
+  customers = [],
+  preselectedCustomer = null,
+  onClearPreselectedCustomer,
   preferences,
   onPreferencesChange,
   onCreateCfdi,
@@ -162,6 +170,33 @@ export function SatInvoicingView({
       return true;
     });
   }, [cfdiInvoices, statusFilter, searchQuery]);
+
+  const applyCustomerToForm = (customer: CustomerRecord) => {
+    const mapped = mapCustomerToSatAutofill(customer);
+    if (mapped.rfcReceptor) setRfcReceptor(mapped.rfcReceptor);
+    if (mapped.razonSocial) setRazonSocial(mapped.razonSocial);
+    if (mapped.codigoPostal) setCodigoPostal(mapped.codigoPostal);
+    setRegimenFiscal(mapped.regimenFiscal);
+    setUsoCfdi(mapped.usoCfdi);
+    if (mapped.noteHint) setCfdiNotes(mapped.noteHint);
+    showFeedback(
+      'ok',
+      `Datos fiscales cargados desde CRM (${customer.name}${mapped.rfcReceptor ? ` · ${mapped.rfcReceptor}` : ''}).`,
+    );
+  };
+
+  useEffect(() => {
+    if (!preselectedCustomer) return;
+    applyCustomerToForm(preselectedCustomer);
+    onClearPreselectedCustomer?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedCustomer?.id]);
+
+  const handleLoadFromCustomer = (customerId: string) => {
+    const customer = customers.find((c) => c.id === customerId);
+    if (!customer) return;
+    applyCustomerToForm(customer);
+  };
 
   const handleLoadFromOrder = (orderId: string) => {
     const order = recentOrders.find((o) => o.id === orderId);
@@ -536,20 +571,42 @@ export function SatInvoicingView({
           <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
             Nueva solicitud de factura CFDI 4.0
           </h2>
-          {recentOrders.length > 0 && (
-            <select
-              defaultValue=""
-              onChange={(e) => handleLoadFromOrder(e.target.value)}
-              className="bizu-input px-2.5 py-1.5 text-xs rounded-md max-w-[260px]"
-            >
-              <option value="">-- Cargar desde venta del día --</option>
-              {recentOrders.slice(0, 30).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.folio} · {formatCurrency(o.amount)} · {o.time}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {customers.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  handleLoadFromCustomer(e.target.value);
+                  e.target.value = '';
+                }}
+                className="bizu-input px-2.5 py-1.5 text-xs rounded-md max-w-[240px]"
+              >
+                <option value="">-- Cargar cliente CRM --</option>
+                {customers
+                  .filter((c) => c.active)
+                  .slice(0, 60)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.rfc ? `(${c.rfc})` : ''}
+                    </option>
+                  ))}
+              </select>
+            )}
+            {recentOrders.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => handleLoadFromOrder(e.target.value)}
+                className="bizu-input px-2.5 py-1.5 text-xs rounded-md max-w-[240px]"
+              >
+                <option value="">-- Cargar desde venta del día --</option>
+                {recentOrders.slice(0, 30).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.folio} · {formatCurrency(o.amount)} · {o.time}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
