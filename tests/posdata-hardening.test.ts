@@ -1,0 +1,424 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  buildDailyCutCsv,
+  computeDaySummary,
+  computeShiftSummary,
+  nextExpenseFolio,
+  nextOrderFolio,
+  roundMoney,
+} from '../src/utils/calculations';
+import {
+  buildCartLineSignature,
+  calcCartTaxAndTotal,
+  computeCartLineTotal,
+  computeCartSubtotal,
+  computeSplitPaymentBalance,
+} from '../src/utils/posCartCalculations';
+import {
+  deriveBranchCode,
+  generateCollisionFreeFolio,
+  isLikelyNetworkError,
+} from '../src/services/offlineSyncQueue';
+import {
+  buildCfdi40Xml,
+  validateCfdi40Data,
+  validateRfcMx,
+} from '../src/services/pacService';
+import {
+  DEFAULT_APP_PREFERENCES,
+  DEFAULT_PAC_CONFIG,
+  loadAppPreferences,
+  saveAppPreferences,
+} from '../src/utils/appPreferences';
+import app, {
+  computeAutofacturaHmac,
+  timingSafeEqualStr,
+} from '../server/production-bridge.mjs';
+import type { CashMovementRecord, DailyCut, ExpenseRecord, OrderRecord } from '../src/types/bizu';
+
+const mockCut: DailyCut = {
+  id: 'cut-1',
+  ownerId: 'u1',
+  date: '2026-12-26',
+  branchId: 'br-1',
+  branchName: 'Café Bisú',
+  shift1Manager: 'Ana',
+  shift2Manager: 'Luis',
+  shift1OpeningFund: 1000,
+  shift2OpeningFund: 500,
+  shift1ActualCash: 1210.3,
+  shift2ActualCash: 600,
+  shift1Counted: true,
+  shift2Counted: false,
+  observations: 'Prueba de cuadre',
+  status: 'abierto',
+  closedBy: '',
+  closedAt: '',
+};
+
+test('roundMoney resolves IEEE-754 floating-point drift accurately', () => {
+  assert.equal(roundMoney(0.1 + 0.2), 0.3);
+  assert.equal(roundMoney(1.005), 1.01);
+  assert.equal(roundMoney(19.999), 20);
+});
+
+test('computeShiftSummary and computeDaySummary reconcile cash across both shifts', () => {
+  const orders: OrderRecord[] = [
+    {
+      id: 'o1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'CMD-001',
+      shift: '1',
+      time: '09:00',
+      description: 'Latte',
+      paymentMethod: 'efectivo',
+      amount: 300.3,
+    },
+    {
+      id: 'o2',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'CMD-002',
+      shift: '1',
+      time: '10:00',
+      description: 'Desayuno',
+      paymentMethod: 'tarjeta',
+      amount: 250,
+    },
+    {
+      id: 'o3',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'CMD-003',
+      shift: '2',
+      time: '16:00',
+      description: 'Frappe',
+      paymentMethod: 'efectivo',
+      amount: 120,
+    },
+  ];
+  const expenses: ExpenseRecord[] = [
+    {
+      id: 'e1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'GTO-20261226-001',
+      shift: '1',
+      managerName: 'Ana',
+      time: '11:00',
+      concept: 'Leche',
+      category: 'Insumos',
+      amount: 90,
+      receiptType: 'ninguno',
+      receiptNote: '',
+      receiptFileName: '',
+      receiptMimeType: '',
+      hasAttachment: false,
+    },
+  ];
+  const movements: CashMovementRecord[] = [
+    {
+      id: 'm1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      shift: '2',
+      type: 'retiro',
+      time: '18:00',
+      concept: 'Resguardo',
+      amount: 100,
+    },
+  ];
+
+  const s1 = computeShiftSummary('1', mockCut, orders, expenses, movements);
+  assert.equal(s1.expectedCash, 1210.3);
+  assert.equal(s1.difference, 0);
+  assert.equal(s1.totalSales, 550.3);
+
+  const day = computeDaySummary(mockCut, orders, expenses, movements);
+  assert.equal(day.totalSales, 670.3);
+  assert.equal(day.totalExpectedCash, 1730.3);
+  assert.equal(day.totalDifference, 0);
+
+  assert.equal(nextOrderFolio(orders), 'CMD-004');
+  assert.equal(nextExpenseFolio('2026-12-26', expenses), 'GTO-20261226-002');
+
+  const csv = buildDailyCutCsv(mockCut, day, orders, expenses);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes('POSDATA - CAFÉ BISÚ'));
+  assert.ok(csv.includes('CMD-003'));
+});
+
+test('posCartCalculations handles modifiers, discounts, IVA included/excluded, and split change', () => {
+  const line = computeCartLineTotal(60, 2, [{ priceDelta: 15 }]);
+  assert.equal(line, 150);
+  assert.equal(computeCartSubtotal([{ lineTotal: 150 }, { lineTotal: 50.1 }]), 200.1);
+
+  const sigA = buildCartLineSignature('p1', [{ groupName: 'B', optionName: '2', priceDelta: 0 }, { groupName: 'A', optionName: '1', priceDelta: 0 }], '  Sin Azúcar ');
+  const sigB = buildCartLineSignature('p1', [{ groupName: 'A', optionName: '1', priceDelta: 0 }, { groupName: 'B', optionName: '2', priceDelta: 0 }], 'sin azúcar');
+  assert.equal(sigA, sigB);
+
+  const included = calcCartTaxAndTotal(116, 'none', 0, {
+    taxEnabled: true,
+    taxRatePercent: 16,
+    taxIncludedInPrice: true,
+  });
+  assert.equal(included.total, 116);
+  assert.equal(included.taxAmount, 16);
+
+  const excluded = calcCartTaxAndTotal(200, 'percent', 10, {
+    taxEnabled: true,
+    taxRatePercent: 16,
+    taxIncludedInPrice: false,
+  });
+  assert.equal(excluded.discountAmount, 20);
+  assert.equal(excluded.taxAmount, 28.8);
+  assert.equal(excluded.total, 208.8);
+
+  const split = computeSplitPaymentBalance({ totalDue: 250, cashTendered: 200, otherPaid: 100 });
+  assert.equal(split.paidTotal, 300);
+  assert.equal(split.remainingDue, 0);
+  assert.equal(split.changeDue, 50);
+});
+
+test('offlineSyncQueue generates Firestore-safe folios and detects network failures', () => {
+  assert.equal(deriveBranchCode('Café Bisú Centro', 'br1'), 'CB');
+  const folio = generateCollisionFreeFolio({
+    prefix: 'POS',
+    branchName: 'Café Bisú',
+    branchId: 'br1',
+    registerCode: 'C1',
+  });
+  assert.ok(folio.length >= 1 && folio.length <= 32);
+  assert.match(folio, /^[A-Z0-9-]+$/);
+  assert.equal(isLikelyNetworkError(new Error('Failed to fetch')), true);
+  assert.equal(isLikelyNetworkError(new Error('permission-denied')), false);
+});
+
+test('pacService validates RFC, CFDI 4.0 generic rules, and escapes XML safely', () => {
+  assert.equal(validateRfcMx('XAXX010101000').personType, 'generico');
+  assert.equal(validateRfcMx('GODE561231GR8').personType, 'fisica');
+  assert.equal(validateRfcMx('BADRFC').valid, false);
+
+  const badGeneric = validateCfdi40Data({
+    rfcReceptor: 'XAXX010101000',
+    razonSocial: 'PUBLICO EN GENERAL',
+    codigoPostal: '06600',
+    regimenFiscal: '612',
+    usoCfdi: 'G03',
+    formaPago: '01',
+    total: 100,
+  });
+  assert.equal(badGeneric.valid, false);
+
+  const xml = buildCfdi40Xml(
+    {
+      folio: 'FAC-1',
+      ticketFolio: 'POS-1',
+      date: '2026-12-26',
+      issuer: { rfc: 'XAXX010101000', name: 'CAFE & BISU <MX>', regimen: '616', cp: '06600' },
+      receiver: {
+        rfc: 'XAXX010101000',
+        razonSocial: 'CLIENTE "A"',
+        regimenFiscal: '616',
+        codigoPostal: '06600',
+        usoCfdi: 'S01',
+      },
+      payment: { formaPago: '01', metodoPago: 'PUE' },
+      amounts: { subtotal: 86.21, taxAmount: 13.79, total: 100, taxRatePercent: 16 },
+    },
+    '12345678-1234-4123-8123-1234567890AB',
+    '2026-12-26T12:00:00Z',
+    DEFAULT_PAC_CONFIG,
+  );
+  assert.ok(xml.includes('CAFE &amp; BISU &lt;MX&gt;'));
+  assert.ok(xml.includes('CLIENTE &quot;A&quot;'));
+  assert.ok(!xml.includes('<MX>'));
+});
+
+test('appPreferences scrubs integration secrets on both save and load', () => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+  };
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevLocal = (globalThis as { localStorage?: unknown }).localStorage;
+  (globalThis as { window?: unknown }).window = {};
+  (globalThis as { localStorage?: unknown }).localStorage = mockStorage;
+
+  try {
+    saveAppPreferences({
+      ...DEFAULT_APP_PREFERENCES,
+      pacConfig: { ...DEFAULT_APP_PREFERENCES.pacConfig, apiKey: 'sk_live_SECRET' },
+      terminalConfig: {
+        ...DEFAULT_APP_PREFERENCES.terminalConfig,
+        mercadoPagoAccessToken: 'APP_USR_SECRET',
+        clipApiKey: 'CLIP_SECRET',
+      },
+      deliveryConfig: {
+        ...DEFAULT_APP_PREFERENCES.deliveryConfig,
+        platforms: {
+          ...DEFAULT_APP_PREFERENCES.deliveryConfig.platforms,
+          uber_eats: {
+            ...DEFAULT_APP_PREFERENCES.deliveryConfig.platforms.uber_eats,
+            webhookSecret: 'WH_SECRET',
+          },
+        },
+      },
+    });
+
+    const rawSaved = store.get('bizuapp_preferences_v1') || '';
+    assert.ok(!rawSaved.includes('sk_live_SECRET'));
+    assert.ok(!rawSaved.includes('APP_USR_SECRET'));
+    assert.ok(!rawSaved.includes('CLIP_SECRET'));
+    assert.ok(!rawSaved.includes('WH_SECRET'));
+
+    const loaded = loadAppPreferences();
+    assert.equal(loaded.pacConfig.apiKey, '');
+    assert.equal(loaded.terminalConfig.mercadoPagoAccessToken, '');
+    assert.equal(loaded.terminalConfig.clipApiKey, '');
+    assert.equal(loaded.deliveryConfig.platforms.uber_eats.webhookSecret, '');
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { localStorage?: unknown }).localStorage = prevLocal;
+  }
+});
+
+test('production-bridge enforces fail-closed auth, HMAC webhooks, and server capabilities', async () => {
+  const prevToken = process.env.POSDATA_BRIDGE_TOKEN;
+  const prevWebhook = process.env.DELIVERY_WEBHOOK_SECRET;
+  const prevPac = process.env.FACTURAPI_SECRET_KEY;
+  const prevMp = process.env.MP_ACCESS_TOKEN;
+  const prevClip = process.env.CLIP_API_KEY;
+  const prevAuto = process.env.AUTOFACTURA_HMAC_SECRET;
+
+  process.env.POSDATA_BRIDGE_TOKEN = 'test-bridge-token-123';
+  delete process.env.DELIVERY_WEBHOOK_SECRET;
+  delete process.env.FACTURAPI_SECRET_KEY;
+  delete process.env.MP_ACCESS_TOKEN;
+  delete process.env.CLIP_API_KEY;
+  delete process.env.AUTOFACTURA_HMAC_SECRET;
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Health endpoint reports capability booleans
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = (await healthRes.json()) as {
+      ok: boolean;
+      capabilities: Record<string, boolean>;
+    };
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.capabilities.satPacProxyConfigured, false);
+    assert.equal(healthJson.capabilities.deliveryWebhookSecretConfigured, false);
+
+    // 2. Protected endpoints fail closed (401) without auth
+    const unauthSat = await fetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(unauthSat.status, 401);
+
+    // 3. Authenticated SAT & terminal return 503 when upstream secrets are unset
+    const authSat = await fetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-bridge-token-123',
+      },
+      body: JSON.stringify({ type: 'I' }),
+    });
+    assert.equal(authSat.status, 503);
+
+    const authTerm = await fetch(`${baseUrl}/api/terminals/payment-intent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-bridge-token-123',
+      },
+      body: JSON.stringify({ provider: 'clip', amount: 150, folio: 'POS-1', terminalSerial: 'SER1' }),
+    });
+    assert.equal(authTerm.status, 503);
+
+    // 4. Delivery webhook fails closed (503) without DELIVERY_WEBHOOK_SECRET
+    const whMissing = await fetch(`${baseUrl}/api/webhooks/delivery/uber_eats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ externalFolio: 'UE-1', total: 120 }),
+    });
+    assert.equal(whMissing.status, 503);
+
+    // 5. With secret set: invalid HMAC -> 401, valid HMAC -> 200 and recorded in events
+    process.env.DELIVERY_WEBHOOK_SECRET = 'wh-secret-xyz';
+    const rawBody = JSON.stringify({ externalFolio: 'UE-99', customerName: 'Ana', total: 225.5 });
+    const whBadSig = await fetch(`${baseUrl}/api/webhooks/delivery/uber_eats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-posdata-signature': 'badhex' },
+      body: rawBody,
+    });
+    assert.equal(whBadSig.status, 401);
+
+    const validSig = crypto.createHmac('sha256', 'wh-secret-xyz').update(rawBody).digest('hex');
+    const whOk = await fetch(`${baseUrl}/api/webhooks/delivery/uber_eats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-posdata-signature': validSig },
+      body: rawBody,
+    });
+    assert.equal(whOk.status, 200);
+
+    const eventsRes = await fetch(`${baseUrl}/api/webhooks/delivery/events`, {
+      headers: { 'X-POSData-Token': 'test-bridge-token-123' },
+    });
+    assert.equal(eventsRes.status, 200);
+    const eventsJson = (await eventsRes.json()) as { events: { externalFolio: string }[] };
+    assert.ok(eventsJson.events.some((e) => e.externalFolio === 'UE-99'));
+
+    // 6. Autofactura HMAC helper is deterministic and timingSafeEqualStr checks equality
+    const code1 = computeAutofacturaHmac('sec-1', 'POS-10', '2026-12-26', 199.5);
+    const code2 = computeAutofacturaHmac('sec-1', 'pos-10', '2026-12-26', 199.5);
+    const code3 = computeAutofacturaHmac('sec-1', 'POS-10', '2026-12-26', 200);
+    assert.equal(code1, code2);
+    assert.notEqual(code1, code3);
+    assert.match(code1, /^AF-[A-F0-9]{10}$/);
+    assert.equal(timingSafeEqualStr('abc', 'abc'), true);
+    assert.equal(timingSafeEqualStr('abc', 'abd'), false);
+    assert.equal(timingSafeEqualStr('', ''), false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.POSDATA_BRIDGE_TOKEN = prevToken;
+    process.env.DELIVERY_WEBHOOK_SECRET = prevWebhook;
+    process.env.FACTURAPI_SECRET_KEY = prevPac;
+    process.env.MP_ACCESS_TOKEN = prevMp;
+    process.env.CLIP_API_KEY = prevClip;
+    process.env.AUTOFACTURA_HMAC_SECRET = prevAuto;
+  }
+});
+
+test('firestore.rules enforces key security invariants statically', () => {
+  const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+  const content = fs.readFileSync(rulesPath, 'utf8');
+  assert.ok(!/allow\s+[^;]*:\s*if\s+true\s*;/.test(content), 'No wildcard allow if true allowed');
+  assert.ok(content.includes("request.auth.token.get('email_verified', false) == true"));
+  assert.ok(content.includes("existing().status == 'abierto'"));
+  assert.ok(content.includes("existing().status == 'timbrada'"));
+  assert.ok(content.includes('isValidModifierGroupIdList(incoming().modifierGroupIds)'));
+  assert.ok(content.includes('isValidLinkedOrderIdList(incoming().linkedOrderIds)'));
+  assert.ok(content.includes('ownsBranchOrSentinel'));
+  assert.ok(content.includes('resource == null && ownsParentCut(cutId)'));
+  assert.ok(!content.includes('\\\\-'), 'Avoid escaped hyphen inside matches() char classes');
+});

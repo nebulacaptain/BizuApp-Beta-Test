@@ -1,5 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { execFile } = require('child_process');
+const crypto = require('crypto');
 const http = require('http');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -19,14 +22,16 @@ if (IS_LOW_RAM_PC) {
   app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 }
 
-const BIZU_DIR = path.join(app.getPath('documents'), 'BizuApp');
-const TXT_DB_PATH = path.join(BIZU_DIR, 'BizuApp-BaseDeDatos.txt');
+const DATA_DIR = path.join(app.getPath('documents'), 'POSData');
+const TXT_DB_PATH = path.join(DATA_DIR, 'POSData-BaseDeDatos.txt');
+const LEGACY_TXT_DB_PATH = path.join(app.getPath('documents'), 'BizuApp', 'BizuApp-BaseDeDatos.txt');
 const WEB_DIST_DIR = path.resolve(__dirname, 'web-dist');
 const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
-// Opcion A: carga directa desde la URL publicada para recibir actualizaciones automaticas sin reinstalar el .exe
+// URL de producción (se actualiza tras desplegar Cloud Run; sobreescribible vía POSDATA_APP_URL)
 const LIVE_APP_URL =
+  process.env.POSDATA_APP_URL ||
   process.env.BIZU_APP_URL ||
-  'https://ais-pre-jeajkcjggjmxvzlpn4dx5q-657257266225.us-east1.run.app';
+  'https://posdata-bizu.cloud.run';
 const PREFERRED_PORT = 41735;
 
 const MIME_TYPES = {
@@ -53,17 +58,22 @@ let offlineFallbackUrl = null;
 let usingOfflineFallback = false;
 
 function ensureTxtDatabaseFile() {
-  if (!fs.existsSync(BIZU_DIR)) {
-    fs.mkdirSync(BIZU_DIR, { recursive: true });
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(TXT_DB_PATH)) {
+    // Migración automática sin pérdida desde instalación anterior BizuApp si existe
+    if (fs.existsSync(LEGACY_TXT_DB_PATH)) {
+      fs.copyFileSync(LEGACY_TXT_DB_PATH, TXT_DB_PATH);
+      return;
+    }
     fs.writeFileSync(
       TXT_DB_PATH,
       [
         '========================================================================',
-        '  BIZUAPP v1.0 · BASE DE DATOS EDITABLE (.TXT)',
+        '  POSDATA v1.2.0 · BASE DE DATOS EDITABLE (.TXT)',
         '========================================================================',
-        '# Archivo creado automaticamente al instalar BizuApp en Windows.',
+        '# Archivo creado automaticamente al instalar POSData en Windows.',
         '# Conectado a la misma base de datos en vivo que tu app Android (.apk).',
         '# Puedes abrirlo con Bloc de notas y sincronizar cambios desde Configuracion.',
         '',
@@ -122,7 +132,6 @@ function startBundledWebServer() {
     });
 
     server.once('error', () => {
-      // Fallback to any available loopback port if PREFERRED_PORT is busy
       server.listen(0, '127.0.0.1', () => {
         const addr = server.address();
         staticServer = server;
@@ -151,7 +160,7 @@ async function createWindow() {
     show: false,
     title: 'POSData v1.2.0 · POS y Control Operativo',
     autoHideMenuBar: true,
-    backgroundColor: '#120408',
+    backgroundColor: '#141415',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -190,7 +199,8 @@ async function createWindow() {
         host.endsWith('.google.com') ||
         host.endsWith('.googleapis.com') ||
         host.endsWith('.gstatic.com') ||
-        host.endsWith('.run.app');
+        host.endsWith('.run.app') ||
+        host.endsWith('.cloud.run');
       if (isAuthOrInternal) {
         return {
           action: 'allow',
@@ -198,7 +208,7 @@ async function createWindow() {
             autoHideMenuBar: true,
             width: 520,
             height: 680,
-            backgroundColor: '#120408',
+            backgroundColor: '#141415',
             webPreferences: {
               contextIsolation: true,
               nodeIntegration: false,
@@ -234,12 +244,10 @@ ipcMain.handle('bizu:openTxtInNotepad', async () => {
   ensureTxtDatabaseFile();
   await shell.openPath(TXT_DB_PATH);
 });
-const net = require('net');
 
 function isValidLocalPrinterHost(host) {
   if (typeof host !== 'string') return false;
   const clean = host.trim();
-  // Allow only private LAN IPv4 addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x)
   const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(clean);
   if (!ipv4Match) return false;
   const [a, b, c, d] = ipv4Match.slice(1).map(Number);
@@ -285,6 +293,133 @@ function sendTcpEscPos(host, port, buffer) {
   });
 }
 
+function buildWindowsRawSpoolScript() {
+  return [
+    'param([string]$PrinterName, [string]$FilePath)',
+    '$ErrorActionPreference = "Stop"',
+    'Add-Type -TypeDefinition @"',
+    'using System;',
+    'using System.Runtime.InteropServices;',
+    'public static class PosDataRawPrinter {',
+    '  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]',
+    '  public class DOCINFOA {',
+    '    [MarshalAs(UnmanagedType.LPStr)] public string pDocName;',
+    '    [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;',
+    '    [MarshalAs(UnmanagedType.LPStr)] public string pDataType;',
+    '  }',
+    '  [DllImport("winspool.drv", EntryPoint="OpenPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]',
+    '  public static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);',
+    '  [DllImport("winspool.drv", SetLastError=true)]',
+    '  public static extern bool ClosePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", EntryPoint="StartDocPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]',
+    '  public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In] DOCINFOA di);',
+    '  [DllImport("winspool.drv", SetLastError=true)]',
+    '  public static extern bool EndDocPrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", SetLastError=true)]',
+    '  public static extern bool StartPagePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", SetLastError=true)]',
+    '  public static extern bool EndPagePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", SetLastError=true)]',
+    '  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);',
+    '  public static void SendBytes(string printerName, byte[] bytes) {',
+    '    IntPtr hPrinter;',
+    '    if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero))',
+    '      throw new Exception("No se pudo abrir la impresora: " + printerName);',
+    '    try {',
+    '      DOCINFOA di = new DOCINFOA { pDocName = "POSData ESC/POS", pDataType = "RAW" };',
+    '      if (!StartDocPrinter(hPrinter, 1, di)) throw new Exception("StartDocPrinter fallo");',
+    '      try {',
+    '        if (!StartPagePrinter(hPrinter)) throw new Exception("StartPagePrinter fallo");',
+    '        try {',
+    '          IntPtr ptr = Marshal.AllocCoTaskMem(bytes.Length);',
+    '          try {',
+    '            Marshal.Copy(bytes, 0, ptr, bytes.Length);',
+    '            int written = 0;',
+    '            if (!WritePrinter(hPrinter, ptr, bytes.Length, out written))',
+    '              throw new Exception("WritePrinter fallo");',
+    '          } finally { Marshal.FreeCoTaskMem(ptr); }',
+    '        } finally { EndPagePrinter(hPrinter); }',
+    '      } finally { EndDocPrinter(hPrinter); }',
+    '    } finally { ClosePrinter(hPrinter); }',
+    '  }',
+    '}',
+    '"@',
+    '$raw = [System.IO.File]::ReadAllBytes($FilePath)',
+    '[PosDataRawPrinter]::SendBytes($PrinterName, $raw)',
+  ].join('\r\n');
+}
+
+function sendRawBytesToLocalPrinter(deviceName, buffer) {
+  return new Promise((resolve) => {
+    if (!buffer || buffer.length === 0) {
+      resolve({ ok: false, error: 'Sin bytes ESC/POS para enviar.' });
+      return;
+    }
+    if (buffer.length > 512000) {
+      resolve({ ok: false, error: 'Trabajo de impresión excede el límite seguro (512 KB).' });
+      return;
+    }
+
+    const cleanDevice = typeof deviceName === 'string' ? deviceName.trim() : '';
+    const token = crypto.randomBytes(6).toString('hex');
+    const tmpDataPath = path.join(os.tmpdir(), `posdata-raw-${token}.bin`);
+    const tmpScriptPath = path.join(os.tmpdir(), `posdata-spool-${token}.ps1`);
+
+    const cleanup = () => {
+      try { if (fs.existsSync(tmpDataPath)) fs.unlinkSync(tmpDataPath); } catch {}
+      try { if (fs.existsSync(tmpScriptPath)) fs.unlinkSync(tmpScriptPath); } catch {}
+    };
+
+    try {
+      fs.writeFileSync(tmpDataPath, buffer);
+    } catch (err) {
+      cleanup();
+      resolve({ ok: false, error: err?.message || 'No se pudo preparar archivo temporal RAW.' });
+      return;
+    }
+
+    if (process.platform === 'win32') {
+      if (!cleanDevice) {
+        cleanup();
+        resolve({ ok: false, error: 'Selecciona el nombre exacto de la impresora USB de Windows.' });
+        return;
+      }
+      try {
+        fs.writeFileSync(tmpScriptPath, buildWindowsRawSpoolScript(), 'utf8');
+      } catch (err) {
+        cleanup();
+        resolve({ ok: false, error: err?.message || 'No se pudo crear helper de cola Windows.' });
+        return;
+      }
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpScriptPath, '-PrinterName', cleanDevice, '-FilePath', tmpDataPath],
+        { timeout: 10000, windowsHide: true },
+        (err, _stdout, stderr) => {
+          cleanup();
+          if (err) {
+            resolve({ ok: false, error: (stderr || err.message || 'Error enviando ESC/POS RAW en Windows.').trim() });
+          } else {
+            resolve({ ok: true });
+          }
+        },
+      );
+      return;
+    }
+
+    // macOS / Linux RAW printing via CUPS lp
+    const args = cleanDevice ? ['-d', cleanDevice, '-o', 'raw', tmpDataPath] : ['-o', 'raw', tmpDataPath];
+    execFile('lp', args, { timeout: 10000 }, (err, _stdout, stderr) => {
+      cleanup();
+      if (err) {
+        resolve({ ok: false, error: (stderr || err.message || 'Error enviando ESC/POS RAW por CUPS.').trim() });
+      } else {
+        resolve({ ok: true });
+      }
+    });
+  });
+}
+
 ipcMain.handle('bizu:listPrinters', async () => {
   if (!mainWindow || mainWindow.isDestroyed()) return [];
   try {
@@ -324,10 +459,16 @@ ipcMain.handle('bizu:printEscPosTcp', async (_evt, params) => {
 });
 
 ipcMain.handle('bizu:printEscPosRaw', async (_evt, params) => {
+  const deviceName = typeof params?.deviceName === 'string' ? params.deviceName.trim() : '';
+  const b64 = typeof params?.bytesBase64 === 'string' ? params.bytesBase64 : '';
+  // True RAW ESC/POS spooling when bytes are provided and a target printer is named
+  if (b64 && deviceName) {
+    const buf = Buffer.from(b64, 'base64');
+    return sendRawBytesToLocalPrinter(deviceName, buf);
+  }
   if (!mainWindow || mainWindow.isDestroyed()) {
     return { ok: false, error: 'Ventana principal no disponible.' };
   }
-  const deviceName = typeof params?.deviceName === 'string' ? params.deviceName.trim() : '';
   return new Promise((resolve) => {
     const printOpts = {
       silent: true,
@@ -346,7 +487,10 @@ ipcMain.handle('bizu:openCashDrawer', async (_evt, params) => {
   if (params?.host) {
     return sendTcpEscPos(params.host, params.port || 9100, kickBuf);
   }
-  return { ok: false, error: 'Configura la IP LAN o impresora serial ESC/POS para abrir el cajón RJ11.' };
+  if (params?.deviceName) {
+    return sendRawBytesToLocalPrinter(params.deviceName, kickBuf);
+  }
+  return { ok: false, error: 'Configura la IP LAN o el nombre de impresora USB ESC/POS para abrir el cajón RJ11.' };
 });
 
 ipcMain.handle('bizu:getAppVersion', () => app.getVersion());

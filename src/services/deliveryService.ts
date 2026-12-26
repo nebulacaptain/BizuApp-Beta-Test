@@ -101,9 +101,12 @@ export async function createDeliveryOrder(
   const externalFolio =
     (params.externalFolio || '').trim().toUpperCase().slice(0, 32) || fallbackFolio;
 
+  const rawBranch = (params.branchId || '').trim();
+  const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(rawBranch) ? rawBranch : 'principal';
+
   const payload = {
     ownerId,
-    branchId: (params.branchId || '').trim().slice(0, 64) || 'principal',
+    branchId: cleanBranchId,
     platform: params.platform,
     externalFolio,
     customerName: (params.customerName || '').trim().slice(0, 80) || 'Cliente Delivery',

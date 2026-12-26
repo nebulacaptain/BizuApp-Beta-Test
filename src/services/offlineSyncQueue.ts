@@ -107,7 +107,7 @@ export function generateCollisionFreeFolio(params: {
 }
 
 export function isLikelyNetworkError(err: unknown): boolean {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   const msg =
     err instanceof Error
       ? `${err.name} ${err.message}`.toLowerCase()

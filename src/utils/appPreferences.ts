@@ -765,7 +765,8 @@ function sanitizePacConfig(raw: unknown): PacIntegrationConfig {
   return {
     provider: p.provider === 'finkok' ? 'finkok' : 'facturapi',
     sandboxMode: cleanBool(p.sandboxMode, d.sandboxMode),
-    apiKey: cleanStr(p.apiKey, d.apiKey, 160).trim(),
+    // Never persist or reload secret API keys from browser localStorage; configure FACTURAPI_SECRET_KEY on server.
+    apiKey: '',
     enableTicketSelfInvoiceQr: cleanBool(p.enableTicketSelfInvoiceQr, d.enableTicketSelfInvoiceQr),
     publicPortalBaseUrl: cleanStr(p.publicPortalBaseUrl, d.publicPortalBaseUrl, 200).trim(),
     defaultProductKeySat:
@@ -787,10 +788,12 @@ function sanitizeTerminalConfig(raw: unknown): PaymentTerminalConfig {
       : d.defaultProvider,
     sandboxMode: cleanBool(t.sandboxMode, d.sandboxMode),
     mercadoPagoEnabled: cleanBool(t.mercadoPagoEnabled, d.mercadoPagoEnabled),
-    mercadoPagoAccessToken: cleanStr(t.mercadoPagoAccessToken, d.mercadoPagoAccessToken, 180).trim(),
+    // Secrets live strictly on the backend (MP_ACCESS_TOKEN).
+    mercadoPagoAccessToken: '',
     mercadoPagoDeviceId: cleanStr(t.mercadoPagoDeviceId, d.mercadoPagoDeviceId, 80).trim(),
     clipEnabled: cleanBool(t.clipEnabled, d.clipEnabled),
-    clipApiKey: cleanStr(t.clipApiKey, d.clipApiKey, 180).trim(),
+    // Secrets live strictly on the backend (CLIP_API_KEY).
+    clipApiKey: '',
     clipTerminalSerial: cleanStr(t.clipTerminalSerial, d.clipTerminalSerial, 80).trim(),
   };
 }
@@ -820,7 +823,8 @@ function sanitizeDeliveryConfig(raw: unknown): DeliveryIntegrationConfig {
           ? Math.round(comm * 100) / 100
           : d.platforms[plat].commissionPercent,
       storeId: cleanStr(obj.storeId, '', 80).trim(),
-      webhookSecret: cleanStr(obj.webhookSecret, '', 140).trim(),
+      // Secrets live strictly on the backend (DELIVERY_WEBHOOK_SECRET).
+      webhookSecret: '',
     };
   });
   return {
@@ -1168,7 +1172,24 @@ export function sanitizeQuoteImageCustomization(
 
 export function saveAppPreferences(prefs: AppPreferences): void {
   try {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    const safePrefs: AppPreferences = {
+      ...prefs,
+      pacConfig: { ...prefs.pacConfig, apiKey: '' },
+      terminalConfig: {
+        ...prefs.terminalConfig,
+        mercadoPagoAccessToken: '',
+        clipApiKey: '',
+      },
+      deliveryConfig: {
+        ...prefs.deliveryConfig,
+        platforms: {
+          uber_eats: { ...prefs.deliveryConfig.platforms.uber_eats, webhookSecret: '' },
+          rappi: { ...prefs.deliveryConfig.platforms.rappi, webhookSecret: '' },
+          didi_food: { ...prefs.deliveryConfig.platforms.didi_food, webhookSecret: '' },
+        },
+      },
+    };
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(safePrefs));
   } catch {
     // ignore storage errors
   }

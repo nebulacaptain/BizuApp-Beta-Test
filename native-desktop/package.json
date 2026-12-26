@@ -1,7 +1,7 @@
 {
   "name": "posdata-windows",
   "version": "1.2.0",
-  "description": "POSData v1.2.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica silenciosa ESC/POS y respaldo local)",
+  "description": "POSData v1.2.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -12,8 +12,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.cafebizu.bizuapp",
-    "productName": "BizuApp - Cafe Bizu",
+    "appId": "com.posdata.app",
+    "productName": "POSData",
     "directories": {
       "output": "dist-win",
       "buildResources": "build"
@@ -35,11 +35,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "BizuApp - Cafe Bizu",
-      "artifactName": "BizuApp-Setup.exe"
+      "shortcutName": "POSData",
+      "artifactName": "POSData-Setup.exe"
     },
     "portable": {
-      "artifactName": "BizuApp-Portable.exe"
+      "artifactName": "POSData-Portable.exe"
     }
   }
 }

@@ -168,18 +168,25 @@ export function IntegrationsSettingsPanel({
             </select>
           </label>
 
-          <label className="space-y-1 sm:col-span-2">
-            <span className="text-xs font-semibold text-[var(--text-secondary)]">
-              API Key Facturapi (Live / Test Secret Key)
+          <div className="sm:col-span-2 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex flex-col justify-center gap-1">
+            <span className="text-[11px] font-bold text-[var(--text-primary)]">
+              Llave secreta en servidor (FACTURAPI_SECRET_KEY)
             </span>
-            <input
-              type="password"
-              value={preferences.pacConfig.apiKey}
-              onChange={(e) => updatePac({ apiKey: e.target.value })}
-              placeholder="sk_test_... o sk_live_..."
-              className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
-            />
-          </label>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Por seguridad, la llave privada del PAC ya no se guarda en el navegador.{' '}
+              <strong
+                className={
+                  bridgeHealth?.capabilities?.satPacProxyConfigured
+                    ? 'text-[var(--status-ok)]'
+                    : 'text-[var(--accent-secondary)]'
+                }
+              >
+                {bridgeHealth?.capabilities?.satPacProxyConfigured
+                  ? 'Configurada en servidor ✓'
+                  : 'Pendiente en entorno del servidor'}
+              </strong>
+            </span>
+          </div>
         </div>
 
         {/* Emisor fiscal */}
@@ -331,13 +338,18 @@ export function IntegrationsSettingsPanel({
                 Point Integration API
               </span>
             </div>
-            <input
-              type="password"
-              value={preferences.terminalConfig.mercadoPagoAccessToken}
-              onChange={(e) => updateTerminal({ mercadoPagoAccessToken: e.target.value })}
-              placeholder="Access Token (APP_USR-...)"
-              className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
-            />
+            <div className="text-[11px] text-[var(--text-muted)] px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)]/50 border border-[var(--border-subtle)]">
+              Token privado en servidor: <code>MP_ACCESS_TOKEN</code>{' '}
+              <strong
+                className={
+                  bridgeHealth?.capabilities?.mpTerminalConfigured
+                    ? 'text-[var(--status-ok)]'
+                    : 'text-[var(--accent-secondary)]'
+                }
+              >
+                {bridgeHealth?.capabilities?.mpTerminalConfigured ? '✓ Listo' : '· Pendiente'}
+              </strong>
+            </div>
             <input
               type="text"
               value={preferences.terminalConfig.mercadoPagoDeviceId}
@@ -355,13 +367,18 @@ export function IntegrationsSettingsPanel({
                 Clip Payment Request API
               </span>
             </div>
-            <input
-              type="password"
-              value={preferences.terminalConfig.clipApiKey}
-              onChange={(e) => updateTerminal({ clipApiKey: e.target.value })}
-              placeholder="Clip API Key / Auth Header"
-              className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
-            />
+            <div className="text-[11px] text-[var(--text-muted)] px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)]/50 border border-[var(--border-subtle)]">
+              Llave privada en servidor: <code>CLIP_API_KEY</code>{' '}
+              <strong
+                className={
+                  bridgeHealth?.capabilities?.clipTerminalConfigured
+                    ? 'text-[var(--status-ok)]'
+                    : 'text-[var(--accent-secondary)]'
+                }
+              >
+                {bridgeHealth?.capabilities?.clipTerminalConfigured ? '✓ Listo' : '· Pendiente'}
+              </strong>
+            </div>
             <input
               type="text"
               value={preferences.terminalConfig.clipTerminalSerial}
@@ -484,13 +501,20 @@ export function IntegrationsSettingsPanel({
                   placeholder={`Store ID ${meta.shortLabel}`}
                   className="bizu-input w-full px-2.5 py-1.5 text-xs font-mono-num rounded-md"
                 />
-                <input
-                  type="password"
-                  value={cfg.webhookSecret}
-                  onChange={(e) => updateDeliveryPlatform(p, { webhookSecret: e.target.value })}
-                  placeholder="Webhook Secret / API Key"
-                  className="bizu-input w-full px-2.5 py-1.5 text-xs font-mono-num rounded-md"
-                />
+                <div className="text-[10px] text-[var(--text-muted)] px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)]/50 border border-[var(--border-subtle)]">
+                  Firma HMAC en servidor: <code>DELIVERY_WEBHOOK_SECRET</code>{' '}
+                  <strong
+                    className={
+                      bridgeHealth?.capabilities?.deliveryWebhookSecretConfigured
+                        ? 'text-[var(--status-ok)]'
+                        : 'text-[var(--accent-secondary)]'
+                    }
+                  >
+                    {bridgeHealth?.capabilities?.deliveryWebhookSecretConfigured
+                      ? '✓ Activa'
+                      : '· Pendiente'}
+                  </strong>
+                </div>
               </div>
             );
           })}
@@ -541,7 +565,7 @@ export function IntegrationsSettingsPanel({
               type="password"
               value={bridgeConfig.authToken}
               onChange={(e) => updateBridge({ authToken: e.target.value })}
-              placeholder="Opcional en localhost"
+              placeholder="Obligatorio si no usas sesión Firebase"
               className="bizu-input w-full px-3 py-2 text-xs font-mono-num rounded-lg"
             />
           </div>
@@ -561,8 +585,8 @@ export function IntegrationsSettingsPanel({
           <div>
             <strong>Modo detectado:</strong>{' '}
             {hasElectronDesktopBridge()
-              ? 'Escritorio nativo Electron (impresión silenciosa y TCP LAN integrados).'
-              : 'Navegador web / PWA (usa el puente local npm run bridge o compila native-desktop para impresión directa).'}
+              ? 'Escritorio nativo Electron (impresión ESC/POS RAW USB y TCP LAN integrados).'
+              : 'Navegador web / PWA (consume /api/* del servidor seguro o el puente local npm run bridge).'}
           </div>
           {bridgeHealth && (
             <div
@@ -573,7 +597,7 @@ export function IntegrationsSettingsPanel({
               }
             >
               {bridgeHealth.ok
-                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Puente HTTP v${bridgeHealth.version || '1.2.0'}`}) · ESC/POS LAN y cajón listos.`
+                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Servidor HTTP v${bridgeHealth.version || '1.2.0'}`}) · SAT: ${bridgeHealth.capabilities?.satPacProxyConfigured ? 'OK' : 'Pendiente'}, Terminales: ${bridgeHealth.capabilities?.terminalProxyConfigured ? 'OK' : 'Pendiente'}, Delivery HMAC: ${bridgeHealth.capabilities?.deliveryWebhookSecretConfigured ? 'OK' : 'Pendiente'}.`
                 : bridgeHealth.error}
             </div>
           )}

@@ -90,7 +90,11 @@ import {
   writeTxtToHandle,
   type WritableTxtFileHandle,
 } from '../utils/txtDatabase';
-import { resolvePublicAppUrl } from '../utils/installerKit';
+import {
+  buildAndDownloadAndroidKit,
+  buildAndDownloadWindowsKit,
+  resolvePublicAppUrl,
+} from '../utils/installerKit';
 import {
   connectEscPosSerialPrinter,
   disconnectEscPosSerialPrinter,
@@ -2393,14 +2397,24 @@ export function SettingsView({
                     <code>POSData-Setup.exe</code> / <code>POSData-Portable.exe</code> con impresión térmica silenciosa y cajón RJ11.
                   </p>
                 </div>
-                <a
-                  href="/BizuApp-Windows-Instalador.zip"
-                  download="POSData-Windows-Instalador.zip"
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-95 transition-opacity"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = buildAndDownloadWindowsKit({
+                      appUrl: window.location.origin,
+                      branchId: activeBranch?.id ?? null,
+                      branchName: activeBranch?.name ?? null,
+                      businessName: preferences.businessName,
+                      accountEmail: userEmail,
+                    });
+                    setZipErr(null);
+                    setBackupMsg(`Descargado ${name}`);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-95 transition-opacity cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   Descargar Windows (.zip)
-                </a>
+                </button>
               </div>
 
               <div className="p-4 rounded-xl bizu-subtle flex flex-col justify-between gap-3">
@@ -2413,14 +2427,24 @@ export function SettingsView({
                     Incluye el proyecto Capacitor para generar <code>POSData-Android.apk</code> en 1 clic (local o GitHub Actions) y lanzador directo para instalar en Chrome Android.
                   </p>
                 </div>
-                <a
-                  href="/BizuApp-Android-APK-Kit.zip"
-                  download="POSData-Android-APK-Kit.zip"
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary-border)] text-[var(--accent-secondary)] hover:brightness-110 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = buildAndDownloadAndroidKit({
+                      appUrl: window.location.origin,
+                      branchId: activeBranch?.id ?? null,
+                      branchName: activeBranch?.name ?? null,
+                      businessName: preferences.businessName,
+                      accountEmail: userEmail,
+                    });
+                    setZipErr(null);
+                    setBackupMsg(`Descargado ${name}`);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary-border)] text-[var(--accent-secondary)] hover:brightness-110 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   Descargar Android APK Kit (.zip)
-                </a>
+                </button>
               </div>
 
               <div className="p-4 rounded-xl bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary-border)] space-y-2.5">

@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('bizuDesktop', {
+const desktopApi = {
   isDesktop: true,
   getTxtDbPath: () => ipcRenderer.invoke('bizu:getTxtDbPath'),
   readTxtDb: () => ipcRenderer.invoke('bizu:readTxtDb'),
@@ -14,4 +14,8 @@ contextBridge.exposeInMainWorld('bizuDesktop', {
   getAppVersion: () => ipcRenderer.invoke('bizu:getAppVersion'),
   getLiveUrl: () => ipcRenderer.invoke('bizu:getLiveUrl'),
   reloadClean: () => ipcRenderer.invoke('bizu:reloadClean'),
-});
+};
+
+contextBridge.exposeInMainWorld('posdataDesktop', desktopApi);
+// Backward-compatible alias for older renderer references
+contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);

@@ -335,6 +335,14 @@
           "maxLength": 6000,
           "description": "JSON compacto con detalle de productos, modificadores, descuento y pago cuando la venta proviene del Punto de Venta."
         },
+        "reopenedCount": {
+          "type": "number"
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -987,10 +995,10 @@
         "folio": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
         "ticketFolio": { "type": "string", "maxLength": 32 },
         "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-        "rfcReceptor": { "type": "string", "minLength": 12, "maxLength": 16 },
+        "rfcReceptor": { "type": "string", "minLength": 12, "maxLength": 13 },
         "razonSocial": { "type": "string", "minLength": 1, "maxLength": 120 },
         "regimenFiscal": { "type": "string", "minLength": 3, "maxLength": 10 },
-        "codigoPostal": { "type": "string", "minLength": 5, "maxLength": 10 },
+        "codigoPostal": { "type": "string", "minLength": 5, "maxLength": 5 },
         "usoCfdi": { "type": "string", "minLength": 3, "maxLength": 10 },
         "formaPago": { "type": "string", "minLength": 2, "maxLength": 10 },
         "metodoPago": { "type": "string", "enum": ["PUE", "PPD"] },

@@ -86,6 +86,7 @@ import {
   nextOrderFolio,
   roundMoney,
 } from '../utils/calculations';
+import { buildCartLineSignature, calcCartTaxAndTotal } from '../utils/posCartCalculations';
 import { buildWhatsAppUrl, formatSaleTicketWhatsApp } from '../utils/whatsappShare';
 import { ProductCatalogView } from './ProductCatalogView';
 import type { CustomerReceiptData } from './CustomerSaleTicket';
@@ -322,11 +323,7 @@ function buildCartSignature(
   course?: ServiceCourse,
   seatNumber?: number,
 ): string {
-  const modKey = modifiers
-    .map((m) => `${m.groupName}:${m.optionName}`)
-    .sort()
-    .join('|');
-  return `${productId}__${modKey}__${note.trim().toLowerCase()}__${course ?? '1er_tiempo'}__s${seatNumber ?? 1}`;
+  return buildCartLineSignature(productId, modifiers, note, course, seatNumber);
 }
 
 function calcTaxAndTotal(
@@ -335,25 +332,12 @@ function calcTaxAndTotal(
   discountVal: number,
   preferences: AppPreferences,
 ) {
-  let discountAmount = 0;
-  if (discountType === 'percent' && subtotal > 0) {
-    discountAmount = roundMoney((subtotal * Math.min(100, Math.max(0, discountVal))) / 100);
-  } else if (discountType === 'amount' && subtotal > 0) {
-    discountAmount = roundMoney(Math.min(subtotal, Math.max(0, discountVal)));
-  }
-  const afterDiscount = roundMoney(Math.max(0, subtotal - discountAmount));
-  let taxAmount = 0;
-  let total = afterDiscount;
-  if (preferences.taxEnabled && preferences.taxRatePercent > 0 && afterDiscount > 0) {
-    const rate = preferences.taxRatePercent / 100;
-    if (preferences.taxIncludedInPrice) {
-      taxAmount = roundMoney(afterDiscount - afterDiscount / (1 + rate));
-      total = afterDiscount;
-    } else {
-      taxAmount = roundMoney(afterDiscount * rate);
-      total = roundMoney(afterDiscount + taxAmount);
-    }
-  }
+  const { discountAmount, taxAmount, total } = calcCartTaxAndTotal(
+    subtotal,
+    discountType,
+    discountVal,
+    preferences,
+  );
   return { discountAmount, taxAmount, total };
 }
 

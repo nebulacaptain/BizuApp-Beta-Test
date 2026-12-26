@@ -16,6 +16,7 @@ import {
   type PacIntegrationConfig,
 } from '../types/bizu';
 import {
+  buildCfdi40Xml,
   buildCfdiPrintableHtml,
   generateSelfInvoiceCode,
   stampCfdiInvoice,
@@ -23,6 +24,7 @@ import {
   validateCfdi40Data,
   type CfdiStampResponse,
 } from '../services/pacService';
+import { stampAutofacturaViaServer } from '../utils/productionBridge';
 import { DEFAULT_PAC_CONFIG } from '../utils/appPreferences';
 import { formatCurrency, getTodayIsoDate } from '../utils/calculations';
 
@@ -137,17 +139,13 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
     setBusy(true);
     try {
       const invoiceFolio = `AF-${ticketFolio.replace(/[^A-Z0-9]/g, '').slice(0, 12) || '001'}`;
-      const stamped = await stampCfdiInvoice(
-        {
-          folio: invoiceFolio,
+      let stamped: CfdiStampResponse;
+      if (!effectivePac.sandboxMode) {
+        const serverRes = await stampAutofacturaViaServer({
           ticketFolio: ticketFolio.trim(),
           date: ticketDate || getTodayIsoDate(),
-          issuer: {
-            rfc: initialParams.irfc || 'XAXX010101000',
-            name: initialParams.iname || initialParams.biz || 'NEGOCIO EMISOR',
-            regimen: initialParams.ireg || '626',
-            cp: initialParams.icp || '06600',
-          },
+          total: numericTotal,
+          verificationCode: verificationCode.trim().toUpperCase(),
           receiver: {
             rfc: rfcReceptor.trim().toUpperCase(),
             razonSocial: razonSocial.trim().toUpperCase(),
@@ -160,15 +158,94 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
             formaPago,
             metodoPago: 'PUE',
           },
-          amounts: {
-            subtotal,
-            taxAmount,
-            total: numericTotal,
-            taxRatePercent: 16,
+          productKeySat: effectivePac.defaultProductKeySat,
+          unitKeySat: effectivePac.defaultUnitKeySat,
+          taxRatePercent: 16,
+        });
+        if (!serverRes.ok || !serverRes.data?.uuid) {
+          throw new Error(
+            serverRes.error ||
+              'El servidor de autofactura no pudo timbrar el CFDI. Verifica tu código de ticket o el entorno SAT del servidor.',
+          );
+        }
+        const stampedAtIso = new Date().toISOString();
+        stamped = {
+          ok: true,
+          mode: 'production',
+          provider: 'facturapi',
+          uuid: serverRes.data.uuid,
+          pacInvoiceId: serverRes.data.id || serverRes.data.uuid,
+          stampedAtIso,
+          xmlContent: buildCfdi40Xml(
+            {
+              folio: invoiceFolio,
+              ticketFolio: ticketFolio.trim(),
+              date: ticketDate || getTodayIsoDate(),
+              issuer: {
+                rfc: initialParams.irfc || 'XAXX010101000',
+                name: initialParams.iname || initialParams.biz || 'NEGOCIO EMISOR',
+                regimen: initialParams.ireg || '626',
+                cp: initialParams.icp || '06600',
+              },
+              receiver: {
+                rfc: rfcReceptor.trim().toUpperCase(),
+                razonSocial: razonSocial.trim().toUpperCase(),
+                regimenFiscal,
+                codigoPostal: codigoPostal.trim(),
+                usoCfdi,
+                email: email.trim(),
+              },
+              payment: {
+                formaPago,
+                metodoPago: 'PUE',
+              },
+              amounts: {
+                subtotal,
+                taxAmount,
+                total: numericTotal,
+                taxRatePercent: 16,
+              },
+            },
+            serverRes.data.uuid,
+            stampedAtIso,
+            effectivePac,
+          ),
+          message: `CFDI 4.0 timbrado en servidor · UUID ${serverRes.data.uuid}`,
+        };
+      } else {
+        stamped = await stampCfdiInvoice(
+          {
+            folio: invoiceFolio,
+            ticketFolio: ticketFolio.trim(),
+            date: ticketDate || getTodayIsoDate(),
+            issuer: {
+              rfc: initialParams.irfc || 'XAXX010101000',
+              name: initialParams.iname || initialParams.biz || 'NEGOCIO EMISOR',
+              regimen: initialParams.ireg || '626',
+              cp: initialParams.icp || '06600',
+            },
+            receiver: {
+              rfc: rfcReceptor.trim().toUpperCase(),
+              razonSocial: razonSocial.trim().toUpperCase(),
+              regimenFiscal,
+              codigoPostal: codigoPostal.trim(),
+              usoCfdi,
+              email: email.trim(),
+            },
+            payment: {
+              formaPago,
+              metodoPago: 'PUE',
+            },
+            amounts: {
+              subtotal,
+              taxAmount,
+              total: numericTotal,
+              taxRatePercent: 16,
+            },
           },
-        },
-        effectivePac,
-      );
+          effectivePac,
+        );
+      }
       setResult(stamped);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo timbrar la factura.');
