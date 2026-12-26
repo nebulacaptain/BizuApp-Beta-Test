@@ -152,8 +152,8 @@ jobs:
                 <li>Toca <strong>Compartir</strong> (cuadro con flecha hacia arriba abajo).</li>
                 <li>Elige <strong>Agregar a pantalla de inicio</strong> &rarr; <strong>Agregar</strong>.</li>
               </ol>
-              <a class="btn" href="https://posdata-100798445667.us-east1.run.app">Abrir POSData v1.2.0 en Safari</a>
-              <p style="margin-top:14px;font-size:12px;">URL: <code>https://posdata-100798445667.us-east1.run.app</code></p>
+              <a class="btn" href="https://posdata-bizu.cloud.run">Abrir POSData v1.2.0 en Safari</a>
+              <p style="margin-top:14px;font-size:12px;">URL: <code>https://posdata-bizu.cloud.run</code></p>
             </div>
           </body>
           </html>

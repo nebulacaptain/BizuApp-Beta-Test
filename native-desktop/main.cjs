@@ -31,7 +31,7 @@ const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
 const LIVE_APP_URL =
   process.env.POSDATA_APP_URL ||
   process.env.BIZU_APP_URL ||
-  'https://posdata-100798445667.us-east1.run.app';
+  'https://posdata-bizu.cloud.run';
 const PREFERRED_PORT = 41735;
 
 const MIME_TYPES = {

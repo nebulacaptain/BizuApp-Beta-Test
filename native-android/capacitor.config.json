@@ -3,7 +3,7 @@
   "appName": "POSData",
   "webDir": "www",
   "server": {
-    "url": "https://posdata-100798445667.us-east1.run.app",
+    "url": "https://posdata-bizu.cloud.run",
     "androidScheme": "https",
     "cleartext": false,
     "allowNavigation": [
