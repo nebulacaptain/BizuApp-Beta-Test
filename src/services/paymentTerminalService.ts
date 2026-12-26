@@ -1,4 +1,5 @@
 import type { PaymentTerminalConfig, TerminalProvider } from '../types/bizu';
+import { dispatchTerminalPaymentViaBridge } from '../utils/productionBridge';
 
 export type TerminalStage =
   | 'idle'
@@ -37,8 +38,8 @@ function randomDigits(len: number): string {
 
 /**
  * Dispatches an exact card charge amount to Mercado Pago Point or Clip Terminal.
- * - Production mode uses official REST endpoints when sandboxMode is OFF and credentials are configured.
- * - Sandbox mode simulates realistic terminal handshakes (sending -> waiting card -> approved) with auth code.
+ * - Production mode always routes through /api/terminals/payment-intent so API secrets stay server-side.
+ * - Sandbox mode simulates terminal handshakes (sending -> waiting card -> approved) with auth code.
  */
 export async function dispatchTerminalPayment(
   req: TerminalChargeRequest,
@@ -52,106 +53,36 @@ export async function dispatchTerminalPayment(
 
   const providerLabel = req.provider === 'mercado_pago_point' ? 'MP Point' : 'Clip';
 
-  // Production REST call for Mercado Pago Point
-  if (
-    !config.sandboxMode &&
-    req.provider === 'mercado_pago_point' &&
-    config.mercadoPagoAccessToken.trim() &&
-    config.mercadoPagoDeviceId.trim()
-  ) {
-    onStageChange?.('sending', `Enviando $${amount.toFixed(2)} a terminal Mercado Pago Point...`);
-    const url = `https://api.mercadopago.com/point/integration-api/devices/${encodeURIComponent(
-      config.mercadoPagoDeviceId.trim(),
-    )}/payment-intents`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.mercadoPagoAccessToken.trim()}`,
-      },
-      body: JSON.stringify({
-        amount: Math.round(amount * 100), // MP Point expects amount in cents
-        description: req.description.slice(0, 80) || `Venta ${req.folio}`,
-        additional_info: {
-          external_reference: req.folio,
-          print_on_terminal: true,
-        },
-      }),
+  if (!config.sandboxMode) {
+    onStageChange?.('sending', `Enviando $${amount.toFixed(2)} a terminal ${providerLabel} vía servidor...`);
+    const bridgeRes = await dispatchTerminalPaymentViaBridge({
+      provider: req.provider,
+      amount,
+      folio: req.folio,
+      description: req.description,
+      ...(req.provider === 'mercado_pago_point'
+        ? { deviceId: config.mercadoPagoDeviceId.trim() }
+        : { terminalSerial: config.clipTerminalSerial.trim() }),
     });
-
-    const data = (await response.json()) as { id?: string; message?: string };
-    if (!response.ok || !data.id) {
+    if (!bridgeRes.ok) {
       throw new Error(
-        data.message || `Mercado Pago Point respondió HTTP ${response.status}. Revisa Token y Device ID.`,
+        bridgeRes.error ||
+          `No se pudo procesar el cobro con ${providerLabel}. Verifica las llaves en el servidor o activa Modo Sandbox.`,
       );
     }
-
-    onStageChange?.('waiting_card', 'Esperando tarjeta / NIP en Mercado Pago Point...');
-    await new Promise((r) => window.setTimeout(r, 900));
-    const authCode = data.id.slice(-6).toUpperCase();
+    const authCode = (bridgeRes.authorizationCode || 'OK').toUpperCase();
+    const ref = bridgeRes.terminalReference || authCode;
     onStageChange?.('approved', `Pago aprobado · Auth ${authCode}`);
-
     return {
       approved: true,
       mode: 'production',
-      provider: 'mercado_pago_point',
+      provider: req.provider,
       authorizationCode: authCode,
-      terminalReference: data.id,
+      terminalReference: ref,
       cardBrand: 'TARJETA',
       cardLast4: '****',
-      detailLabel: `MP Point · Auth ${authCode}`,
-      message: `Cobro enviado y confirmado en Mercado Pago Point (${authCode}).`,
-    };
-  }
-
-  // Production REST call for Clip Terminal
-  if (
-    !config.sandboxMode &&
-    req.provider === 'clip' &&
-    config.clipApiKey.trim() &&
-    config.clipTerminalSerial.trim()
-  ) {
-    onStageChange?.('sending', `Enviando $${amount.toFixed(2)} a terminal Clip (${config.clipTerminalSerial})...`);
-    const response = await fetch('https://api-gw.payclip.com/paymentrequest', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': config.clipApiKey.trim(),
-      },
-      body: JSON.stringify({
-        amount,
-        assigned_user: config.clipTerminalSerial.trim(),
-        reference: req.folio,
-        message: req.description.slice(0, 60) || `Venta ${req.folio}`,
-      }),
-    });
-
-    const data = (await response.json()) as {
-      payment_request_id?: string;
-      receipt_no?: string;
-      message?: string;
-    };
-    if (!response.ok) {
-      throw new Error(
-        data.message || `Clip API respondió HTTP ${response.status}. Verifica API Key y Serial.`,
-      );
-    }
-
-    onStageChange?.('waiting_card', 'Esperando confirmación en terminal Clip...');
-    await new Promise((r) => window.setTimeout(r, 900));
-    const authCode = (data.receipt_no || data.payment_request_id || randomDigits(6)).slice(-6).toUpperCase();
-    onStageChange?.('approved', `Pago aprobado · Auth ${authCode}`);
-
-    return {
-      approved: true,
-      mode: 'production',
-      provider: 'clip',
-      authorizationCode: authCode,
-      terminalReference: data.payment_request_id || authCode,
-      cardBrand: 'TARJETA',
-      cardLast4: '****',
-      detailLabel: `Clip · Auth ${authCode}`,
-      message: `Cobro enviado y confirmado en terminal Clip (${authCode}).`,
+      detailLabel: `${providerLabel} · Auth ${authCode}`,
+      message: `Cobro enviado y confirmado vía servidor en ${providerLabel} (${authCode}).`,
     };
   }
 

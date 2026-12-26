@@ -1,7 +1,7 @@
 {
-  "name": "bizuapp-android",
-  "version": "1.0.0",
-  "description": "BizuApp - Corte de Caja Diario Cafe Bizu (APK Android vinculado en vivo con Windows)",
+  "name": "posdata-android",
+  "version": "1.2.0",
+  "description": "POSData - Punto de Venta y Control de Caja Café Bisú (APK Android vinculado en vivo con Windows)",
   "scripts": {
     "init:android": "npx cap add android",
     "sync:android": "npx cap sync android",

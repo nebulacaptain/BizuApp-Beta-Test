@@ -255,12 +255,17 @@ const NAV_ITEMS: { id: WorkspaceSectionId; label: string }[] = [
   { id: 'config', label: 'Configuración' },
 ];
 
-const THEME_STORAGE_KEY = 'bizuapp_theme_v2';
-const TICKET_WIDTH_KEY = 'bizuapp_ticket_width';
-const TICKET_EXPENSES_KEY = 'bizuapp_ticket_expenses';
-const BG_IMAGE_KEY = 'bizuapp_bg_image';
-const BG_OPACITY_KEY = 'bizuapp_bg_opacity';
-const UNLOCKED_BRANCH_PREFIX = 'bizuapp_unlocked_branch_';
+import {
+  BG_IMAGE_KEY,
+  BG_OPACITY_KEY,
+  THEME_STORAGE_KEY,
+  TICKET_EXPENSES_KEY,
+  TICKET_WIDTH_KEY,
+  UNLOCKED_BRANCH_PREFIX,
+  readStoredBoolean,
+  readStoredClampedNumber,
+  readStoredTheme,
+} from './utils/appBootstrapHelpers';
 
 function readInitialLinkedBranchId(): string | null {
   try {
@@ -273,14 +278,10 @@ function readInitialLinkedBranchId(): string | null {
   return null;
 }
 
+const VALID_THEME_IDS: ThemeId[] = THEME_PRESETS.map((p) => p.id);
+
 function loadInitialTheme(): ThemeId {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeId | null;
-    if (saved && THEME_PRESETS.some((p) => p.id === saved)) return saved;
-  } catch {
-    // ignore storage errors
-  }
-  return 'cyberpunk';
+  return readStoredTheme(VALID_THEME_IDS, 'cyberpunk');
 }
 
 function loadInitialBgImage(): string | null {
@@ -292,13 +293,7 @@ function loadInitialBgImage(): string | null {
 }
 
 function loadInitialBgOpacity(): number {
-  try {
-    const raw = parseFloat(localStorage.getItem(BG_OPACITY_KEY) || '');
-    if (Number.isFinite(raw) && raw >= 0.05 && raw <= 0.65) return raw;
-  } catch {
-    // ignore
-  }
-  return 0.22;
+  return readStoredClampedNumber(BG_OPACITY_KEY, 0.05, 0.65, 0.22);
 }
 
 function loadInitialTicketWidth(): TicketWidth {
@@ -312,13 +307,7 @@ function loadInitialTicketWidth(): TicketWidth {
 }
 
 function loadInitialIncludeExpenses(): boolean {
-  try {
-    const saved = localStorage.getItem(TICKET_EXPENSES_KEY);
-    if (saved === 'false') return false;
-  } catch {
-    // ignore
-  }
-  return true;
+  return readStoredBoolean(TICKET_EXPENSES_KEY, true);
 }
 
 export default function App() {
@@ -3380,19 +3369,36 @@ export default function App() {
                         date: activeCut.date,
                         time: params.time,
                       };
-                      const [{ lowStockAlerts }, { lowStockAlerts: recipeLowAlerts }] =
-                        await Promise.all([
-                          bizuService.decrementProductsStockBatch(
-                            products,
-                            params.soldItemsForStock,
-                            kardexCtx,
-                          ),
-                          extService.deductRecipeIngredientsOnSale(
-                            products,
-                            params.soldItemsForStock,
-                            kardexCtx,
-                          ),
-                        ]);
+                      const { lowStockAlerts } = await bizuService.decrementProductsStockBatch(
+                        products,
+                        params.soldItemsForStock,
+                        kardexCtx,
+                      );
+                      const directSoldQty = new Map<string, number>();
+                      for (const it of params.soldItemsForStock) {
+                        if (!it.productId || !Number.isFinite(it.qty) || it.qty <= 0) continue;
+                        directSoldQty.set(it.productId, (directSoldQty.get(it.productId) ?? 0) + it.qty);
+                      }
+                      const productsForRecipes = products.map((p) => {
+                        const rawSold = directSoldQty.get(p.id);
+                        if (!p.trackStock || !rawSold) return p;
+                        const cleanDelta = roundMoney(-rawSold);
+                        if (Math.abs(cleanDelta) < 0.01) return p;
+                        const cur =
+                          typeof p.stock === 'number' && Number.isFinite(p.stock)
+                            ? roundMoney(p.stock)
+                            : 0;
+                        return {
+                          ...p,
+                          stock: Math.max(-100000, Math.min(1000000, roundMoney(cur + cleanDelta))),
+                        };
+                      });
+                      const { lowStockAlerts: recipeLowAlerts } =
+                        await extService.deductRecipeIngredientsOnSale(
+                          productsForRecipes,
+                          params.soldItemsForStock,
+                          kardexCtx,
+                        );
                       for (const low of [...lowStockAlerts, ...recipeLowAlerts]) {
                         notifyOtherDevices(
                           'inventory',

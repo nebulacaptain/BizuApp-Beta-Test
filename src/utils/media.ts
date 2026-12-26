@@ -70,9 +70,21 @@ export async function compressImageFile(file: File): Promise<ProcessedAttachment
 /**
  * Reads an attached document (PDF, image, text) and enforces blueprint size limit.
  */
+const ALLOWED_DOC_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+]);
+
 export async function processDocumentFile(file: File): Promise<ProcessedAttachment> {
   if (file.type.startsWith('image/')) {
     return compressImageFile(file);
+  }
+  const normalizedMime = (file.type || '').toLowerCase().trim();
+  if (!ALLOWED_DOC_MIME_TYPES.has(normalizedMime)) {
+    throw new Error('Formato no permitido. Adjunta una imagen (JPG/PNG/WebP), PDF o archivo de texto.');
   }
 
   const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -90,7 +102,7 @@ export async function processDocumentFile(file: File): Promise<ProcessedAttachme
 
   return {
     fileName: file.name.slice(0, LIMITS.FILE_NAME_MAX) || 'documento',
-    mimeType: (file.type || 'application/octet-stream').slice(0, LIMITS.MIME_MAX),
+    mimeType: normalizedMime.slice(0, LIMITS.MIME_MAX),
     dataUrl,
   };
 }

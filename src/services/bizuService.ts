@@ -610,7 +610,24 @@ export async function createExpenseWithReceipt(
     throw new Error('La cantidad gastada debe ser mayor a $0.00.');
   }
 
+  const ALLOWED_RECEIPT_MIMES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'application/pdf',
+    'text/plain',
+  ]);
   const hasAttachment = Boolean(params.attachment);
+  let cleanAttachmentFileName = '';
+  let cleanAttachmentMimeType = '';
+  if (params.attachment) {
+    cleanAttachmentMimeType = sanitizeText(params.attachment.mimeType, LIMITS.MIME_MAX).toLowerCase();
+    if (!ALLOWED_RECEIPT_MIMES.has(cleanAttachmentMimeType)) {
+      throw new Error('Formato de comprobante no permitido (solo JPG, PNG, WebP, PDF o TXT).');
+    }
+    cleanAttachmentFileName =
+      sanitizeText(params.attachment.fileName, LIMITS.FILE_NAME_MAX) || 'comprobante';
+  }
 
   try {
     const batch = writeBatch(db);
@@ -628,12 +645,8 @@ export async function createExpenseWithReceipt(
       amount: cleanAmount,
       receiptType: params.receiptType,
       receiptNote: sanitizeText(params.receiptNote, LIMITS.RECEIPT_NOTE_MAX),
-      receiptFileName: params.attachment
-        ? sanitizeText(params.attachment.fileName, LIMITS.FILE_NAME_MAX)
-        : '',
-      receiptMimeType: params.attachment
-        ? sanitizeText(params.attachment.mimeType, LIMITS.MIME_MAX)
-        : '',
+      receiptFileName: cleanAttachmentFileName,
+      receiptMimeType: cleanAttachmentMimeType,
       hasAttachment,
       createdAt: serverTimestamp(),
     });
@@ -644,8 +657,8 @@ export async function createExpenseWithReceipt(
         ownerId: uid,
         cutId,
         expenseId: id,
-        fileName: sanitizeText(params.attachment.fileName, LIMITS.FILE_NAME_MAX) || 'comprobante',
-        mimeType: sanitizeText(params.attachment.mimeType, LIMITS.MIME_MAX) || 'application/octet-stream',
+        fileName: cleanAttachmentFileName,
+        mimeType: cleanAttachmentMimeType,
         dataUrl: params.attachment.dataUrl.slice(0, LIMITS.DATA_URL_MAX),
         createdAt: serverTimestamp(),
       });
@@ -868,32 +881,54 @@ export async function deleteDailyCutWithSubcollections(
       ),
     ]);
 
-    const refsToDelete = [
-      ...ordersSnap.docs.map((d) => d.ref),
-      ...movementsSnap.docs.map((d) => d.ref),
-      ...accountsSnap.docs.map((d) => d.ref),
+    // Pack atomic groups so an expense and its paired receipt are never split across batch chunks
+    const groups: ReturnType<typeof doc>[][] = [
+      ...ordersSnap.docs.map((d) => [d.ref]),
+      ...movementsSnap.docs.map((d) => [d.ref]),
+      ...accountsSnap.docs.map((d) => [d.ref]),
     ];
 
     for (const expDoc of expensesSnap.docs) {
-      refsToDelete.push(expDoc.ref);
       const data = expDoc.data() as { hasAttachment?: boolean };
       if (data.hasAttachment) {
-        refsToDelete.push(doc(db, 'dailyCuts', cutId, 'receipts', expDoc.id));
+        groups.push([expDoc.ref, doc(db, 'dailyCuts', cutId, 'receipts', expDoc.id)]);
+      } else {
+        groups.push([expDoc.ref]);
       }
     }
 
-    // Delete all subcollection documents BEFORE deleting parent cut (required by parentCutIsWritable rule)
+    // Delete all subcollection documents BEFORE deleting parent cut (required by parentCutIsWritable rule).
+    // Cap coupled expense+receipt pairs at <= 8 per batch (1 cut + 8*2 partner existsAfter = 17 <= 20 rule reads).
     const CHUNK = 400;
-    for (let i = 0; i < refsToDelete.length; i += CHUNK) {
-      const batch = writeBatch(db);
-      for (const ref of refsToDelete.slice(i, i + CHUNK)) {
-        batch.delete(ref);
+    const MAX_COUPLED_PAIRS = 8;
+    let totalDeleted = 0;
+    let currentBatch = writeBatch(db);
+    let currentOps = 0;
+    let pairedCount = 0;
+    for (const group of groups) {
+      const isPair = group.length > 1;
+      if (
+        currentOps > 0 &&
+        (currentOps + group.length > CHUNK || (isPair && pairedCount >= MAX_COUPLED_PAIRS))
+      ) {
+        await currentBatch.commit();
+        currentBatch = writeBatch(db);
+        currentOps = 0;
+        pairedCount = 0;
       }
-      await batch.commit();
+      for (const ref of group) {
+        currentBatch.delete(ref);
+        currentOps += 1;
+        totalDeleted += 1;
+      }
+      if (isPair) pairedCount += 1;
+    }
+    if (currentOps > 0) {
+      await currentBatch.commit();
     }
 
     await deleteDoc(doc(db, 'dailyCuts', cutId));
-    return refsToDelete.length;
+    return totalDeleted;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, cutPath);
   }
@@ -1117,24 +1152,47 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
         getDocs(collection(db, 'dailyCuts', cutId, 'cashMovements')),
       ]);
 
-      const subRefs = [
-        ...ordersSnap.docs.map((d) => d.ref),
-        ...movementsSnap.docs.map((d) => d.ref),
+      const groups: ReturnType<typeof doc>[][] = [
+        ...ordersSnap.docs.map((d) => [d.ref]),
+        ...movementsSnap.docs.map((d) => [d.ref]),
       ];
       for (const expDoc of expensesSnap.docs) {
-        subRefs.push(expDoc.ref);
         const data = expDoc.data() as { hasAttachment?: boolean };
         if (data.hasAttachment) {
-          subRefs.push(doc(db, 'dailyCuts', cutId, 'receipts', expDoc.id));
+          groups.push([expDoc.ref, doc(db, 'dailyCuts', cutId, 'receipts', expDoc.id)]);
+        } else {
+          groups.push([expDoc.ref]);
         }
       }
 
-      await deleteRefsInChunks(subRefs);
-      deletedItems += subRefs.length;
+      const MAX_OPS = 400;
+      const MAX_COUPLED_PAIRS = 8;
+      let batch = writeBatch(db);
+      let ops = 0;
+      let pairedCount = 0;
+      for (const group of groups) {
+        const isPair = group.length > 1;
+        if (ops > 0 && (ops + group.length > MAX_OPS || (isPair && pairedCount >= MAX_COUPLED_PAIRS))) {
+          await batch.commit();
+          batch = writeBatch(db);
+          ops = 0;
+          pairedCount = 0;
+        }
+        for (const ref of group) {
+          batch.delete(ref);
+          ops += 1;
+          deletedItems += 1;
+        }
+        if (isPair) pairedCount += 1;
+      }
+      if (ops > 0) {
+        await batch.commit();
+      }
       await deleteDoc(cutDoc.ref);
     }
 
-    // 2. Delete all branches, employees, products, modifiers, customers, posAccounts, quotes, commercial collections, extended modules, and user profiles
+    // 2. Delete all branches, employees, products, modifiers, customers, posAccounts, quotes, commercial collections, extended modules, and user profiles.
+    // Note: /auditLogs are intentionally preserved because firestore.rules keeps them immutable for compliance.
     const [
       branchesSnap,
       employeesSnap,
@@ -1148,7 +1206,6 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
       suppliersSnap,
       invMovSnap,
       prepSnap,
-      auditSnap,
       cfdiSnap,
       promotionsSnap,
       refundsSnap,
@@ -1169,7 +1226,6 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
       getDocs(collection(db, 'suppliers')),
       getDocs(collection(db, 'inventoryMovements')),
       getDocs(collection(db, 'prepTickets')),
-      getDocs(collection(db, 'auditLogs')),
       getDocs(collection(db, 'cfdiInvoices')),
       getDocs(collection(db, 'promotions')),
       getDocs(collection(db, 'refunds')),
@@ -1186,7 +1242,6 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
     await deleteRefsInChunks(refundsSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(promotionsSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(cfdiSnap.docs.map((d) => d.ref));
-    await deleteRefsInChunks(auditSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(prepSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(invMovSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(suppliersSnap.docs.map((d) => d.ref));
@@ -1212,7 +1267,6 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
         suppliersSnap.docs.length +
         invMovSnap.docs.length +
         prepSnap.docs.length +
-        auditSnap.docs.length +
         cfdiSnap.docs.length +
         promotionsSnap.docs.length +
         refundsSnap.docs.length +
@@ -1667,62 +1721,71 @@ export async function decrementProductsStockBatch(
     qtyByProduct.set(it.productId, (qtyByProduct.get(it.productId) ?? 0) + it.qty);
   }
 
-  const batch = writeBatch(db);
+  const MAX_PRODUCTS_PER_BATCH = 8;
+  let currentBatch = writeBatch(db);
+  let batchProducts = 0;
   const lowStockAlerts: { name: string; stock: number; minStock: number }[] = [];
-  let updatesCount = 0;
 
-  for (const [productId, soldQty] of qtyByProduct.entries()) {
-    const prod = products.find((p) => p.id === productId);
-    if (!prod || !prod.trackStock) continue;
-    const currentStock = typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? prod.stock : 0;
-    const nextStock = Math.max(-100000, roundMoney(currentStock - soldQty));
-    batch.update(doc(db, 'products', prod.id), {
-      stock: nextStock,
-      updatedAt: serverTimestamp(),
-    });
-    if (kardexContext && kardexContext.uid) {
-      const movId = generateSafeId('kdx');
-      const unitCost = Math.max(0, roundMoney(prod.cost ?? 0));
-      const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(kardexContext.branchId)
-        ? kardexContext.branchId
-        : 'all';
-      const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(kardexContext.date)
-        ? kardexContext.date
-        : new Date().toISOString().slice(0, 10);
-      const cleanTime = /^\d{2}:\d{2}$/.test(kardexContext.time) ? kardexContext.time : '00:00';
-      batch.set(doc(db, 'inventoryMovements', movId), {
-        ownerId: kardexContext.uid,
-        branchId: cleanBranchId,
-        productId: prod.id,
-        productName: sanitizeText(prod.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
-        type: 'venta',
-        quantityDelta: roundMoney(-soldQty),
-        previousStock: roundMoney(currentStock),
-        newStock: nextStock,
-        unitCost,
-        totalCost: roundMoney(unitCost * soldQty),
-        supplierId: '',
-        supplierName: '',
-        reason: sanitizeText(`Venta POS ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
-        operatorName: sanitizeText(kardexContext.operatorName || 'Caja POS', LIMITS.NAME_MAX),
-        date: cleanDate,
-        time: cleanTime,
-        createdAt: serverTimestamp(),
+  try {
+    for (const [productId, soldQty] of qtyByProduct.entries()) {
+      const prod = products.find((p) => p.id === productId);
+      if (!prod || !prod.trackStock) continue;
+      const cleanDelta = roundMoney(-soldQty);
+      if (Math.abs(cleanDelta) < 0.01) continue;
+      if (batchProducts >= MAX_PRODUCTS_PER_BATCH) {
+        await currentBatch.commit();
+        currentBatch = writeBatch(db);
+        batchProducts = 0;
+      }
+      const currentStock =
+        typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? roundMoney(prod.stock) : 0;
+      const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(currentStock + cleanDelta)));
+      currentBatch.update(doc(db, 'products', prod.id), {
+        stock: nextStock,
+        updatedAt: serverTimestamp(),
       });
+      if (kardexContext && kardexContext.uid) {
+        const movId = generateSafeId('kdx');
+        const unitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(prod.cost ?? 0)));
+        const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(kardexContext.branchId)
+          ? kardexContext.branchId
+          : 'all';
+        const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(kardexContext.date)
+          ? kardexContext.date
+          : new Date().toISOString().slice(0, 10);
+        const cleanTime = /^\d{2}:\d{2}$/.test(kardexContext.time) ? kardexContext.time : '00:00';
+        currentBatch.set(doc(db, 'inventoryMovements', movId), {
+          ownerId: kardexContext.uid,
+          branchId: cleanBranchId,
+          productId: prod.id,
+          productName: sanitizeText(prod.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
+          type: 'venta',
+          quantityDelta: cleanDelta,
+          previousStock: currentStock,
+          newStock: nextStock,
+          unitCost,
+          totalCost: Math.min(100000000, roundMoney(unitCost * Math.abs(cleanDelta))),
+          supplierId: '',
+          supplierName: '',
+          reason: sanitizeText(`Venta POS ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
+          operatorName: sanitizeText(kardexContext.operatorName || 'Caja POS', LIMITS.NAME_MAX),
+          date: cleanDate,
+          time: cleanTime,
+          createdAt: serverTimestamp(),
+        });
+      }
+      batchProducts += 1;
+      const minStock = typeof prod.minStock === 'number' && Number.isFinite(prod.minStock) ? prod.minStock : 0;
+      if (nextStock <= minStock) {
+        lowStockAlerts.push({ name: prod.name, stock: nextStock, minStock });
+      }
     }
-    updatesCount += 1;
-    const minStock = typeof prod.minStock === 'number' && Number.isFinite(prod.minStock) ? prod.minStock : 0;
-    if (nextStock <= minStock) {
-      lowStockAlerts.push({ name: prod.name, stock: nextStock, minStock });
-    }
-  }
 
-  if (updatesCount > 0) {
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, 'products');
+    if (batchProducts > 0) {
+      await currentBatch.commit();
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'products');
   }
 
   return { lowStockAlerts };
@@ -1760,9 +1823,27 @@ export async function upsertProductsBatch(
   let created = 0;
   let updated = 0;
   const CHUNK_SIZE = 350;
+  const MAX_BRANCH_READS = 15;
+  const chunks: BatchUpsertProductInput[][] = [];
+  let pending: BatchUpsertProductInput[] = [];
+  let branchSet = new Set<string>();
+  for (const item of items) {
+    const bId = /^[a-zA-Z0-9_-]{1,128}$/.test(item.branchId) ? item.branchId : 'all';
+    const addsBranch = bId !== 'all' && !branchSet.has(bId);
+    if (
+      pending.length > 0 &&
+      (pending.length >= CHUNK_SIZE || (addsBranch && branchSet.size >= MAX_BRANCH_READS))
+    ) {
+      chunks.push(pending);
+      pending = [];
+      branchSet = new Set<string>();
+    }
+    pending.push(item);
+    if (bId !== 'all') branchSet.add(bId);
+  }
+  if (pending.length > 0) chunks.push(pending);
 
-  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-    const chunk = items.slice(i, i + CHUNK_SIZE);
+  for (const chunk of chunks) {
     const batch = writeBatch(db);
 
     for (const item of chunk) {
@@ -1819,8 +1900,8 @@ export async function upsertProductsBatch(
           category: cleanCategory,
           price: cleanPrice,
           cost: cleanCost ?? 0,
-          stock: typeof item.stock === 'number' && Number.isFinite(item.stock) ? roundMoney(item.stock) : 0,
-          minStock: typeof item.minStock === 'number' && Number.isFinite(item.minStock) ? roundMoney(item.minStock) : 0,
+          stock: typeof item.stock === 'number' && Number.isFinite(item.stock) ? Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(item.stock))) : 0,
+          minStock: typeof item.minStock === 'number' && Number.isFinite(item.minStock) ? Math.max(0, Math.min(LIMITS.MAX_STOCK, roundMoney(item.minStock))) : 0,
           trackStock: Boolean(item.trackStock),
           barcode: cleanBarcode,
           color: cleanColor,
@@ -2048,6 +2129,7 @@ export async function createPosSaleOrders(
       .replace(/[^A-Z0-9-]/g, '')
       .slice(0, 28) || 'POS-001';
   const cleanDescription = sanitizeText(params.description, LIMITS.DESCRIPTION_MAX);
+  const cleanTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(params.time) ? params.time : '00:00';
   const cleanAccountName = sanitizeText(params.accountName ?? '', LIMITS.ACCOUNT_NAME_MAX);
   const cleanReopenedCount =
     typeof params.reopenedCount === 'number' && params.reopenedCount > 0
@@ -2067,7 +2149,7 @@ export async function createPosSaleOrders(
         cutId,
         folio: cleanBaseFolio,
         shift: params.shift,
-        time: params.time,
+        time: cleanTime,
         description: cleanDescription,
         paymentMethod: leg.method,
         ...(leg.detail ? { paymentDetail: leg.detail } : {}),
@@ -2098,7 +2180,7 @@ export async function createPosSaleOrders(
       cutId,
       folio,
       shift: params.shift,
-      time: params.time,
+      time: cleanTime,
       description: legDesc,
       paymentMethod: leg.method,
       ...(leg.detail ? { paymentDetail: leg.detail } : {}),
@@ -2200,7 +2282,16 @@ export async function createPosAccount(
   const cleanNotes = sanitizeText(params.notes ?? '', LIMITS.ACCOUNT_NOTES_MAX);
   const itemsJson = serializeAccountItems(params.items);
   const paymentsJson = serializeAccountPayments(params.payments ?? []);
-  const linkedOrderIds = (params.linkedOrderIds ?? []).slice(0, 40);
+  const linkedOrderIds = Array.from(new Set(params.linkedOrderIds ?? [])).slice(0, 40);
+
+  const cleanDiscountType = params.discountType ?? 'none';
+  const cleanDiscountValue =
+    cleanDiscountType === 'none'
+      ? 0
+      : Math.min(
+          cleanDiscountType === 'percent' ? 100 : LIMITS.MAX_AMOUNT,
+          Math.max(0, roundMoney(params.discountValue ?? 0)),
+        );
 
   try {
     await setDoc(doc(db, 'posAccounts', id), {
@@ -2212,8 +2303,8 @@ export async function createPosAccount(
       customerName: cleanCustomerName,
       status: params.status ?? 'abierta',
       itemsJson,
-      discountType: params.discountType ?? 'none',
-      discountValue: Math.min(LIMITS.MAX_AMOUNT, Math.max(0, roundMoney(params.discountValue ?? 0))),
+      discountType: cleanDiscountType,
+      discountValue: cleanDiscountValue,
       paidAmount: Math.min(LIMITS.MAX_AMOUNT, Math.max(0, roundMoney(params.paidAmount ?? 0))),
       paymentsJson,
       linkedOrderIds,
@@ -2270,9 +2361,17 @@ export async function updatePosAccount(
   }
   if (updates.discountType !== undefined) {
     payload.discountType = updates.discountType;
+    if (updates.discountType === 'none') {
+      payload.discountValue = 0;
+    }
   }
   if (updates.discountValue !== undefined) {
-    payload.discountValue = Math.min(LIMITS.MAX_AMOUNT, Math.max(0, roundMoney(updates.discountValue)));
+    if (updates.discountType === 'none') {
+      payload.discountValue = 0;
+    } else {
+      const cap = updates.discountType === 'percent' ? 100 : LIMITS.MAX_AMOUNT;
+      payload.discountValue = Math.min(cap, Math.max(0, roundMoney(updates.discountValue)));
+    }
   }
   if (updates.paidAmount !== undefined) {
     payload.paidAmount = Math.min(LIMITS.MAX_AMOUNT, Math.max(0, roundMoney(updates.paidAmount)));
@@ -2281,7 +2380,7 @@ export async function updatePosAccount(
     payload.paymentsJson = serializeAccountPayments(updates.payments);
   }
   if (updates.linkedOrderIds !== undefined) {
-    payload.linkedOrderIds = updates.linkedOrderIds.slice(0, 40);
+    payload.linkedOrderIds = Array.from(new Set(updates.linkedOrderIds)).slice(0, 40);
   }
   if (updates.reopenedCount !== undefined) {
     payload.reopenedCount = Math.max(0, Math.min(100, Math.round(updates.reopenedCount)));
@@ -2529,6 +2628,23 @@ export async function createQuote(uid: string, params: QuoteWriteParams): Promis
       .slice(0, 32) || 'COT-001';
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
 
+  const cleanDiscountType = params.discountType;
+  const cleanDiscountValue =
+    cleanDiscountType === 'none'
+      ? 0
+      : Math.min(
+          cleanDiscountType === 'percent' ? 100 : 100000000,
+          Math.max(0, roundMoney(params.discountValue)),
+        );
+  const cleanDiscountAmount =
+    cleanDiscountType === 'none'
+      ? 0
+      : Math.min(100000000, Math.max(0, roundMoney(params.discountAmount)));
+  const cleanTaxEnabled = Boolean(params.taxEnabled);
+  const cleanTaxAmount = cleanTaxEnabled
+    ? Math.min(100000000, Math.max(0, roundMoney(params.taxAmount)))
+    : 0;
+
   try {
     await setDoc(doc(db, 'quotes', id), {
       ownerId: uid,
@@ -2544,13 +2660,13 @@ export async function createQuote(uid: string, params: QuoteWriteParams): Promis
       customerReference: sanitizeText(params.customerReference ?? '', LIMITS.CUSTOMER_REF_MAX),
       itemsJson: serializeQuoteItems(params.items),
       subtotal: Math.min(100000000, Math.max(0, roundMoney(params.subtotal))),
-      discountType: params.discountType,
-      discountValue: Math.min(100000000, Math.max(0, roundMoney(params.discountValue))),
-      discountAmount: Math.min(100000000, Math.max(0, roundMoney(params.discountAmount))),
-      taxEnabled: Boolean(params.taxEnabled),
+      discountType: cleanDiscountType,
+      discountValue: cleanDiscountValue,
+      discountAmount: cleanDiscountAmount,
+      taxEnabled: cleanTaxEnabled,
       taxRate: Math.min(50, Math.max(0, roundMoney(params.taxRate))),
       taxIncluded: Boolean(params.taxIncluded),
-      taxAmount: Math.min(100000000, Math.max(0, roundMoney(params.taxAmount))),
+      taxAmount: cleanTaxAmount,
       total: Math.min(100000000, Math.max(0, roundMoney(params.total))),
       depositAmount: Math.min(100000000, Math.max(0, roundMoney(params.depositAmount ?? 0))),
       convertedAccountId: sanitizeText(params.convertedAccountId ?? '', 128),
@@ -2578,6 +2694,39 @@ export async function updateQuote(
       .replace(/[^A-Z0-9-]/g, '')
       .slice(0, 32) || quote.folio;
 
+  const nextDiscountType = updates.discountType ?? quote.discountType;
+  const nextDiscountValue =
+    nextDiscountType === 'none'
+      ? 0
+      : Math.min(
+          nextDiscountType === 'percent' ? 100 : 100000000,
+          Math.max(0, roundMoney(updates.discountValue ?? quote.discountValue)),
+        );
+  const nextDiscountAmount =
+    nextDiscountType === 'none'
+      ? 0
+      : Math.min(100000000, Math.max(0, roundMoney(updates.discountAmount ?? quote.discountAmount)));
+  const nextTaxEnabled = updates.taxEnabled ?? quote.taxEnabled;
+  const nextTaxAmount = nextTaxEnabled
+    ? Math.min(100000000, Math.max(0, roundMoney(updates.taxAmount ?? quote.taxAmount)))
+    : 0;
+
+  if (quote.status === 'aceptada') {
+    const acceptedPatch: Record<string, unknown> = {
+      notes: sanitizeText(updates.notes ?? quote.notes, LIMITS.QUOTE_NOTES_MAX),
+      updatedAt: serverTimestamp(),
+    };
+    if (updates.convertedAccountId !== undefined) {
+      acceptedPatch.convertedAccountId = sanitizeText(updates.convertedAccountId, 128);
+    }
+    try {
+      await updateDoc(doc(db, 'quotes', quote.id), acceptedPatch);
+      return;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
   try {
     await updateDoc(doc(db, 'quotes', quote.id), {
       folio: cleanFolio,
@@ -2595,19 +2744,13 @@ export async function updateQuote(
       itemsJson:
         updates.items !== undefined ? serializeQuoteItems(updates.items) : quote.itemsJson,
       subtotal: Math.min(100000000, Math.max(0, roundMoney(updates.subtotal ?? quote.subtotal))),
-      discountType: updates.discountType ?? quote.discountType,
-      discountValue: Math.min(
-        100000000,
-        Math.max(0, roundMoney(updates.discountValue ?? quote.discountValue)),
-      ),
-      discountAmount: Math.min(
-        100000000,
-        Math.max(0, roundMoney(updates.discountAmount ?? quote.discountAmount)),
-      ),
-      taxEnabled: updates.taxEnabled ?? quote.taxEnabled,
+      discountType: nextDiscountType,
+      discountValue: nextDiscountValue,
+      discountAmount: nextDiscountAmount,
+      taxEnabled: nextTaxEnabled,
       taxRate: Math.min(50, Math.max(0, roundMoney(updates.taxRate ?? quote.taxRate))),
       taxIncluded: updates.taxIncluded ?? quote.taxIncluded,
-      taxAmount: Math.min(100000000, Math.max(0, roundMoney(updates.taxAmount ?? quote.taxAmount))),
+      taxAmount: nextTaxAmount,
       total: Math.min(100000000, Math.max(0, roundMoney(updates.total ?? quote.total))),
       depositAmount: Math.min(
         100000000,
@@ -3188,13 +3331,13 @@ export async function createCfdiInvoice(
   const path = `cfdiInvoices/${id}`;
   const cleanRfc = params.rfcReceptor.toUpperCase().replace(/[^A-Z0-9&Ñ]/g, '').slice(0, LIMITS.RFC_MAX);
   const cleanRazon = sanitizeText(params.razonSocial.toUpperCase(), 120);
-  const cleanCp = params.codigoPostal.replace(/[^0-9]/g, '').slice(0, 10);
+  const cleanCp = params.codigoPostal.replace(/[^0-9]/g, '').slice(0, 5);
   const cleanTotal = Math.min(100000000, Math.max(0, roundMoney(params.total)));
   if (cleanRfc.length < 12 || cleanRfc.length > 13) {
     throw new Error('El RFC receptor debe tener 12 caracteres (Persona Moral) o 13 (Persona Física).');
   }
   if (!cleanRazon) throw new Error('La Razón Social / Nombre fiscal es obligatoria.');
-  if (cleanCp.length < 5) throw new Error('El Código Postal fiscal debe tener 5 dígitos.');
+  if (cleanCp.length !== 5) throw new Error('El Código Postal fiscal debe tener exactamente 5 dígitos.');
   if (cleanTotal < 0.01) throw new Error('El total a facturar debe ser mayor a $0.00.');
 
   const cleanFolio =
@@ -3224,7 +3367,7 @@ export async function createCfdiInvoice(
       subtotal: Math.min(100000000, Math.max(0, roundMoney(params.subtotal))),
       taxAmount: Math.min(100000000, Math.max(0, roundMoney(params.taxAmount))),
       total: cleanTotal,
-      status: params.status ?? 'pendiente',
+      status: 'pendiente',
       uuidFiscal: sanitizeText((params.uuidFiscal ?? '').toUpperCase(), LIMITS.UUID_FISCAL_MAX),
       notes: sanitizeText(params.notes ?? '', LIMITS.CUSTOMER_NOTES_MAX),
       createdAt: serverTimestamp(),

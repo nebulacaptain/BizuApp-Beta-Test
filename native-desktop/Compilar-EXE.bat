@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
-title Compilar BizuApp.exe para Windows - Cafe Bizu
+title Compilar POSData.exe para Windows - Cafe Bisu
 echo ================================================================
-echo   COMPILADOR DE BIZUAPP (.EXE) PARA WINDOWS — CAFE BIZU
+echo   COMPILADOR DE POSDATA (.EXE) PARA WINDOWS — CAFE BISU
 echo ================================================================
 echo.
 
@@ -46,7 +46,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [3/4] Generando BizuApp-Setup.exe y BizuApp-Portable.exe...
+echo [3/4] Generando POSData-Setup.exe y POSData-Portable.exe...
 call npm run dist:win
 if errorlevel 1 (
   echo [ERROR] No se pudo compilar el .exe. Revisa los mensajes de arriba.
@@ -56,8 +56,8 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] LISTO! Tus ejecutables estan en: %~dp0dist-win\
-echo   - BizuApp-Setup.exe     (Instalador completo con acceso directo)
-echo   - BizuApp-Portable.exe  (Version portable para probar al instante)
+echo   - POSData-Setup.exe     (Instalador completo con acceso directo)
+echo   - POSData-Portable.exe  (Version portable para probar al instante)
 echo.
 if exist "dist-win" explorer.exe "%~dp0dist-win"
 pause

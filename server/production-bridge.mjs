@@ -1,69 +1,152 @@
 /**
- * POSData v1.2.0 — Puente Nativo Local y Backend de Producción
+ * POSData v1.2.0 — Servidor Unificado de Producción y Puente Nativo Local
  *
- * Diseñado para ejecutarse en Antigravity / Node.js 20+ (o en el servidor local de la sucursal):
- *   node server/production-bridge.mjs
+ * Modos de ejecución:
+ *  - Puente local en sucursal : node server/production-bridge.mjs (127.0.0.1:41736)
+ *  - Producción Cloud Run     : PORT=8080 node server/production-bridge.mjs (sirve dist/ + /api/*)
  *
- * Capacidades:
- *  - GET  /api/health                     -> Estado del puente, versión y módulos habilitados
- *  - POST /api/bridge/print-escpos        -> Impresión térmica ESC/POS directa por TCP LAN (puerto 9100)
- *  - POST /api/bridge/open-drawer         -> Apertura silenciosa de cajón de dinero RJ11 vía ESC/POS
- *  - POST /api/sat/stamp-cfdi             -> Proxy seguro del lado del servidor para timbrado CFDI 4.0 (PAC)
- *  - POST /api/webhooks/delivery/:platform -> Recepción firmada (HMAC-SHA256) de pedidos Uber Eats / Rappi / DiDi
- *  - POST /api/terminals/payment-intent   -> Proxy seguro para terminales bancarias (Clip / Mercado Pago / Stripe)
+ * Endpoints:
+ *  - GET  /api/health                        -> Estado, versión y capacidades configuradas en servidor
+ *  - POST /api/bridge/print-escpos           -> Impresión térmica ESC/POS directa por TCP LAN (puerto 9100)
+ *  - POST /api/bridge/open-drawer            -> Apertura silenciosa de cajón RJ11 vía ESC/POS
+ *  - POST /api/sat/stamp-cfdi                -> Proxy seguro SAT CFDI 4.0 (Facturapi v2)
+ *  - POST /api/autofactura/code              -> Genera código HMAC-SHA256 para QR de autofactura
+ *  - POST /api/autofactura/stamp             -> Portal público /autofactura validado con HMAC-SHA256
+ *  - POST /api/terminals/payment-intent      -> Proxy seguro Mercado Pago Point / Clip
+ *  - POST /api/webhooks/delivery/:platform   -> Webhook fail-closed (HMAC-SHA256) Uber Eats / Rappi / DiDi
+ *  - GET  /api/webhooks/delivery/events      -> Eventos recientes normalizados en memoria (autenticado)
  */
 
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import express from 'express';
 
-const PORT = Number(process.env.POSDATA_BRIDGE_PORT || 41736);
-const HOST = process.env.POSDATA_BRIDGE_HOST || '127.0.0.1';
-const ALLOWED_ORIGIN = process.env.POSDATA_ALLOWED_ORIGIN || '*';
-const BRIDGE_AUTH_TOKEN = process.env.POSDATA_BRIDGE_TOKEN || '';
+dotenv.config({ quiet: true });
 
-const app = express();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const DIST_INDEX = path.join(DIST_DIR, 'index.html');
 
-// Capture raw body for webhook HMAC verification
-app.use(
-  express.json({
-    limit: '2mb',
-    verify: (req, _res, buf) => {
-      req.rawBody = buf;
-    },
-  }),
+const PORT = Number(process.env.PORT || process.env.POSDATA_BRIDGE_PORT || 41736);
+const HOST = process.env.POSDATA_BRIDGE_HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+const BRIDGE_AUTH_TOKEN = (process.env.POSDATA_BRIDGE_TOKEN || '').trim();
+const ALLOW_UNAUTH_LOCAL =
+  HOST === '127.0.0.1' && process.env.POSDATA_ALLOW_UNAUTH_LOCAL === 'true';
+
+const FIREBASE_PROJECT_ID =
+  (process.env.FIREBASE_PROJECT_ID || 'alien-command-ftpdm').trim();
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+const ALLOWED_ORIGINS = new Set(
+  (process.env.POSDATA_ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter((o) => o && o !== '*'),
 );
 
-// CORS headers for PWA / local desktop client
-app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', ALLOWED_ORIGIN);
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-POSData-Token, X-POSData-Signature',
-  );
-  if (req.method === 'OPTIONS') {
-    res.status(204).end();
-    return;
-  }
-  next();
-});
+const MAX_DELIVERY_EVENTS = 200;
+const deliveryEventsBuffer = [];
 
-function requireBridgeAuth(req, res, next) {
-  if (!BRIDGE_AUTH_TOKEN) {
-    next();
-    return;
+let cachedCerts = null;
+let cachedCertsExpiryMs = 0;
+
+export function timingSafeEqualStr(aRaw, bRaw) {
+  const a = Buffer.from(String(aRaw || ''), 'utf8');
+  const b = Buffer.from(String(bRaw || ''), 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function isOriginAllowed(origin, reqHost) {
+  if (!origin) return false;
+  const cleanOrigin = origin.trim().replace(/\/+$/, '');
+  if (ALLOWED_ORIGINS.has(cleanOrigin)) return true;
+
+  try {
+    const parsed = new URL(cleanOrigin);
+    if (reqHost && parsed.host.toLowerCase() === String(reqHost).toLowerCase()) {
+      return true;
+    }
+    if (
+      HOST === '127.0.0.1' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
   }
-  const provided =
-    req.header('x-posdata-token') ||
-    (req.header('authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  const a = Buffer.from(provided);
-  const b = Buffer.from(BRIDGE_AUTH_TOKEN);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    res.status(401).json({ ok: false, error: 'Token de puente local inválido o faltante.' });
-    return;
+  return false;
+}
+
+function decodeBase64Url(str) {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+async function getFirebasePublicCerts() {
+  const now = Date.now();
+  if (cachedCerts && now < cachedCertsExpiryMs) {
+    return cachedCerts;
   }
-  next();
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error(`No se pudieron obtener certificados de Firebase Auth (HTTP ${res.status}).`);
+  }
+  const certs = await res.json();
+  const cc = res.headers.get('cache-control') || '';
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cc);
+  const maxAgeSec = maxAgeMatch ? Math.min(21600, Math.max(300, Number(maxAgeMatch[1]))) : 3600;
+  cachedCerts = certs;
+  cachedCertsExpiryMs = now + maxAgeSec * 1000;
+  return certs;
+}
+
+async function verifyFirebaseIdToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(decodeBase64Url(parts[0]).toString('utf8'));
+    payload = JSON.parse(decodeBase64Url(parts[1]).toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header?.alg !== 'RS256' || typeof header?.kid !== 'string') return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload?.aud !== FIREBASE_PROJECT_ID) return null;
+  if (payload?.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) return null;
+  if (typeof payload?.sub !== 'string' || !payload.sub) return null;
+  if (typeof payload?.exp !== 'number' || payload.exp <= nowSec) return null;
+  if (typeof payload?.iat !== 'number' || payload.iat > nowSec + 300) return null;
+  if (payload?.email_verified !== true) return null;
+
+  const certs = await getFirebasePublicCerts();
+  const certPem = certs?.[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${parts[0]}.${parts[1]}`);
+  verifier.end();
+  const sig = decodeBase64Url(parts[2]);
+  if (!verifier.verify(certPem, sig)) return null;
+
+  return {
+    uid: payload.sub,
+    email: payload.email || '',
+    emailVerified: true,
+  };
 }
 
 export function isPrivateLanIpv4(host) {
@@ -78,18 +161,43 @@ export function isPrivateLanIpv4(host) {
   return false;
 }
 
+export function computeAutofacturaHmac(secret, folio, dateIso, total) {
+  const cleanFolio = String(folio || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const cleanDate = String(dateIso || '').trim().replace(/[^0-9-]/g, '');
+  const cents = Math.round(Math.max(0, Number(total) || 0) * 100);
+  const message = `POSDATA40|${cleanFolio}|${cleanDate}|${cents}`;
+  const digest = crypto.createHmac('sha256', String(secret)).update(message).digest('hex');
+  return `AF-${digest.slice(0, 10).toUpperCase()}`;
+}
+
+function validateCfdiInputServer(input) {
+  const rfc = String(input?.rfcReceptor || '').trim().toUpperCase();
+  const isGeneric = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
+  const rfcOk =
+    isGeneric ||
+    /^[A-ZÑ&]{3,4}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[A-Z0-9]{3}$/.test(rfc);
+  if (!rfcOk) return 'RFC del receptor inválido.';
+  if (!String(input?.razonSocial || '').trim()) return 'Falta Razón Social del receptor.';
+  if (!/^\d{5}$/.test(String(input?.codigoPostal || '').trim())) return 'Código Postal fiscal inválido.';
+  const total = Number(input?.total || 0);
+  if (!Number.isFinite(total) || total <= 0) return 'El total de la factura debe ser mayor a $0.00.';
+  return null;
+}
+
 function sendTcpBuffer(host, port, buffer) {
   return new Promise((resolve) => {
     if (!isPrivateLanIpv4(host)) {
       resolve({
         ok: false,
-        error: 'IP rechazada: solo se permiten impresoras en red local privada (192.168.x.x / 10.x.x.x / 172.16-31.x.x).',
+        error:
+          'IP rechazada: solo se permiten impresoras en red local privada (192.168.x.x / 10.x.x.x / 172.16-31.x.x).',
       });
       return;
     }
-    const safePort = Number.isInteger(Number(port)) && Number(port) >= 1 && Number(port) <= 65535
-      ? Number(port)
-      : 9100;
+    const safePort =
+      Number.isInteger(Number(port)) && Number(port) >= 1 && Number(port) <= 65535
+        ? Number(port)
+        : 9100;
 
     const socket = new net.Socket();
     let done = false;
@@ -105,8 +213,12 @@ function sendTcpBuffer(host, port, buffer) {
     };
 
     socket.setTimeout(4000);
-    socket.on('timeout', () => finish({ ok: false, error: 'Tiempo agotado al conectar con impresora LAN.' }));
-    socket.on('error', (err) => finish({ ok: false, error: err?.message || 'Error TCP al imprimir.' }));
+    socket.on('timeout', () =>
+      finish({ ok: false, error: 'Tiempo agotado al conectar con impresora LAN.' }),
+    );
+    socket.on('error', (err) =>
+      finish({ ok: false, error: err?.message || 'Error TCP al imprimir.' }),
+    );
     socket.connect(safePort, host.trim(), () => {
       socket.write(buffer, () => {
         socket.end(() => finish({ ok: true }));
@@ -115,23 +227,146 @@ function sendTcpBuffer(host, port, buffer) {
   });
 }
 
+async function stampWithFacturapiServer(facturapiPayload) {
+  const secretKey = (process.env.FACTURAPI_SECRET_KEY || '').trim();
+  if (!secretKey) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        error:
+          'FACTURAPI_SECRET_KEY no está configurada en el servidor. Configúrala en el entorno del backend para timbrado SAT CFDI 4.0 real.',
+      },
+    };
+  }
+  const authHeader = 'Basic ' + Buffer.from(`${secretKey}:`).toString('base64');
+  const upstream = await fetch('https://www.facturapi.io/v2/invoices', {
+    method: 'POST',
+    headers: {
+      Authorization: authHeader,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(facturapiPayload),
+  });
+  const json = await upstream.json();
+  return {
+    status: upstream.status,
+    body: {
+      ok: upstream.ok,
+      data: json,
+      ...(upstream.ok ? {} : { error: json?.message || `Facturapi devolvió HTTP ${upstream.status}.` }),
+    },
+  };
+}
+
+export async function requireAuthorizedCaller(req, res, next) {
+  // Option 1: explicit bridge token (local LAN bridge or automated client)
+  const bridgeHeader = (req.header('x-posdata-token') || '').trim();
+  const configuredToken = (process.env.POSDATA_BRIDGE_TOKEN || BRIDGE_AUTH_TOKEN || '').trim();
+  if (configuredToken && bridgeHeader && timingSafeEqualStr(bridgeHeader, configuredToken)) {
+    req.authCaller = { mode: 'bridge_token' };
+    next();
+    return;
+  }
+
+  // Option 2: verified Firebase ID token (Authorization: Bearer <jwt>)
+  const authHeader = (req.header('authorization') || '').trim();
+  const bearer = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  if (bearer) {
+    if (configuredToken && timingSafeEqualStr(bearer, configuredToken)) {
+      req.authCaller = { mode: 'bridge_token' };
+      next();
+      return;
+    }
+    try {
+      const firebaseUser = await verifyFirebaseIdToken(bearer);
+      if (firebaseUser) {
+        req.authCaller = { mode: 'firebase', user: firebaseUser };
+        next();
+        return;
+      }
+    } catch {
+      res.status(503).json({ ok: false, error: 'No se pudo validar el token de sesión.' });
+      return;
+    }
+  }
+
+  // Explicit opt-in only for local loopback development
+  if (ALLOW_UNAUTH_LOCAL) {
+    req.authCaller = { mode: 'local_dev' };
+    next();
+    return;
+  }
+
+  res.status(401).json({
+    ok: false,
+    error: 'Acceso denegado: inicia sesión verificada o proporciona X-POSData-Token válido.',
+  });
+}
+
+const app = express();
+app.disable('x-powered-by');
+
+app.use(
+  express.json({
+    limit: '2mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  }),
+);
+
+// Basic security headers + strict CORS (no wildcard '*')
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  const origin = req.header('origin');
+  if (origin && isOriginAllowed(origin, req.header('host'))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-POSData-Token, X-POSData-Signature',
+    );
+  }
+  if (req.method === 'OPTIONS') {
+    if (!origin || isOriginAllowed(origin, req.header('host'))) {
+      res.status(204).end();
+    } else {
+      res.status(403).json({ ok: false, error: 'Origen CORS no permitido.' });
+    }
+    return;
+  }
+  next();
+});
+
 app.get('/api/health', (_req, res) => {
+  const mpConfigured = Boolean((process.env.MP_ACCESS_TOKEN || '').trim());
+  const clipConfigured = Boolean((process.env.CLIP_API_KEY || '').trim());
   res.json({
     ok: true,
-    service: 'POSData Production Bridge',
+    service: 'POSData Production Server',
     version: '1.2.0',
+    authRequired: !ALLOW_UNAUTH_LOCAL,
     capabilities: {
       escPosLanPrint: true,
       cashDrawerKick: true,
-      satPacProxyConfigured: Boolean(process.env.FACTURAPI_SECRET_KEY),
-      deliveryWebhookSecretConfigured: Boolean(process.env.DELIVERY_WEBHOOK_SECRET),
-      terminalProxyConfigured: Boolean(process.env.TERMINAL_API_KEY),
+      satPacProxyConfigured: Boolean((process.env.FACTURAPI_SECRET_KEY || '').trim()),
+      mpTerminalConfigured: mpConfigured,
+      clipTerminalConfigured: clipConfigured,
+      terminalProxyConfigured: mpConfigured || clipConfigured,
+      deliveryWebhookSecretConfigured: Boolean((process.env.DELIVERY_WEBHOOK_SECRET || '').trim()),
+      autofacturaHmacConfigured: Boolean((process.env.AUTOFACTURA_HMAC_SECRET || '').trim()),
     },
     timestamp: new Date().toISOString(),
   });
 });
 
-app.post('/api/bridge/print-escpos', requireBridgeAuth, async (req, res) => {
+app.post('/api/bridge/print-escpos', requireAuthorizedCaller, async (req, res) => {
   const { host, port = 9100, bytesBase64 } = req.body || {};
   if (typeof bytesBase64 !== 'string' || bytesBase64.length === 0 || bytesBase64.length > 512000) {
     res.status(400).json({ ok: false, error: 'Payload ESC/POS inválido o vacío.' });
@@ -142,43 +377,141 @@ app.post('/api/bridge/print-escpos', requireBridgeAuth, async (req, res) => {
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/bridge/open-drawer', requireBridgeAuth, async (req, res) => {
+app.post('/api/bridge/open-drawer', requireAuthorizedCaller, async (req, res) => {
   const { host, port = 9100 } = req.body || {};
   const kickCommand = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]);
   const result = await sendTcpBuffer(host, port, kickCommand);
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/sat/stamp-cfdi', requireBridgeAuth, async (req, res) => {
-  const secretKey = process.env.FACTURAPI_SECRET_KEY;
-  if (!secretKey) {
-    res.status(503).json({
-      ok: false,
-      error: 'Define FACTURAPI_SECRET_KEY en el entorno del servidor para timbrado SAT CFDI 4.0 real.',
-    });
-    return;
-  }
+app.post('/api/sat/stamp-cfdi', requireAuthorizedCaller, async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload !== 'object') {
     res.status(400).json({ ok: false, error: 'Falta el cuerpo de la factura CFDI.' });
     return;
   }
   try {
-    const authHeader = 'Basic ' + Buffer.from(`${secretKey}:`).toString('base64');
-    const upstream = await fetch('https://www.facturapi.io/v2/invoices', {
-      method: 'POST',
-      headers: {
-        Authorization: authHeader,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-    const json = await upstream.json();
-    res.status(upstream.status).json({ ok: upstream.ok, data: json });
+    const result = await stampWithFacturapiServer(payload);
+    res.status(result.status).json(result.body);
   } catch (err) {
     res.status(502).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Error de conexión con el PAC.',
+    });
+  }
+});
+
+app.post('/api/autofactura/code', requireAuthorizedCaller, (req, res) => {
+  const secret = (process.env.AUTOFACTURA_HMAC_SECRET || '').trim();
+  if (!secret) {
+    res.status(503).json({
+      ok: false,
+      error: 'AUTOFACTURA_HMAC_SECRET no está configurada en el servidor.',
+    });
+    return;
+  }
+  const { folio, date, total } = req.body || {};
+  if (!String(folio || '').trim() || !Number.isFinite(Number(total)) || Number(total) <= 0) {
+    res.status(400).json({ ok: false, error: 'Datos de ticket inválidos.' });
+    return;
+  }
+  const code = computeAutofacturaHmac(secret, folio, date, total);
+  res.json({ ok: true, code });
+});
+
+app.post('/api/autofactura/stamp', async (req, res) => {
+  const hmacSecret = (process.env.AUTOFACTURA_HMAC_SECRET || '').trim();
+  if (!hmacSecret) {
+    res.status(503).json({
+      ok: false,
+      error:
+        'El portal de autofactura en producción aún no tiene AUTOFACTURA_HMAC_SECRET configurada en el servidor.',
+    });
+    return;
+  }
+  if (!(process.env.FACTURAPI_SECRET_KEY || '').trim()) {
+    res.status(503).json({
+      ok: false,
+      error:
+        'El timbrado SAT en producción aún no tiene FACTURAPI_SECRET_KEY configurada en el servidor.',
+    });
+    return;
+  }
+
+  const {
+    ticketFolio,
+    date,
+    total,
+    verificationCode,
+    receiver,
+    payment,
+    productKeySat = '90101501',
+    unitKeySat = 'E48',
+    taxRatePercent = 16,
+    description,
+  } = req.body || {};
+
+  const validationError = validateCfdiInputServer({
+    rfcReceptor: receiver?.rfc,
+    razonSocial: receiver?.razonSocial,
+    codigoPostal: receiver?.codigoPostal,
+    total,
+  });
+  if (validationError) {
+    res.status(400).json({ ok: false, error: validationError });
+    return;
+  }
+
+  const expectedCode = computeAutofacturaHmac(hmacSecret, ticketFolio, date, total);
+  if (!timingSafeEqualStr(String(verificationCode || '').trim().toUpperCase(), expectedCode)) {
+    res.status(403).json({
+      ok: false,
+      error: 'Código de verificación de autofactura inválido para este ticket.',
+    });
+    return;
+  }
+
+  const facturapiPayload = {
+    type: 'I',
+    customer: {
+      legal_name: String(receiver.razonSocial).trim().toUpperCase(),
+      tax_id: String(receiver.rfc).trim().toUpperCase(),
+      tax_system: String(receiver.regimenFiscal || '612'),
+      address: { zip: String(receiver.codigoPostal).trim() },
+      ...(receiver.email ? { email: String(receiver.email).trim() } : {}),
+    },
+    use: String(receiver.usoCfdi || 'G03'),
+    payment_form: String(payment?.formaPago || '01'),
+    payment_method: payment?.metodoPago === 'PPD' ? 'PPD' : 'PUE',
+    items: [
+      {
+        quantity: 1,
+        product: {
+          description:
+            String(description || '').trim() ||
+            `Consumo en restaurante · Ticket ${String(ticketFolio).trim()}`,
+          product_key: String(productKeySat).replace(/[^0-9]/g, '') || '90101501',
+          unit_key: String(unitKeySat).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'E48',
+          price: Math.round(Number(total) * 100) / 100,
+          tax_included: true,
+          taxes: [
+            {
+              type: 'IVA',
+              rate: Math.max(0, Math.min(0.5, (Number(taxRatePercent) || 16) / 100)),
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  try {
+    const result = await stampWithFacturapiServer(facturapiPayload);
+    res.status(result.status).json(result.body);
+  } catch (err) {
+    res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Error de conexión con Facturapi.',
     });
   }
 });
@@ -189,52 +522,195 @@ app.post('/api/webhooks/delivery/:platform', (req, res) => {
     res.status(400).json({ ok: false, error: 'Plataforma de delivery no soportada.' });
     return;
   }
-  const secret = process.env.DELIVERY_WEBHOOK_SECRET || '';
-  if (secret) {
-    const sig = String(req.header('x-posdata-signature') || '');
-    const expected = crypto
-      .createHmac('sha256', secret)
-      .update(req.rawBody || Buffer.from(''))
-      .digest('hex');
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      res.status(401).json({ ok: false, error: 'Firma HMAC de webhook inválida.' });
-      return;
-    }
-  }
-  res.json({
-    ok: true,
-    accepted: true,
-    platform,
-    receivedAt: new Date().toISOString(),
-  });
-});
-
-app.post('/api/terminals/payment-intent', requireBridgeAuth, (req, res) => {
-  if (!process.env.TERMINAL_API_KEY) {
+  const secret = (process.env.DELIVERY_WEBHOOK_SECRET || '').trim();
+  if (!secret) {
     res.status(503).json({
       ok: false,
-      error: 'Define TERMINAL_API_KEY en el entorno del servidor para cobros directos en terminal física.',
+      error: 'DELIVERY_WEBHOOK_SECRET no está configurada en el servidor (fail-closed).',
     });
     return;
   }
-  const amount = Number(req.body?.amount || 0);
+  const sig = String(req.header('x-posdata-signature') || '').trim().toLowerCase();
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(req.rawBody || Buffer.from(''))
+    .digest('hex');
+  if (!timingSafeEqualStr(sig, expected)) {
+    res.status(401).json({ ok: false, error: 'Firma HMAC de webhook inválida o faltante.' });
+    return;
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const event = {
+    eventId: `dlv_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+    platform,
+    externalFolio: String(body.externalFolio || body.order_id || body.id || '').slice(0, 64),
+    customerName: String(body.customerName || body.customer?.name || 'Cliente Delivery').slice(0, 80),
+    total: Number.isFinite(Number(body.total)) ? Math.round(Number(body.total) * 100) / 100 : 0,
+    receivedAt: new Date().toISOString(),
+  };
+  deliveryEventsBuffer.unshift(event);
+  if (deliveryEventsBuffer.length > MAX_DELIVERY_EVENTS) {
+    deliveryEventsBuffer.length = MAX_DELIVERY_EVENTS;
+  }
+
+  res.json({
+    ok: true,
+    accepted: true,
+    ...event,
+  });
+});
+
+app.get('/api/webhooks/delivery/events', requireAuthorizedCaller, (_req, res) => {
+  res.json({
+    ok: true,
+    events: deliveryEventsBuffer,
+  });
+});
+
+app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, res) => {
+  const provider = String(req.body?.provider || '').trim();
+  const amount = Math.round(Number(req.body?.amount || 0) * 100) / 100;
+  const folio = String(req.body?.folio || '').trim().slice(0, 40);
+  const description = String(req.body?.description || `Venta ${folio}`).trim().slice(0, 80);
+
   if (!Number.isFinite(amount) || amount <= 0) {
     res.status(400).json({ ok: false, error: 'Monto inválido para terminal.' });
     return;
   }
-  res.json({
-    ok: true,
-    status: 'ready_for_provider_dispatch',
-    amount,
-    provider: String(req.body?.provider || 'clip'),
-  });
+
+  try {
+    if (provider === 'mercado_pago_point') {
+      const mpToken = (process.env.MP_ACCESS_TOKEN || '').trim();
+      const deviceId = String(req.body?.deviceId || '').trim();
+      if (!mpToken) {
+        res.status(503).json({
+          ok: false,
+          error: 'MP_ACCESS_TOKEN no está configurada en el servidor.',
+        });
+        return;
+      }
+      if (!deviceId) {
+        res.status(400).json({ ok: false, error: 'Falta el Device ID de la terminal Mercado Pago.' });
+        return;
+      }
+      const url = `https://api.mercadopago.com/point/integration-api/devices/${encodeURIComponent(deviceId)}/payment-intents`;
+      const upstream = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${mpToken}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          description,
+          additional_info: {
+            external_reference: folio || `POS-${Date.now()}`,
+            print_on_terminal: true,
+          },
+        }),
+      });
+      const data = await upstream.json();
+      if (!upstream.ok || !data?.id) {
+        res.status(upstream.status || 502).json({
+          ok: false,
+          error: data?.message || `Mercado Pago Point respondió HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      const authCode = String(data.id).slice(-6).toUpperCase();
+      res.json({
+        ok: true,
+        provider,
+        authorizationCode: authCode,
+        terminalReference: String(data.id),
+      });
+      return;
+    }
+
+    if (provider === 'clip') {
+      const clipKey = (process.env.CLIP_API_KEY || '').trim();
+      const terminalSerial = String(req.body?.terminalSerial || '').trim();
+      if (!clipKey) {
+        res.status(503).json({
+          ok: false,
+          error: 'CLIP_API_KEY no está configurada en el servidor.',
+        });
+        return;
+      }
+      if (!terminalSerial) {
+        res.status(400).json({ ok: false, error: 'Falta el serial o correo asignado de la terminal Clip.' });
+        return;
+      }
+      const upstream = await fetch('https://api-gw.payclip.com/paymentrequest', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': clipKey,
+        },
+        body: JSON.stringify({
+          amount,
+          assigned_user: terminalSerial,
+          reference: folio || `POS-${Date.now()}`,
+          message: description.slice(0, 60),
+        }),
+      });
+      const data = await upstream.json();
+      if (!upstream.ok) {
+        res.status(upstream.status || 502).json({
+          ok: false,
+          error: data?.message || `Clip API respondió HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      const authCode = String(data?.receipt_no || data?.payment_request_id || '')
+        .slice(-6)
+        .toUpperCase();
+      res.json({
+        ok: true,
+        provider,
+        authorizationCode: authCode || 'OK',
+        terminalReference: String(data?.payment_request_id || authCode || folio),
+      });
+      return;
+    }
+
+    res.status(400).json({ ok: false, error: 'Proveedor de terminal no soportado.' });
+  } catch (err) {
+    res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Error de conexión con la terminal bancaria.',
+    });
+  }
 });
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Unknown /api/* routes return JSON 404 instead of SPA HTML
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ ok: false, error: 'Ruta API no encontrada.' });
+});
+
+// Static SPA serving for Cloud Run production
+if (fs.existsSync(DIST_INDEX)) {
+  app.use(
+    express.static(DIST_DIR, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('version.json') || filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-store');
+        }
+      },
+    }),
+  );
+
+  app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(DIST_INDEX);
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   app.listen(PORT, HOST, () => {
-    console.log(`[POSData Bridge v1.2.0] Escuchando en http://${HOST}:${PORT}`);
+    console.log(`[POSData Server v1.2.0] Escuchando en http://${HOST}:${PORT}`);
   });
 }
 

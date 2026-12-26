@@ -1,9 +1,9 @@
 {
-  "appId": "com.cafebizu.bizuapp",
-  "appName": "BizuApp",
+  "appId": "com.posdata.app",
+  "appName": "POSData",
   "webDir": "www",
   "server": {
-    "url": "https://ais-pre-jeajkcjggjmxvzlpn4dx5q-657257266225.us-east1.run.app",
+    "url": "https://posdata-100798445667.us-east1.run.app",
     "androidScheme": "https",
     "cleartext": false,
     "allowNavigation": [
@@ -12,11 +12,12 @@
       "*.google.com",
       "*.googleapis.com",
       "*.gstatic.com",
-      "*.run.app"
+      "*.run.app",
+      "*.cloud.run"
     ]
   },
   "android": {
-    "backgroundColor": "#120408",
+    "backgroundColor": "#141415",
     "allowMixedContent": false
   }
 }

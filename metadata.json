@@ -1,6 +1,6 @@
 {
-  "name": "BizuApp — Cafe Bizu",
-  "description": "Sistema de corte de caja diario con control de dos turnos, registro comanda por comanda, gastos con comprobante y formato de impresora de tickets para Cafe Bizu.",
+  "name": "POSData — Café Bisú",
+  "description": "Sistema integral de punto de venta, control de dos turnos, comandas, inventario, cocina, facturación CFDI 4.0 y corte de caja diario para Café Bisú.",
   "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

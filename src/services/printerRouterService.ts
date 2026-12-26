@@ -62,8 +62,11 @@ const bluetoothCharacteristicsCache = new Map<string, BluetoothCharacteristicLik
 
 function getElectronBridge(): ElectronPrintBridge | null {
   if (typeof window === 'undefined') return null;
-  const win = window as unknown as { bizuDesktop?: ElectronPrintBridge };
-  return win.bizuDesktop ?? null;
+  const win = window as unknown as {
+    posdataDesktop?: ElectronPrintBridge;
+    bizuDesktop?: ElectronPrintBridge;
+  };
+  return win.posdataDesktop ?? win.bizuDesktop ?? null;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -533,6 +536,10 @@ export async function printCustomerTicketViaRouter(params: {
   );
 
   if (cajaPrinter.transport === 'lan_tcp' && cajaPrinter.address.trim()) {
+    const res = await sendBytesToPrinter(cajaPrinter, bytes);
+    return res.mode === 'hardware' && res.ok;
+  }
+  if (cajaPrinter.transport === 'electron_usb' && cajaPrinter.address.trim()) {
     const res = await sendBytesToPrinter(cajaPrinter, bytes);
     return res.mode === 'hardware' && res.ok;
   }

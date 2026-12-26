@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
-title Compilar BizuApp-Android.apk - Cafe Bizu
+title Compilar POSData-Android.apk - Cafe Bisu
 echo ================================================================
-echo   COMPILADOR DE BIZUAPP (.APK) PARA ANDROID — CAFE BIZU
+echo   COMPILADOR DE POSDATA (.APK) PARA ANDROID — CAFE BISU
 echo ================================================================
 echo.
 
@@ -46,15 +46,15 @@ echo [4/5] Sincronizando archivos y base de datos en Android...
 call npx cap sync android
 
 if exist "android\gradlew.bat" (
-  echo [5/5] Compilando BizuApp-Android.apk con Gradle...
+  echo [5/5] Compilando POSData-Android.apk con Gradle...
   pushd android
   call gradlew.bat assembleDebug
   set "BUILD_ERR=%ERRORLEVEL%"
   popd
   if "%BUILD_ERR%"=="0" (
-    copy /Y "android\app\build\outputs\apk\debug\app-debug.apk" "BizuApp-Android.apk" >nul
+    copy /Y "android\app\build\outputs\apk\debug\app-debug.apk" "POSData-Android.apk" >nul
     echo.
-    echo LISTO! Tu archivo instalable esta en: %~dp0BizuApp-Android.apk
+    echo LISTO! Tu archivo instalable esta en: %~dp0POSData-Android.apk
     echo Pasalo a tu celular Android por USB o WhatsApp y tocalo para instalar.
     explorer.exe "%~dp0"
   ) else (
