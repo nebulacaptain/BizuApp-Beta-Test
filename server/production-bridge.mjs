@@ -515,6 +515,12 @@ app.get('/api/health', (_req, res) => {
       autofacturaHmacConfigured: Boolean((process.env.AUTOFACTURA_HMAC_SECRET || '').trim()),
       adminAllowlistConfigured: allowlistConfigured,
     },
+    securityPosture: {
+      rateLimitEnabled: true,
+      idempotencyKeysEnabled: true,
+      securityHeadersEnabled: true,
+      adminAllowlistConfigured: allowlistConfigured,
+    },
     timestamp: new Date().toISOString(),
   });
 });
@@ -543,8 +549,24 @@ app.post('/api/sat/stamp-cfdi', apiMutationLimiter, requireAuthorizedCaller, asy
     res.status(400).json({ ok: false, error: 'Falta el cuerpo de la factura CFDI.' });
     return;
   }
+  const satPayload = { ...payload };
+  if (!satPayload.idempotency_key) {
+    if (typeof satPayload.external_id === 'string' && satPayload.external_id.trim()) {
+      satPayload.idempotency_key = `POSDATA-CFDI-${satPayload.external_id.trim()}`.slice(0, 100);
+    } else if (
+      satPayload.folio_number !== undefined &&
+      satPayload.customer &&
+      typeof satPayload.customer.tax_id === 'string'
+    ) {
+      const cleanTaxId = satPayload.customer.tax_id.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleanFolioNum = String(satPayload.folio_number).trim().replace(/[^A-Z0-9-]/gi, '');
+      if (cleanTaxId && cleanFolioNum) {
+        satPayload.idempotency_key = `POSDATA-CFDI-${cleanFolioNum}-${cleanTaxId}`.slice(0, 100);
+      }
+    }
+  }
   try {
-    const result = await stampWithFacturapiServer(payload);
+    const result = await stampWithFacturapiServer(satPayload);
     res.status(result.status).json(result.body);
   } catch (err) {
     res.status(502).json({
@@ -634,6 +656,7 @@ app.post('/api/autofactura/stamp', publicSensitiveLimiter, async (req, res) => {
   const cleanFolio = String(ticketFolio).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
   const cents = Math.round(Math.max(0, Number(total) || 0) * 100);
   const ticketKey = `${cleanFolio}|${cleanDate}|${cents}`;
+  const idempotencyKey = `POSDATA-AF-${cleanFolio}-${cleanDate}-${cents}`.slice(0, 100);
   const now = Date.now();
   const existingStamp = autofacturaStampedCache.get(ticketKey);
   if (existingStamp && (existingStamp.state === 'in_flight' || now - existingStamp.ts < STAMPED_TTL_MS)) {
@@ -671,6 +694,8 @@ app.post('/api/autofactura/stamp', publicSensitiveLimiter, async (req, res) => {
 
   const facturapiPayload = {
     type: 'I',
+    external_id: idempotencyKey,
+    idempotency_key: idempotencyKey,
     customer: {
       legal_name: String(receiver.razonSocial).trim().toUpperCase(),
       tax_id: String(receiver.rfc).trim().toUpperCase(),
@@ -797,11 +822,13 @@ app.post('/api/terminals/payment-intent', apiMutationLimiter, requireAuthorizedC
         return;
       }
       const url = `https://api.mercadopago.com/point/integration-api/devices/${encodeURIComponent(deviceId)}/payment-intents`;
+      const mpIdempotencyKey = `posdata-mp-${(folio || 'venta').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32)}-${Math.round(amount * 100)}`;
       const { res: upstream, data } = await fetchJsonWithTimeout(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${mpToken}`,
+          'X-Idempotency-Key': mpIdempotencyKey,
         },
         body: JSON.stringify({
           amount: Math.round(amount * 100),

@@ -13,14 +13,18 @@ import {
   roundMoney,
   sanitizeHHMM,
   sanitizeIsoDate,
+  splitAmountExactCents,
 } from '../src/utils/calculations';
 import {
   buildCartLineSignature,
   calcCartTaxAndTotal,
   computeCartLineTotal,
   computeCartSubtotal,
+  computeOrderRefundableState,
   computeSplitPaymentBalance,
 } from '../src/utils/posCartCalculations';
+import { computeDateRangeDays, estimateBasePayForPeriod } from '../src/utils/staffPayrollExport';
+import { buildCustomerCrmProfiles } from '../src/utils/customerCrmExport';
 import {
   deriveBranchCode,
   enqueueOfflineOp,
@@ -53,8 +57,13 @@ import app, {
   timingSafeEqualStr,
 } from '../server/production-bridge.mjs';
 import type {
+  Branch,
   CashMovementRecord,
+  CfdiInvoiceRecord,
+  CustomerRecord,
   DailyCut,
+  DeliveryOrderRecord,
+  Employee,
   ExpenseRecord,
   OrderRecord,
   PosOrderMetadata,
@@ -772,4 +781,302 @@ test('native-desktop Electron main process preserves sandbox, IPC sender check, 
   assert.ok(content.includes('isTrustedIpcSender'));
   assert.ok(content.includes("mainWindow.webContents.on('will-navigate'"));
   assert.ok(content.includes("parsed.protocol !== 'https:' && parsed.protocol !== 'http:'"));
+});
+
+test('roundMoney edge cases and splitAmountExactCents preserve cent conservation', () => {
+  assert.equal(roundMoney(-1.005), -1.01);
+  assert.equal(Object.is(roundMoney(-0.001), 0), true);
+  assert.equal(roundMoney(Number.NaN), 0);
+  assert.equal(roundMoney(Number.POSITIVE_INFINITY), 0);
+
+  const split3 = splitAmountExactCents(100, 3);
+  assert.deepEqual(split3, [33.34, 33.33, 33.33]);
+  assert.equal(
+    roundMoney(split3.reduce((s, n) => s + n, 0)),
+    100,
+  );
+  assert.deepEqual(splitAmountExactCents(10, 0), []);
+});
+
+test('payroll computeDateRangeDays is DST-safe and zero attendance yields zero base pay', () => {
+  assert.equal(computeDateRangeDays('2026-03-07', '2026-03-10'), 4);
+  assert.equal(computeDateRangeDays('2026-10-31', '2026-11-02'), 3);
+
+  const emp: Employee = {
+    id: 'emp-1',
+    ownerId: 'u1',
+    branchId: 'br-1',
+    name: 'Carlos',
+    role: 'Cajero',
+    salaryType: 'semanal',
+    baseSalary: 2100,
+    commissionPercent: 0,
+    active: true,
+  };
+  assert.equal(estimateBasePayForPeriod(emp, 0, 0, 7), 0);
+  assert.equal(estimateBasePayForPeriod(emp, 2400, 6, 7), 2100);
+});
+
+test('computeOrderRefundableState calculates proportional discount/tax lines and caps against prior refunds', () => {
+  // Subtotal 200 -> 10% discount + 16% tax => total 208.80 (effectiveRatio = 1.044)
+  const firstRefund = computeOrderRefundableState({
+    orderAmount: 208.8,
+    posMeta: {
+      subtotal: 200,
+      total: 208.8,
+      items: [
+        { productId: 'p1', name: 'Café A', qty: 1, unitPrice: 100, lineTotal: 100 },
+        { productId: 'p2', name: 'Café B', qty: 1, unitPrice: 100, lineTotal: 100 },
+      ],
+    },
+    priorRefundsTotal: 0,
+    returnQtys: { 0: 1 },
+    fallbackDescription: 'Ticket',
+  });
+  assert.equal(firstRefund.exceedsRemaining, false);
+  assert.equal(firstRefund.total, 104.4);
+  assert.equal(firstRefund.remainingRefundable, 208.8);
+
+  const overRefund = computeOrderRefundableState({
+    orderAmount: 208.8,
+    posMeta: {
+      subtotal: 200,
+      total: 208.8,
+      items: [
+        { productId: 'p1', name: 'Café A', qty: 1, unitPrice: 100, lineTotal: 100 },
+        { productId: 'p2', name: 'Café B', qty: 1, unitPrice: 100, lineTotal: 100 },
+      ],
+    },
+    priorRefundsTotal: 150,
+    returnQtys: { 0: 1 },
+    fallbackDescription: 'Ticket',
+  });
+  assert.equal(overRefund.remainingRefundable, 58.8);
+  assert.equal(overRefund.exceedsRemaining, true);
+});
+
+test('buildCustomerCrmProfiles excludes cancelled CFDIs and cancelled delivery orders from totals', () => {
+  const branches: Branch[] = [
+    { id: 'br-1', ownerId: 'u1', name: 'Centro', address: 'Calle 1', active: true },
+  ];
+  const customers: CustomerRecord[] = [
+    {
+      id: 'c1',
+      ownerId: 'u1',
+      branchId: 'br-1',
+      name: 'María Pérez',
+      phone: '5511223344',
+      email: 'maria@example.com',
+      rfc: 'PEMM900101AB1',
+      razonSocial: 'MARIA PEREZ',
+      regimenFiscal: '612',
+      codigoPostal: '06000',
+      usoCfdi: 'G03',
+      tags: '',
+      reference: '',
+      notes: '',
+      visitsCount: 3,
+      totalSpent: 500,
+      loyaltyPoints: 50,
+      storeCreditBalance: 20,
+      active: true,
+    },
+  ];
+  const cfdiInvoices: CfdiInvoiceRecord[] = [
+    {
+      id: 'cf-1',
+      ownerId: 'u1',
+      branchId: 'br-1',
+      folio: 'FAC-1',
+      ticketFolio: 'POS-1',
+      date: '2026-12-20',
+      rfcReceptor: 'PEMM900101AB1',
+      razonSocial: 'MARIA PEREZ',
+      regimenFiscal: '612',
+      codigoPostal: '06000',
+      usoCfdi: 'G03',
+      metodoPago: 'PUE',
+      formaPago: '01',
+      subtotal: 100,
+      taxAmount: 16,
+      total: 116,
+      status: 'timbrada',
+      uuidFiscal: 'UUID-1',
+      notes: '',
+    },
+    {
+      id: 'cf-2',
+      ownerId: 'u1',
+      branchId: 'br-1',
+      folio: 'FAC-2',
+      ticketFolio: 'POS-2',
+      date: '2026-12-21',
+      rfcReceptor: 'PEMM900101AB1',
+      razonSocial: 'MARIA PEREZ',
+      regimenFiscal: '612',
+      codigoPostal: '06000',
+      usoCfdi: 'G03',
+      metodoPago: 'PUE',
+      formaPago: '01',
+      subtotal: 500,
+      taxAmount: 80,
+      total: 580,
+      status: 'cancelada',
+      uuidFiscal: 'UUID-2',
+      notes: '',
+    },
+  ];
+  const deliveryOrders: DeliveryOrderRecord[] = [
+    {
+      id: 'dl-1',
+      ownerId: 'u1',
+      branchId: 'br-1',
+      platform: 'uber_eats',
+      externalFolio: 'DL-1',
+      customerName: 'María Pérez',
+      customerPhone: '5511223344',
+      deliveryAddress: 'Calle 1',
+      itemsJson: '[]',
+      subtotal: 200,
+      commissionPercent: 0,
+      commissionAmount: 0,
+      netAmount: 200,
+      status: 'enviado',
+      linkedCutId: 'cut-1',
+      linkedOrderId: '',
+      notes: '',
+      date: '2026-12-20',
+      time: '12:00',
+    },
+    {
+      id: 'dl-2',
+      ownerId: 'u1',
+      branchId: 'br-1',
+      platform: 'uber_eats',
+      externalFolio: 'DL-2',
+      customerName: 'María Pérez',
+      customerPhone: '5511223344',
+      deliveryAddress: 'Calle 1',
+      itemsJson: '[]',
+      subtotal: 400,
+      commissionPercent: 0,
+      commissionAmount: 0,
+      netAmount: 400,
+      status: 'cancelado',
+      linkedCutId: 'cut-1',
+      linkedOrderId: '',
+      notes: '',
+      date: '2026-12-21',
+      time: '13:00',
+    },
+  ];
+
+  const profiles = buildCustomerCrmProfiles({
+    customers,
+    branches,
+    receivables: [],
+    quotes: [],
+    cfdiInvoices,
+    deliveryOrders,
+    orders: [],
+  });
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].totalCfdiAmount, 116);
+  assert.equal(profiles[0].totalDeliveryAmount, 200);
+});
+
+test('production-bridge reports securityPosture and injects deterministic idempotency keys for SAT & MP', async () => {
+  const prevToken = process.env.POSDATA_BRIDGE_TOKEN;
+  const prevPac = process.env.FACTURAPI_SECRET_KEY;
+  const prevMp = process.env.MP_ACCESS_TOKEN;
+  const origFetch = globalThis.fetch;
+
+  process.env.POSDATA_BRIDGE_TOKEN = 'test-idem-token-999';
+  process.env.FACTURAPI_SECRET_KEY = 'sk_test_facturapi_dummy';
+  process.env.MP_ACCESS_TOKEN = 'TEST_MP_TOKEN_DUMMY';
+  resetRateLimitersForTest();
+
+  const capturedCalls: { url: string; headers: Record<string, string>; body: string }[] = [];
+  const server = app.listen(0);
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith(baseUrl)) {
+      return origFetch(input, init);
+    }
+    const hdrs: Record<string, string> = {};
+    if (init?.headers && typeof init.headers === 'object' && !Array.isArray(init.headers)) {
+      for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+        hdrs[k] = String(v);
+      }
+    }
+    capturedCalls.push({
+      url,
+      headers: hdrs,
+      body: typeof init?.body === 'string' ? init.body : '',
+    });
+    return new Response(JSON.stringify({ id: 'ext_ok_1', uuid: 'UUID-1', status: 'valid' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const healthRes = await origFetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = (await healthRes.json()) as {
+      ok: boolean;
+      securityPosture?: { rateLimitEnabled: boolean; idempotencyKeysEnabled: boolean };
+    };
+    assert.equal(health.ok, true);
+    assert.equal(health.securityPosture?.rateLimitEnabled, true);
+    assert.equal(health.securityPosture?.idempotencyKeysEnabled, true);
+
+    const satRes = await origFetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-idem-token-999',
+      },
+      body: JSON.stringify({
+        type: 'I',
+        folio_number: 42,
+        customer: { tax_id: 'XAXX010101000', legal_name: 'PUBLICO', tax_system: '616', address: { zip: '06000' } },
+      }),
+    });
+    assert.equal(satRes.status, 200);
+
+    const mpRes = await origFetch(`${baseUrl}/api/terminals/payment-intent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-idem-token-999',
+      },
+      body: JSON.stringify({
+        provider: 'mercado_pago_point',
+        amount: 250.5,
+        folio: 'POS-42',
+        deviceId: 'DEV-001',
+      }),
+    });
+    assert.equal(mpRes.status, 200);
+
+    const satCall = capturedCalls.find((c) => c.url.includes('facturapi.io'));
+    assert.ok(satCall, 'Expected Facturapi call');
+    const satPayload = JSON.parse(satCall.body) as { idempotency_key?: string };
+    assert.equal(satPayload.idempotency_key, 'POSDATA-CFDI-42-XAXX010101000');
+
+    const mpCall = capturedCalls.find((c) => c.url.includes('api.mercadopago.com'));
+    assert.ok(mpCall, 'Expected Mercado Pago call');
+    assert.equal(mpCall.headers['X-Idempotency-Key'], 'posdata-mp-POS-42-25050');
+  } finally {
+    globalThis.fetch = origFetch;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.POSDATA_BRIDGE_TOKEN = prevToken;
+    process.env.FACTURAPI_SECRET_KEY = prevPac;
+    process.env.MP_ACCESS_TOKEN = prevMp;
+  }
 });

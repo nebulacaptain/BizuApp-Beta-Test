@@ -35,6 +35,7 @@ import {
 } from '../types/bizu';
 import type { AppPreferences } from '../utils/appPreferences';
 import { formatCurrency, getCurrentHHMM, getTodayIsoDate, roundMoney } from '../utils/calculations';
+import { computeOrderRefundableState } from '../utils/posCartCalculations';
 import { buildWhatsAppUrl } from '../utils/whatsappShare';
 import * as extService from '../services/bizuExtendedService';
 import { CustomerCrmPanel } from './CustomerCrmPanel';
@@ -169,44 +170,31 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
     [selectedOrder],
   );
 
-  const computedRefundItems = useMemo<RefundItemSnapshot[]>(() => {
-    if (!selectedOrder) return [];
-    if (selectedOrderMeta && selectedOrderMeta.items.length > 0) {
-      const list: RefundItemSnapshot[] = [];
-      selectedOrderMeta.items.forEach((it, idx) => {
-        const qty = returnQtys[idx] ?? 0;
-        if (qty > 0) {
-          const safeQty = Math.min(it.qty, qty);
-          const unit = it.qty > 0 ? roundMoney(it.lineTotal / it.qty) : it.unitPrice;
-          list.push({
-            productId: it.productId,
-            name: it.name,
-            qty: safeQty,
-            unitPrice: unit,
-            lineTotal: roundMoney(unit * safeQty),
-          });
-        }
-      });
-      return list;
-    }
-    const amt = parseFloat(manualRefundAmount);
-    if (Number.isFinite(amt) && amt > 0) {
-      return [
-        {
-          name: selectedOrder.description || `Ticket ${selectedOrder.folio}`,
-          qty: 1,
-          unitPrice: Math.min(selectedOrder.amount, roundMoney(amt)),
-          lineTotal: Math.min(selectedOrder.amount, roundMoney(amt)),
-        },
-      ];
-    }
-    return [];
-  }, [selectedOrder, selectedOrderMeta, returnQtys, manualRefundAmount]);
+  const priorRefundsTotal = useMemo(() => {
+    if (!selectedOrder) return 0;
+    return roundMoney(
+      refunds
+        .filter((r) => r.orderId === selectedOrder.id)
+        .reduce((sum, r) => sum + (Number.isFinite(r.amount) ? r.amount : 0), 0),
+    );
+  }, [refunds, selectedOrder]);
 
-  const computedRefundTotal = useMemo(
-    () => roundMoney(computedRefundItems.reduce((s, it) => s + it.lineTotal, 0)),
-    [computedRefundItems],
+  const refundState = useMemo(
+    () =>
+      computeOrderRefundableState({
+        orderAmount: selectedOrder?.amount ?? 0,
+        posMeta: selectedOrderMeta,
+        priorRefundsTotal,
+        returnQtys,
+        manualAmount: parseFloat(manualRefundAmount),
+        fallbackDescription:
+          selectedOrder?.description || (selectedOrder ? `Ticket ${selectedOrder.folio}` : ''),
+      }),
+    [selectedOrder, selectedOrderMeta, priorRefundsTotal, returnQtys, manualRefundAmount],
   );
+
+  const computedRefundItems: RefundItemSnapshot[] = refundState.items;
+  const computedRefundTotal = refundState.total;
 
   async function handleCreatePromo(e: React.FormEvent) {
     e.preventDefault();
@@ -297,6 +285,16 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
     setOkMsg(null);
     if (!selectedOrder) {
       setErrorMsg('Selecciona la venta/ticket a devolver.');
+      return;
+    }
+    if (refundState.remainingRefundable < 0.01) {
+      setErrorMsg('Esta venta ya fue reembolsada en su totalidad.');
+      return;
+    }
+    if (refundState.exceedsRemaining) {
+      setErrorMsg(
+        `El monto supera el saldo disponible para reembolsar (${formatCurrency(refundState.remainingRefundable)}).`,
+      );
       return;
     }
     if (computedRefundItems.length === 0 || computedRefundTotal <= 0) {
@@ -949,16 +947,16 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
             {selectedOrder && (!selectedOrderMeta || selectedOrderMeta.items.length === 0) && (
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
-                  Monto a reembolsar (máx. {formatCurrency(selectedOrder.amount)})
+                  Monto a reembolsar (máx. {formatCurrency(refundState.remainingRefundable)})
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0.01"
-                  max={selectedOrder.amount}
+                  max={refundState.remainingRefundable}
                   value={manualRefundAmount}
                   onChange={(e) => setManualRefundAmount(e.target.value)}
-                  placeholder={String(selectedOrder.amount)}
+                  placeholder={String(refundState.remainingRefundable)}
                   className="bizu-input w-full px-3 py-2 rounded-lg text-sm font-mono-num"
                 />
               </div>
@@ -1026,6 +1024,19 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
               />
             </div>
 
+            {selectedOrder && refundState.alreadyRefunded > 0 && (
+              <div className="text-xs rounded-lg px-3 py-2 bg-[var(--status-warn-bg)] text-[var(--status-warn)] font-mono-num">
+                Devoluciones previas: {formatCurrency(refundState.alreadyRefunded)} · Saldo disponible para devolver:{' '}
+                {formatCurrency(refundState.remainingRefundable)}
+              </div>
+            )}
+
+            {selectedOrder && refundState.exceedsRemaining && (
+              <p className="text-xs font-semibold text-[var(--status-danger)]">
+                El total seleccionado ({formatCurrency(computedRefundTotal)}) supera el saldo reembolsable restante ({formatCurrency(refundState.remainingRefundable)}).
+              </p>
+            )}
+
             <div className="flex items-center justify-between pt-1">
               <span className="text-sm font-semibold text-[var(--text-secondary)]">
                 Total a devolver:
@@ -1037,7 +1048,12 @@ export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
 
             <button
               type="submit"
-              disabled={busy || computedRefundTotal <= 0}
+              disabled={
+                busy ||
+                computedRefundTotal <= 0 ||
+                refundState.remainingRefundable < 0.01 ||
+                refundState.exceedsRemaining
+              }
               className="bizu-btn-primary w-full py-2.5 px-4 rounded-lg text-sm font-bold cursor-pointer disabled:opacity-50"
             >
               {busy ? 'Procesando devolución...' : 'Confirmar Devolución Formal'}

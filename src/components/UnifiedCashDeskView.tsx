@@ -186,6 +186,7 @@ export function UnifiedCashDeskView({
   const [processingPhoto, setProcessingPhoto] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -401,7 +402,7 @@ export function UnifiedCashDeskView({
 
   async function handleSubmitMovement(e: React.FormEvent) {
     e.preventDefault();
-    if (!cut || isClosed) return;
+    if (!cut || isClosed || submittingRef.current) return;
     setFormError(null);
     setSuccessMsg(null);
 
@@ -422,6 +423,7 @@ export function UnifiedCashDeskView({
         setFormError('Especifica cuál fue el método de pago en "Otros".');
         return;
       }
+      submittingRef.current = true;
       setSubmitting(true);
       try {
         const folio = nextOrderFolio(orders);
@@ -444,6 +446,7 @@ export function UnifiedCashDeskView({
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'No se pudo registrar la entrada.');
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
       }
       return;
@@ -454,6 +457,7 @@ export function UnifiedCashDeskView({
         setFormError('Escribe el motivo de la entrada o reposición a caja.');
         return;
       }
+      submittingRef.current = true;
       setSubmitting(true);
       try {
         await onAddMovement({
@@ -471,6 +475,7 @@ export function UnifiedCashDeskView({
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'No se pudo registrar la reposición.');
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
       }
       return;
@@ -481,6 +486,7 @@ export function UnifiedCashDeskView({
         setFormError('Escribe qué se compró o el concepto del gasto.');
         return;
       }
+      submittingRef.current = true;
       setSubmitting(true);
       try {
         const folio = nextExpenseFolio(cut.date, expenses);
@@ -511,6 +517,7 @@ export function UnifiedCashDeskView({
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'No se pudo registrar la compra.');
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
       }
       return;
@@ -521,6 +528,7 @@ export function UnifiedCashDeskView({
       setFormError('Escribe el concepto del retiro o depósito.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const movType: CashMovementType = exitKind === 'deposito' ? 'deposito' : 'retiro';
@@ -541,6 +549,7 @@ export function UnifiedCashDeskView({
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'No se pudo registrar la salida.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

@@ -427,6 +427,7 @@ export function PointOfSaleView({
   const [terminalStage, setTerminalStage] = useState<TerminalStage>('idle');
   const [terminalStatusMsg, setTerminalStatusMsg] = useState<string | null>(null);
   const [submittingSale, setSubmittingSale] = useState(false);
+  const submittingSaleRef = useRef(false);
   const [checkoutErr, setCheckoutErr] = useState<string | null>(null);
 
   // Split Bill Modal (By Items, By Seat/Guest, OR By Amount / Equal Parts)
@@ -438,6 +439,7 @@ export function PointOfSaleView({
   const [splitCustomAmountStr, setSplitCustomAmountStr] = useState('');
   const [splitPaymentMethod, setSplitPaymentMethod] = useState<ActivePaymentMethod>('efectivo');
   const [splitBusy, setSplitBusy] = useState(false);
+  const splitBusyRef = useRef(false);
   const [splitErr, setSplitErr] = useState<string | null>(null);
 
   // Post-sale feedback & Reopen states
@@ -646,6 +648,8 @@ export function PointOfSaleView({
 
   const alreadyPaidAmount = editingAccount ? roundMoney(editingAccount.paidAmount || 0) : 0;
   const remainingDue = roundMoney(Math.max(0, total - alreadyPaidAmount));
+  const isFullCreditRedemption =
+    cart.length > 0 && remainingDue === 0 && (redeemedStoreCredit > 0 || redeemedPoints > 0);
   const totalItemsCount = useMemo(() => cart.reduce((acc, l) => acc + l.qty, 0), [cart]);
 
   // Legacy POS orders from cut that are not tied to a PosAccount (for backward compatibility)
@@ -1105,7 +1109,7 @@ export function PointOfSaleView({
   }
 
   function openCheckoutModal() {
-    if (!canSell || cart.length === 0 || remainingDue <= 0) return;
+    if (!canSell || cart.length === 0 || (remainingDue <= 0 && !isFullCreditRedemption)) return;
     setCheckoutErr(null);
     setPaymentChoice(
       preferences.defaultPaymentMethod === 'otro' ? 'efectivo' : preferences.defaultPaymentMethod,
@@ -1137,14 +1141,26 @@ export function PointOfSaleView({
   const mixSecondAmt = roundMoney(Math.max(0, remainingDue - mixCashAmt));
 
   async function handleConfirmSale(printAfter: boolean, directExactCharge = false) {
-    if (!cut || isClosed || cart.length === 0 || remainingDue <= 0) return;
+    if (
+      !cut ||
+      isClosed ||
+      cart.length === 0 ||
+      (remainingDue <= 0 && !isFullCreditRedemption) ||
+      submittingSaleRef.current
+    ) {
+      return;
+    }
     setCheckoutErr(null);
 
     let payments: { method: ActivePaymentMethod; amount: number; detail?: string }[] = [];
     let finalCashTendered = 0;
     let finalChangeDue = 0;
 
-    if (paymentChoice === 'efectivo') {
+    if (isFullCreditRedemption) {
+      payments = [];
+      finalCashTendered = 0;
+      finalChangeDue = 0;
+    } else if (paymentChoice === 'efectivo') {
       const tendered = directExactCharge
         ? remainingDue
         : cashTendered > 0
@@ -1201,6 +1217,7 @@ export function PointOfSaleView({
     const parsedTip = Math.max(0, roundMoney(parseFloat(tipInput) || 0));
     const chosenSeller = activeEmployeesList.find((e) => e.id === sellerEmployeeId) ?? null;
 
+    submittingSaleRef.current = true;
     setSubmittingSale(true);
     setTerminalStatusMsg(null);
     try {
@@ -1222,7 +1239,6 @@ export function PointOfSaleView({
         );
         if (!termResult.approved) {
           setCheckoutErr(termResult.message || 'Pago rechazado por la terminal bancaria.');
-          setSubmittingSale(false);
           return;
         }
         cardPaymentEntry.detail = termResult.detailLabel;
@@ -1337,6 +1353,7 @@ export function PointOfSaleView({
     } catch (err) {
       setCheckoutErr(err instanceof Error ? err.message : 'No se pudo registrar el cobro.');
     } finally {
+      submittingSaleRef.current = false;
       setSubmittingSale(false);
     }
   }
@@ -1366,8 +1383,8 @@ export function PointOfSaleView({
     );
     if (subtotal <= 0 || rawSub <= 0) return 0;
     const ratio = Math.min(1, rawSub / subtotal);
-    return roundMoney(Math.min(remainingDue, total * ratio));
-  }, [splitSelectedLines, subtotal, total, remainingDue]);
+    return roundMoney(Math.min(remainingDue, remainingDue * ratio));
+  }, [splitSelectedLines, subtotal, remainingDue]);
 
   const splitChargeAmount =
     splitMode === 'items' || splitMode === 'seat'
@@ -1375,7 +1392,7 @@ export function PointOfSaleView({
       : roundMoney(Math.min(remainingDue, Math.max(0, parseFloat(splitCustomAmountStr) || 0)));
 
   async function handleConfirmSplitCharge(printPart: boolean) {
-    if (!cut || isClosed || cart.length === 0) return;
+    if (!cut || isClosed || cart.length === 0 || splitBusyRef.current) return;
     setSplitErr(null);
 
     if (splitChargeAmount < 0.01) {
@@ -1424,6 +1441,7 @@ export function PointOfSaleView({
     const willSettleAmountSplit =
       !isItemSplit && roundMoney(alreadyPaidAmount + splitChargeAmount) + 0.01 >= total;
 
+    splitBusyRef.current = true;
     setSplitBusy(true);
     try {
       const createdOrderIds = await onCompletePosSale({
@@ -1494,7 +1512,9 @@ export function PointOfSaleView({
             discountType: fullySettled ? discountType : remainingDiscountVal > 0 ? discountType : 'none',
             discountValue: fullySettled ? discountVal : remainingDiscountVal,
             status: fullySettled ? 'cerrada' : 'abierta',
-            paidAmount: fullySettled ? totalPaidAcrossPayments : 0,
+            paidAmount: fullySettled
+              ? totalPaidAcrossPayments
+              : roundMoney(Math.max(0, alreadyPaidAmount * (1 - paidRatio))),
             payments: nextPayments,
             linkedOrderIds: nextLinkedOrders,
             closedAt: fullySettled ? time : '',
@@ -1510,7 +1530,9 @@ export function PointOfSaleView({
             discountType: fullySettled ? discountType : remainingDiscountVal > 0 ? discountType : 'none',
             discountValue: fullySettled ? discountVal : remainingDiscountVal,
             status: fullySettled ? 'cerrada' : 'abierta',
-            paidAmount: fullySettled ? totalPaidAcrossPayments : 0,
+            paidAmount: fullySettled
+              ? totalPaidAcrossPayments
+              : roundMoney(Math.max(0, alreadyPaidAmount * (1 - paidRatio))),
             payments: nextPayments,
             linkedOrderIds: nextLinkedOrders,
             openedAt: time,
@@ -1587,6 +1609,14 @@ export function PointOfSaleView({
         }
 
         if (fullySettled) {
+          if (activeTable && onUpdateTableStatus) {
+            await onUpdateTableStatus(activeTable.id, 'libre', {
+              accountId: '',
+              waiterName: '',
+              openedAt: '',
+              activeCourse: '',
+            });
+          }
           resetCurrentWorkspace();
           setAccountFeedback(`Cuenta "${resolvedName}" liquidada y cerrada por completo.`);
         } else {
@@ -1603,6 +1633,7 @@ export function PointOfSaleView({
     } catch (err) {
       setSplitErr(err instanceof Error ? err.message : 'No se pudo cobrar la división.');
     } finally {
+      splitBusyRef.current = false;
       setSplitBusy(false);
     }
   }
@@ -3007,9 +3038,14 @@ export function PointOfSaleView({
 
                 <button
                   type="button"
-                  disabled={!canSell || cart.length === 0 || remainingDue <= 0 || submittingSale}
+                  disabled={
+                    !canSell ||
+                    cart.length === 0 ||
+                    (remainingDue <= 0 && !isFullCreditRedemption) ||
+                    submittingSale
+                  }
                   onClick={() =>
-                    paymentChoice === 'mixto'
+                    !isFullCreditRedemption && paymentChoice === 'mixto'
                       ? openCheckoutModal()
                       : void handleConfirmSale(false, true)
                   }
@@ -3020,23 +3056,30 @@ export function PointOfSaleView({
                     ? 'Cobrando...'
                     : cart.length === 0
                       ? 'Cobrar Directo'
-                      : `Cobrar ${formatCurrency(remainingDue)} (${
-                          paymentChoice === 'efectivo'
-                            ? 'Efectivo'
-                            : paymentChoice === 'tarjeta'
-                              ? 'Tarjeta'
-                              : paymentChoice === 'transferencia'
-                                ? 'Transfer'
-                                : 'Mixto'
-                        })`}
+                      : isFullCreditRedemption
+                        ? 'Liquidar con Saldo / Puntos ($0.00)'
+                        : `Cobrar ${formatCurrency(remainingDue)} (${
+                            paymentChoice === 'efectivo'
+                              ? 'Efectivo'
+                              : paymentChoice === 'tarjeta'
+                                ? 'Tarjeta'
+                                : paymentChoice === 'transferencia'
+                                  ? 'Transfer'
+                                  : 'Mixto'
+                          })`}
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={!canSell || cart.length === 0 || remainingDue <= 0 || submittingSale}
+                    disabled={
+                      !canSell ||
+                      cart.length === 0 ||
+                      (remainingDue <= 0 && !isFullCreditRedemption) ||
+                      submittingSale
+                    }
                     onClick={() =>
-                      paymentChoice === 'mixto'
+                      !isFullCreditRedemption && paymentChoice === 'mixto'
                         ? openCheckoutModal()
                         : void handleConfirmSale(true, true)
                     }

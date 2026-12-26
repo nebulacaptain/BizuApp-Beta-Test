@@ -1,6 +1,7 @@
 import {
   deleteDoc,
   doc,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -35,6 +36,7 @@ import {
   roundMoney,
   sanitizeHHMM,
   sanitizeIsoDate,
+  splitAmountExactCents,
 } from '../utils/calculations';
 import { hashBranchPasscode } from '../utils/crypto';
 import {
@@ -82,9 +84,8 @@ export async function createPromotion(
   const cleanName = sanitizeText(params.name, 80);
   if (!cleanName) throw new Error('Escribe el nombre de la promoción.');
 
-  const startHour =
-    params.startHour && /^\d{2}:\d{2}$/.test(params.startHour) ? params.startHour : '';
-  const endHour = params.endHour && /^\d{2}:\d{2}$/.test(params.endHour) ? params.endHour : '';
+  const startHour = params.startHour ? cleanHHMM(params.startHour, '') : '';
+  const endHour = params.endHour ? cleanHHMM(params.endHour, '') : '';
 
   try {
     await setDoc(doc(db, 'promotions', id), {
@@ -147,10 +148,10 @@ export async function updatePromotion(
     payload.categoryFilter = sanitizeText(updates.categoryFilter, 50);
   }
   if (updates.startHour !== undefined) {
-    payload.startHour = /^\d{2}:\d{2}$/.test(updates.startHour) ? updates.startHour : '';
+    payload.startHour = cleanHHMM(updates.startHour, '');
   }
   if (updates.endHour !== undefined) {
-    payload.endHour = /^\d{2}:\d{2}$/.test(updates.endHour) ? updates.endHour : '';
+    payload.endHour = cleanHHMM(updates.endHour, '');
   }
   if (updates.active !== undefined) payload.active = Boolean(updates.active);
   if (updates.notes !== undefined) payload.notes = sanitizeText(updates.notes, 200);
@@ -179,31 +180,33 @@ export async function adjustCustomerLoyaltyAndCredit(
   },
 ): Promise<{ nextPoints: number; nextStoreCredit: number }> {
   const path = `customers/${customer.id}`;
-  const currentPoints =
-    typeof customer.loyaltyPoints === 'number' && Number.isFinite(customer.loyaltyPoints)
-      ? customer.loyaltyPoints
-      : 0;
-  const currentCredit =
-    typeof customer.storeCreditBalance === 'number' && Number.isFinite(customer.storeCreditBalance)
-      ? customer.storeCreditBalance
-      : 0;
-
-  const nextPoints = Math.min(
-    1000000,
-    Math.max(0, roundMoney(currentPoints + (deltas.pointsDelta ?? 0))),
-  );
-  const nextStoreCredit = Math.min(
-    10000000,
-    Math.max(0, roundMoney(currentCredit + (deltas.storeCreditDelta ?? 0))),
-  );
+  const pointsDelta = Number.isFinite(deltas.pointsDelta) ? Number(deltas.pointsDelta) : 0;
+  const creditDelta = Number.isFinite(deltas.storeCreditDelta) ? Number(deltas.storeCreditDelta) : 0;
 
   try {
-    await updateDoc(doc(db, 'customers', customer.id), {
-      loyaltyPoints: nextPoints,
-      storeCreditBalance: nextStoreCredit,
-      updatedAt: serverTimestamp(),
+    return await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'customers', customer.id);
+      const snap = await tx.get(ref);
+      const live = snap.exists() ? (snap.data() as Partial<CustomerRecord>) : customer;
+      const currentPoints =
+        typeof live.loyaltyPoints === 'number' && Number.isFinite(live.loyaltyPoints)
+          ? live.loyaltyPoints
+          : 0;
+      const currentCredit =
+        typeof live.storeCreditBalance === 'number' && Number.isFinite(live.storeCreditBalance)
+          ? live.storeCreditBalance
+          : 0;
+
+      const nextPoints = Math.min(1000000, Math.max(0, roundMoney(currentPoints + pointsDelta)));
+      const nextStoreCredit = Math.min(10000000, Math.max(0, roundMoney(currentCredit + creditDelta)));
+
+      tx.update(ref, {
+        loyaltyPoints: nextPoints,
+        storeCreditBalance: nextStoreCredit,
+        updatedAt: serverTimestamp(),
+      });
+      return { nextPoints, nextStoreCredit };
     });
-    return { nextPoints, nextStoreCredit };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -275,30 +278,8 @@ export async function createRefundWithEffects(
       .slice(0, 32) || 'DEV-001';
   const cleanOperator = sanitizeText(params.operatorName || 'Operador', LIMITS.NAME_MAX) || 'Operador';
 
-  const batch = writeBatch(db);
-
-  // 1. Refund document
-  batch.set(doc(db, 'refunds', refundId), {
-    ownerId: uid,
-    branchId: cleanBranchId,
-    cutId: sanitizeText(params.cutId, 128),
-    orderId: sanitizeText(params.orderId, 128),
-    orderFolio: sanitizeText(params.orderFolio, 32),
-    folio: cleanFolio,
-    date: cleanDate,
-    time: cleanTime,
-    customerId: params.customer?.id ?? '',
-    customerName: sanitizeText(params.customer?.name ?? params.customerName ?? '', LIMITS.NAME_MAX),
-    refundMethod: params.refundMethod,
-    amount: totalAmount,
-    itemsJson,
-    restoredStock: Boolean(params.restoreStock),
-    reason: cleanReason,
-    operatorName: cleanOperator,
-    createdAt: serverTimestamp(),
-  });
-
-  // 2. Restore stock & write Kardex entry if enabled (<= 6 products in initial batch, <= 8 in follow-up batches)
+  // Prepare stock restoration entries (<= 6 products in initial atomic tx, <= 8 in follow-up txs)
+  const initialStockEntries: { prod: Product; cleanDelta: number }[] = [];
   const overflowStockEntries: { prod: Product; cleanDelta: number }[] = [];
   if (params.restoreStock) {
     const qtyByProd = new Map<string, number>();
@@ -306,110 +287,71 @@ export async function createRefundWithEffects(
       if (!item.productId) continue;
       qtyByProd.set(item.productId, (qtyByProd.get(item.productId) ?? 0) + item.qty);
     }
-    let initialStockCount = 0;
     for (const [productId, qty] of qtyByProd.entries()) {
       const prod = params.products.find((p) => p.id === productId);
       if (!prod || !prod.trackStock) continue;
       const cleanDelta = roundMoney(qty);
       if (cleanDelta < 0.01) continue;
-      if (initialStockCount >= 6) {
+      if (initialStockEntries.length < 6) {
+        initialStockEntries.push({ prod, cleanDelta });
+      } else {
         overflowStockEntries.push({ prod, cleanDelta });
-        continue;
       }
-      const prevStock =
-        typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? roundMoney(prod.stock) : 0;
-      const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
-      batch.update(doc(db, 'products', prod.id), {
-        stock: nextStock,
-        updatedAt: serverTimestamp(),
-      });
-      const movId = generateSafeId('kdx');
-      const cleanUnitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(prod.cost ?? 0)));
-      batch.set(doc(db, 'inventoryMovements', movId), {
-        ownerId: uid,
-        branchId: cleanBranchId,
-        productId: prod.id,
-        productName: prod.name.slice(0, LIMITS.PRODUCT_NAME_MAX),
-        type: 'devolucion',
-        quantityDelta: cleanDelta,
-        previousStock: prevStock,
-        newStock: nextStock,
-        unitCost: cleanUnitCost,
-        totalCost: Math.min(100000000, roundMoney(cleanUnitCost * cleanDelta)),
-        supplierId: '',
-        supplierName: '',
-        reason: `Devolución ${cleanFolio} (Ticket ${params.orderFolio})`.slice(0, LIMITS.CONCEPT_MAX),
-        operatorName: cleanOperator,
-        date: cleanDate,
-        time: cleanTime,
-        createdAt: serverTimestamp(),
-      });
-      initialStockCount += 1;
     }
   }
 
-  // 3. If cash refund and active cut is open, record cash withdrawal so register reconciles
-  if (params.refundMethod === 'efectivo' && params.cutId && params.cutIsOpen) {
-    const movId = generateSafeId('mov');
-    batch.set(doc(db, 'dailyCuts', params.cutId, 'cashMovements', movId), {
-      ownerId: uid,
-      cutId: params.cutId,
-      shift: params.shift,
-      type: 'retiro',
-      time: cleanTime,
-      concept: sanitizeText(`Devolución ${cleanFolio} · Ticket ${params.orderFolio}`, LIMITS.CONCEPT_MAX),
-      amount: totalAmount,
-      createdAt: serverTimestamp(),
-    });
-  }
-
-  // 4. If store credit refund and customer selected, add balance to customer wallet
-  if (params.refundMethod === 'saldo_favor' && params.customer) {
-    const currentCredit =
-      typeof params.customer.storeCreditBalance === 'number' &&
-      Number.isFinite(params.customer.storeCreditBalance)
-        ? params.customer.storeCreditBalance
-        : 0;
-    batch.update(doc(db, 'customers', params.customer.id), {
-      storeCreditBalance: Math.min(10000000, roundMoney(currentCredit + totalAmount)),
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  // 5. Audit log entry
-  const auditId = generateSafeId('aud');
-  batch.set(doc(db, 'auditLogs', auditId), {
-    ownerId: uid,
-    branchId: cleanBranchId,
-    date: cleanDate,
-    time: cleanTime,
-    actorName: cleanOperator,
-    actorRole: params.operatorRole,
-    authorizedBy: cleanOperator,
-    action: 'devolucion_parcial',
-    detail: sanitizeText(
-      `Devolución ${cleanFolio} de ticket ${params.orderFolio} (${params.refundMethod}): ${cleanReason}`,
-      LIMITS.AUDIT_DETAIL_MAX,
-    ),
-    amount: totalAmount,
-    createdAt: serverTimestamp(),
-  });
-
   try {
-    await batch.commit();
-    for (let i = 0; i < overflowStockEntries.length; i += 8) {
-      const followBatch = writeBatch(db);
-      for (const { prod, cleanDelta } of overflowStockEntries.slice(i, i + 8)) {
+    await runTransaction(db, async (tx) => {
+      // Firestore rule: read all documents before any writes
+      const productSnaps = await Promise.all(
+        initialStockEntries.map(({ prod }) => tx.get(doc(db, 'products', prod.id))),
+      );
+      const customerRef =
+        params.refundMethod === 'saldo_favor' && params.customer
+          ? doc(db, 'customers', params.customer.id)
+          : null;
+      const customerSnap = customerRef ? await tx.get(customerRef) : null;
+
+      // 1. Refund document
+      tx.set(doc(db, 'refunds', refundId), {
+        ownerId: uid,
+        branchId: cleanBranchId,
+        cutId: sanitizeText(params.cutId, 128),
+        orderId: sanitizeText(params.orderId, 128),
+        orderFolio: sanitizeText(params.orderFolio, 32),
+        folio: cleanFolio,
+        date: cleanDate,
+        time: cleanTime,
+        customerId: params.customer?.id ?? '',
+        customerName: sanitizeText(params.customer?.name ?? params.customerName ?? '', LIMITS.NAME_MAX),
+        refundMethod: params.refundMethod,
+        amount: totalAmount,
+        itemsJson,
+        restoredStock: Boolean(params.restoreStock),
+        reason: cleanReason,
+        operatorName: cleanOperator,
+        createdAt: serverTimestamp(),
+      });
+
+      // 2. Restore initial stock & write Kardex entry
+      initialStockEntries.forEach(({ prod, cleanDelta }, idx) => {
+        const snap = productSnaps[idx];
+        if (!snap.exists()) return;
+        const liveData = snap.data() as Partial<Product>;
         const prevStock =
-          typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? roundMoney(prod.stock) : 0;
+          typeof liveData.stock === 'number' && Number.isFinite(liveData.stock)
+            ? roundMoney(liveData.stock)
+            : typeof prod.stock === 'number' && Number.isFinite(prod.stock)
+              ? roundMoney(prod.stock)
+              : 0;
         const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
-        followBatch.update(doc(db, 'products', prod.id), {
+        tx.update(doc(db, 'products', prod.id), {
           stock: nextStock,
           updatedAt: serverTimestamp(),
         });
         const movId = generateSafeId('kdx');
         const cleanUnitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(prod.cost ?? 0)));
-        followBatch.set(doc(db, 'inventoryMovements', movId), {
+        tx.set(doc(db, 'inventoryMovements', movId), {
           ownerId: uid,
           branchId: cleanBranchId,
           productId: prod.id,
@@ -428,8 +370,96 @@ export async function createRefundWithEffects(
           time: cleanTime,
           createdAt: serverTimestamp(),
         });
+      });
+
+      // 3. If cash refund and active cut is open, record cash withdrawal so register reconciles
+      if (params.refundMethod === 'efectivo' && params.cutId && params.cutIsOpen) {
+        const movId = generateSafeId('mov');
+        tx.set(doc(db, 'dailyCuts', params.cutId, 'cashMovements', movId), {
+          ownerId: uid,
+          cutId: params.cutId,
+          shift: params.shift,
+          type: 'retiro',
+          time: cleanTime,
+          concept: sanitizeText(`Devolución ${cleanFolio} · Ticket ${params.orderFolio}`, LIMITS.CONCEPT_MAX),
+          amount: totalAmount,
+          createdAt: serverTimestamp(),
+        });
       }
-      await followBatch.commit();
+
+      // 4. If store credit refund and customer selected, add balance to live customer wallet
+      if (customerRef && customerSnap?.exists()) {
+        const liveCust = customerSnap.data() as Partial<CustomerRecord>;
+        const currentCredit =
+          typeof liveCust.storeCreditBalance === 'number' && Number.isFinite(liveCust.storeCreditBalance)
+            ? liveCust.storeCreditBalance
+            : 0;
+        tx.update(customerRef, {
+          storeCreditBalance: Math.min(10000000, roundMoney(currentCredit + totalAmount)),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      // 5. Audit log entry
+      const auditId = generateSafeId('aud');
+      tx.set(doc(db, 'auditLogs', auditId), {
+        ownerId: uid,
+        branchId: cleanBranchId,
+        date: cleanDate,
+        time: cleanTime,
+        actorName: cleanOperator,
+        actorRole: params.operatorRole,
+        authorizedBy: cleanOperator,
+        action: 'devolucion_parcial',
+        detail: sanitizeText(
+          `Devolución ${cleanFolio} de ticket ${params.orderFolio} (${params.refundMethod}): ${cleanReason}`,
+          LIMITS.AUDIT_DETAIL_MAX,
+        ),
+        amount: totalAmount,
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    for (let i = 0; i < overflowStockEntries.length; i += 8) {
+      const slice = overflowStockEntries.slice(i, i + 8);
+      await runTransaction(db, async (tx) => {
+        const snaps = await Promise.all(slice.map(({ prod }) => tx.get(doc(db, 'products', prod.id))));
+        slice.forEach(({ prod, cleanDelta }, idx) => {
+          const snap = snaps[idx];
+          if (!snap.exists()) return;
+          const liveData = snap.data() as Partial<Product>;
+          const prevStock =
+            typeof liveData.stock === 'number' && Number.isFinite(liveData.stock)
+              ? roundMoney(liveData.stock)
+              : 0;
+          const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
+          tx.update(doc(db, 'products', prod.id), {
+            stock: nextStock,
+            updatedAt: serverTimestamp(),
+          });
+          const movId = generateSafeId('kdx');
+          const cleanUnitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(prod.cost ?? 0)));
+          tx.set(doc(db, 'inventoryMovements', movId), {
+            ownerId: uid,
+            branchId: cleanBranchId,
+            productId: prod.id,
+            productName: prod.name.slice(0, LIMITS.PRODUCT_NAME_MAX),
+            type: 'devolucion',
+            quantityDelta: cleanDelta,
+            previousStock: prevStock,
+            newStock: nextStock,
+            unitCost: cleanUnitCost,
+            totalCost: Math.min(100000000, roundMoney(cleanUnitCost * cleanDelta)),
+            supplierId: '',
+            supplierName: '',
+            reason: `Devolución ${cleanFolio} (Ticket ${params.orderFolio})`.slice(0, LIMITS.CONCEPT_MAX),
+            operatorName: cleanOperator,
+            date: cleanDate,
+            time: cleanTime,
+            createdAt: serverTimestamp(),
+          });
+        });
+      });
     }
     return { refundId, amount: totalAmount };
   } catch (error) {
@@ -590,8 +620,10 @@ export async function distributeTipPool(
   const total = roundMoney(params.totalPoolAmount);
   if (total < 0.01) throw new Error('Ingresa un monto de propinas mayor a $0.00.');
 
-  const perPerson = roundMoney(total / params.recipients.length);
-  if (perPerson < 0.01) throw new Error('El monto por persona es menor a $0.01.');
+  const shares = splitAmountExactCents(total, params.recipients.length);
+  if (shares.length === 0 || (shares[shares.length - 1] ?? 0) < 0.01) {
+    throw new Error('El monto por persona es menor a $0.01.');
+  }
 
   const cleanBranchId = cleanBranchIdOrAll(params.branchId);
   const cleanDate = cleanIsoDate(params.date);
@@ -605,7 +637,8 @@ export async function distributeTipPool(
     const MAX_RECIPIENTS_PER_BATCH = 15;
     for (let i = 0; i < params.recipients.length; i += MAX_RECIPIENTS_PER_BATCH) {
       const batch = writeBatch(db);
-      for (const emp of params.recipients.slice(i, i + MAX_RECIPIENTS_PER_BATCH)) {
+      params.recipients.slice(i, i + MAX_RECIPIENTS_PER_BATCH).forEach((emp, offset) => {
+        const shareAmount = shares[i + offset] ?? shares[0];
         const id = generateSafeId('tip');
         batch.set(doc(db, 'tipCommissions', id), {
           ownerId: uid,
@@ -616,15 +649,15 @@ export async function distributeTipPool(
           employeeId: emp.id,
           employeeName: sanitizeText(emp.name, LIMITS.NAME_MAX) || 'Empleado',
           type: 'propina',
-          amount: perPerson,
+          amount: shareAmount,
           sourceFolio: 'BOTE',
           notes: cleanNotes,
           createdAt: serverTimestamp(),
         });
-      }
+      });
       await batch.commit();
     }
-    return perPerson;
+    return shares[0] ?? 0;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'tipCommissions');
   }
@@ -712,70 +745,92 @@ export async function deductRecipeIngredientsOnSale(
 
   if (ingredientUsage.size === 0) return { lowStockAlerts: [] };
 
-  const MAX_INGREDIENTS_PER_BATCH = 8;
+  const entries: { ingProd: Product; cleanDelta: number }[] = [];
+  for (const [ingredientId, usedQty] of ingredientUsage.entries()) {
+    const ingProd = products.find((p) => p.id === ingredientId);
+    if (!ingProd) continue;
+    const cleanDelta = roundMoney(-usedQty);
+    if (Math.abs(cleanDelta) < 0.01) continue;
+    entries.push({ ingProd, cleanDelta });
+  }
+  if (entries.length === 0) return { lowStockAlerts: [] };
+
+  const MAX_INGREDIENTS_PER_TX = 8;
   const lowStockAlerts: { name: string; stock: number; minStock: number }[] = [];
-  let currentBatch = writeBatch(db);
-  let batchCount = 0;
 
   const cleanBranchId = cleanBranchIdOrAll(kardexContext.branchId);
   const cleanDate = cleanIsoDate(kardexContext.date);
   const cleanTime = cleanHHMM(kardexContext.time);
 
   try {
-    for (const [ingredientId, usedQty] of ingredientUsage.entries()) {
-      const ingProd = products.find((p) => p.id === ingredientId);
-      if (!ingProd) continue;
-      const cleanDelta = roundMoney(-usedQty);
-      if (Math.abs(cleanDelta) < 0.01) continue;
-      if (batchCount >= MAX_INGREDIENTS_PER_BATCH) {
-        await currentBatch.commit();
-        currentBatch = writeBatch(db);
-        batchCount = 0;
-      }
-      const prevStock =
-        typeof ingProd.stock === 'number' && Number.isFinite(ingProd.stock) ? roundMoney(ingProd.stock) : 0;
-      const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
+    for (let i = 0; i < entries.length; i += MAX_INGREDIENTS_PER_TX) {
+      const slice = entries.slice(i, i + MAX_INGREDIENTS_PER_TX);
+      const sliceAlerts = await runTransaction(db, async (tx) => {
+        const snaps = await Promise.all(
+          slice.map(({ ingProd }) => tx.get(doc(db, 'products', ingProd.id))),
+        );
+        const pendingAlerts: { name: string; stock: number; minStock: number }[] = [];
 
-      currentBatch.update(doc(db, 'products', ingProd.id), {
-        stock: nextStock,
-        updatedAt: serverTimestamp(),
+        slice.forEach(({ ingProd, cleanDelta }, idx) => {
+          const snap = snaps[idx];
+          if (!snap.exists()) return;
+          const liveData = snap.data() as Partial<Product>;
+          const prevStock =
+            typeof liveData.stock === 'number' && Number.isFinite(liveData.stock)
+              ? roundMoney(liveData.stock)
+              : typeof ingProd.stock === 'number' && Number.isFinite(ingProd.stock)
+                ? roundMoney(ingProd.stock)
+                : 0;
+          const nextStock = Math.max(
+            -100000,
+            Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)),
+          );
+
+          tx.update(doc(db, 'products', ingProd.id), {
+            stock: nextStock,
+            updatedAt: serverTimestamp(),
+          });
+
+          const movId = generateSafeId('kdx');
+          const rawCost =
+            typeof liveData.cost === 'number' && Number.isFinite(liveData.cost)
+              ? liveData.cost
+              : ingProd.cost ?? 0;
+          const unitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(rawCost)));
+          const safeIngName = sanitizeText(ingProd.name, LIMITS.PRODUCT_NAME_MAX) || 'Insumo';
+          tx.set(doc(db, 'inventoryMovements', movId), {
+            ownerId: kardexContext.uid,
+            branchId: cleanBranchId,
+            productId: ingProd.id,
+            productName: safeIngName,
+            type: 'venta',
+            quantityDelta: cleanDelta,
+            previousStock: prevStock,
+            newStock: nextStock,
+            unitCost,
+            totalCost: Math.min(100000000, roundMoney(unitCost * Math.abs(cleanDelta))),
+            supplierId: '',
+            supplierName: '',
+            reason: sanitizeText(`Receta ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
+            operatorName: sanitizeText(kardexContext.operatorName || 'POS', LIMITS.NAME_MAX),
+            date: cleanDate,
+            time: cleanTime,
+            createdAt: serverTimestamp(),
+          });
+
+          const minStock =
+            typeof liveData.minStock === 'number' && Number.isFinite(liveData.minStock)
+              ? liveData.minStock
+              : typeof ingProd.minStock === 'number' && Number.isFinite(ingProd.minStock)
+                ? ingProd.minStock
+                : 0;
+          if (minStock > 0 && nextStock <= minStock) {
+            pendingAlerts.push({ name: ingProd.name, stock: nextStock, minStock });
+          }
+        });
+        return pendingAlerts;
       });
-
-      const movId = generateSafeId('kdx');
-      const unitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(ingProd.cost ?? 0)));
-      const safeIngName = sanitizeText(ingProd.name, LIMITS.PRODUCT_NAME_MAX) || 'Insumo';
-      currentBatch.set(doc(db, 'inventoryMovements', movId), {
-        ownerId: kardexContext.uid,
-        branchId: cleanBranchId,
-        productId: ingProd.id,
-        productName: safeIngName,
-        type: 'venta',
-        quantityDelta: cleanDelta,
-        previousStock: prevStock,
-        newStock: nextStock,
-        unitCost,
-        totalCost: Math.min(100000000, roundMoney(unitCost * Math.abs(cleanDelta))),
-        supplierId: '',
-        supplierName: '',
-        reason: sanitizeText(`Receta ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
-        operatorName: sanitizeText(kardexContext.operatorName || 'POS', LIMITS.NAME_MAX),
-        date: cleanDate,
-        time: cleanTime,
-        createdAt: serverTimestamp(),
-      });
-
-      batchCount += 1;
-      const minStock =
-        typeof ingProd.minStock === 'number' && Number.isFinite(ingProd.minStock)
-          ? ingProd.minStock
-          : 0;
-      if (minStock > 0 && nextStock <= minStock) {
-        lowStockAlerts.push({ name: ingProd.name, stock: nextStock, minStock });
-      }
-    }
-
-    if (batchCount > 0) {
-      await currentBatch.commit();
+      lowStockAlerts.push(...sliceAlerts);
     }
     return { lowStockAlerts };
   } catch (error) {
@@ -894,68 +949,95 @@ export async function receivePurchaseOrderIntoStock(
   }
 
   const entries = Array.from(aggregated.values()).filter((e) => e.totalQty >= 0.01);
-  const MAX_PRODUCTS_PER_BATCH = 7;
+  const MAX_PRODUCTS_PER_TX = 7;
 
   try {
+    const poRef = doc(db, 'purchaseOrders', po.id);
     if (entries.length === 0) {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'purchaseOrders', po.id), {
-        status: 'recibida',
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      return 0;
-    }
-
-    for (let i = 0; i < entries.length; i += MAX_PRODUCTS_PER_BATCH) {
-      const slice = entries.slice(i, i + MAX_PRODUCTS_PER_BATCH);
-      const isFinalBatch = i + MAX_PRODUCTS_PER_BATCH >= entries.length;
-      const batch = writeBatch(db);
-
-      for (const { prod, totalQty, unitCost } of slice) {
-        const cleanDelta = roundMoney(totalQty);
-        const prevStock =
-          typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? roundMoney(prod.stock) : 0;
-        const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
-        const cleanUnitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(unitCost)));
-
-        batch.update(doc(db, 'products', prod.id), {
-          stock: nextStock,
-          trackStock: true,
-          ...(cleanUnitCost > 0 ? { cost: cleanUnitCost } : {}),
-          updatedAt: serverTimestamp(),
-        });
-
-        const movId = generateSafeId('kdx');
-        batch.set(doc(db, 'inventoryMovements', movId), {
-          ownerId: uid,
-          branchId: cleanBranchIdOrAll(po.branchId),
-          productId: prod.id,
-          productName: prod.name.slice(0, LIMITS.PRODUCT_NAME_MAX),
-          type: 'compra',
-          quantityDelta: cleanDelta,
-          previousStock: prevStock,
-          newStock: nextStock,
-          unitCost: cleanUnitCost,
-          totalCost: Math.min(100000000, roundMoney(cleanDelta * cleanUnitCost)),
-          supplierId: po.supplierId || '',
-          supplierName: po.supplierName.slice(0, LIMITS.NAME_MAX),
-          reason: sanitizeText(`Recepción Orden ${po.folio}`, LIMITS.CONCEPT_MAX),
-          operatorName: cleanOperator,
-          date: cleanDate,
-          time: cleanTime,
-          createdAt: serverTimestamp(),
-        });
-      }
-
-      if (isFinalBatch) {
-        batch.update(doc(db, 'purchaseOrders', po.id), {
+      await runTransaction(db, async (tx) => {
+        const poSnap = await tx.get(poRef);
+        if (poSnap.exists()) {
+          const liveStatus = (poSnap.data() as Partial<PurchaseOrderRecord>).status;
+          if (liveStatus === 'recibida' || liveStatus === 'cancelada') {
+            throw new Error('Esta orden de compra ya fue recibida o cancelada.');
+          }
+        }
+        tx.update(poRef, {
           status: 'recibida',
           updatedAt: serverTimestamp(),
         });
-      }
+      });
+      return 0;
+    }
 
-      await batch.commit();
+    for (let i = 0; i < entries.length; i += MAX_PRODUCTS_PER_TX) {
+      const slice = entries.slice(i, i + MAX_PRODUCTS_PER_TX);
+      const isFinalBatch = i + MAX_PRODUCTS_PER_TX >= entries.length;
+
+      await runTransaction(db, async (tx) => {
+        // Read PO and all chunk product docs live before any writes
+        const poSnap = await tx.get(poRef);
+        if (poSnap.exists()) {
+          const liveStatus = (poSnap.data() as Partial<PurchaseOrderRecord>).status;
+          if (liveStatus === 'recibida' || liveStatus === 'cancelada') {
+            throw new Error('Esta orden de compra ya fue recibida o cancelada.');
+          }
+        }
+        const prodSnaps = await Promise.all(
+          slice.map(({ prod }) => tx.get(doc(db, 'products', prod.id))),
+        );
+
+        slice.forEach(({ prod, totalQty, unitCost }, idx) => {
+          const snap = prodSnaps[idx];
+          const liveData = snap.exists() ? (snap.data() as Partial<Product>) : undefined;
+          const cleanDelta = roundMoney(totalQty);
+          const prevStock =
+            typeof liveData?.stock === 'number' && Number.isFinite(liveData.stock)
+              ? roundMoney(liveData.stock)
+              : typeof prod.stock === 'number' && Number.isFinite(prod.stock)
+                ? roundMoney(prod.stock)
+                : 0;
+          const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(prevStock + cleanDelta)));
+          const cleanUnitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(unitCost)));
+
+          if (snap.exists()) {
+            tx.update(doc(db, 'products', prod.id), {
+              stock: nextStock,
+              trackStock: true,
+              ...(cleanUnitCost > 0 ? { cost: cleanUnitCost } : {}),
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          const movId = generateSafeId('kdx');
+          tx.set(doc(db, 'inventoryMovements', movId), {
+            ownerId: uid,
+            branchId: cleanBranchIdOrAll(po.branchId),
+            productId: prod.id,
+            productName: prod.name.slice(0, LIMITS.PRODUCT_NAME_MAX),
+            type: 'compra',
+            quantityDelta: cleanDelta,
+            previousStock: prevStock,
+            newStock: nextStock,
+            unitCost: cleanUnitCost,
+            totalCost: Math.min(100000000, roundMoney(cleanDelta * cleanUnitCost)),
+            supplierId: po.supplierId || '',
+            supplierName: po.supplierName.slice(0, LIMITS.NAME_MAX),
+            reason: sanitizeText(`Recepción Orden ${po.folio}`, LIMITS.CONCEPT_MAX),
+            operatorName: cleanOperator,
+            date: cleanDate,
+            time: cleanTime,
+            createdAt: serverTimestamp(),
+          });
+        });
+
+        if (isFinalBatch) {
+          tx.update(poRef, {
+            status: 'recibida',
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
     }
     return entries.length;
   } catch (error) {

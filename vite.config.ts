@@ -161,8 +161,13 @@ export default defineConfig(({command}) => {
             if (id.includes('node_modules/lucide-react')) {
               return 'vendor-icons';
             }
-            if (id.includes('node_modules/xlsx')) {
-              return 'vendor-xlsx';
+            if (
+              id.includes('node_modules/read-excel-file') ||
+              id.includes('node_modules/write-excel-file') ||
+              id.includes('node_modules/fflate') ||
+              id.includes('node_modules/saxen')
+            ) {
+              return 'vendor-excel';
             }
             if (id.includes('node_modules/qrcode')) {
               return 'vendor-qrcode';

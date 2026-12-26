@@ -146,8 +146,12 @@ export function buildCustomerCrmProfiles(params: {
         linkedCfdi,
         linkedDelivery,
         linkedOrders,
-        totalCfdiAmount: roundMoney(linkedCfdi.reduce((s, c) => s + (c.total || 0), 0)),
-        totalDeliveryAmount: roundMoney(linkedDelivery.reduce((s, d) => s + (d.subtotal || 0), 0)),
+        totalCfdiAmount: roundMoney(
+          linkedCfdi.filter((c) => c.status !== 'cancelada').reduce((s, c) => s + (c.total || 0), 0),
+        ),
+        totalDeliveryAmount: roundMoney(
+          linkedDelivery.filter((d) => d.status !== 'cancelado').reduce((s, d) => s + (d.subtotal || 0), 0),
+        ),
       };
     });
 }

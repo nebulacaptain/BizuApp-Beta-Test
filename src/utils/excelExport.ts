@@ -1,4 +1,4 @@
-import type * as XLSXTypes from 'xlsx';
+import type { Row as WriteExcelRow } from 'write-excel-file/browser';
 import {
   CASH_MOVEMENT_LABELS,
   formatOrderPaymentLabel,
@@ -103,7 +103,7 @@ export function filterCutsForExcelPeriod(
   };
 }
 
-function autoSizeSheet(rows: (string | number)[][], minW = 10, maxW = 42): XLSXTypes.ColInfo[] {
+function autoSizeSheet(rows: (string | number)[][], minW = 10, maxW = 42): { width: number }[] {
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, colIdx) => {
@@ -111,7 +111,27 @@ function autoSizeSheet(rows: (string | number)[][], minW = 10, maxW = 42): XLSXT
       widths[colIdx] = Math.max(widths[colIdx] ?? minW, Math.min(maxW, len + 3));
     });
   }
-  return widths.map((wch) => ({ wch }));
+  return widths.map((width) => ({ width }));
+}
+
+function toWriteExcelRows(rows: (string | number)[][]): WriteExcelRow[] {
+  return sanitizeAoaForExcel(rows).map((row, rowIdx) =>
+    row.map((cell) => {
+      if (cell === null || cell === undefined || cell === '') return null;
+      if (typeof cell === 'number') {
+        return {
+          value: Number.isFinite(cell) ? cell : 0,
+          type: Number as NumberConstructor,
+          ...(rowIdx === 0 ? { fontWeight: 'bold' as const } : {}),
+        };
+      }
+      return {
+        value: String(cell),
+        type: String as StringConstructor,
+        ...(rowIdx === 0 ? { fontWeight: 'bold' as const } : {}),
+      };
+    }),
+  );
 }
 
 function sanitizeFileSegment(text: string): string {
@@ -157,7 +177,7 @@ export async function exportCutDatasetsToExcel(params: {
   businessName?: string;
   products?: Product[];
 }): Promise<string> {
-  const XLSX = await import('xlsx');
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const { datasets, branchName, periodTitle, fileSlug, businessName = 'POS & Data', products = [] } = params;
   const ordered = [...datasets].sort((a, b) => a.cut.date.localeCompare(b.cut.date));
 
@@ -312,9 +332,7 @@ export async function exportCutDatasetsToExcel(params: {
   const avgTicket = totalOrders > 0 ? roundMoney(totalNetSales / totalOrders) : 0;
   const avgDailySales = ordered.length > 0 ? roundMoney(totalNetSales / ordered.length) : 0;
 
-  const wb = XLSX.utils.book_new();
-  const aoaToSanitizedSheet = (rows: (string | number)[][]) =>
-    XLSX.utils.aoa_to_sheet(sanitizeAoaForExcel(rows));
+  const sheets: { sheet: string; data: WriteExcelRow[]; columns: { width: number }[] }[] = [];
 
   // --- SHEET 1: RESUMEN EJECUTIVO ---
   const summaryRows: (string | number)[][] = [
@@ -371,9 +389,11 @@ export async function exportCutDatasetsToExcel(params: {
       .map(([cat, info]) => [cat, info.count, info.total]),
   ];
 
-  const wsSummary = aoaToSanitizedSheet(summaryRows);
-  wsSummary['!cols'] = autoSizeSheet(summaryRows, 14, 48);
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen');
+  sheets.push({
+    sheet: 'Resumen',
+    data: toWriteExcelRows(summaryRows),
+    columns: autoSizeSheet(summaryRows, 14, 48),
+  });
 
   // --- SHEET 2: CORTES POR DIA ---
   const cutsHeader = [
@@ -459,9 +479,11 @@ export async function exportCutDatasetsToExcel(params: {
     ],
   ];
 
-  const wsCuts = aoaToSanitizedSheet(cutsRows);
-  wsCuts['!cols'] = autoSizeSheet(cutsRows, 11, 36);
-  XLSX.utils.book_append_sheet(wb, wsCuts, 'Cortes por Día');
+  sheets.push({
+    sheet: 'Cortes por Día',
+    data: toWriteExcelRows(cutsRows),
+    columns: autoSizeSheet(cutsRows, 11, 36),
+  });
 
   // --- SHEET 3: COMANDAS ---
   const ordersRows: (string | number)[][] = [
@@ -494,9 +516,11 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsOrders = aoaToSanitizedSheet(ordersRows);
-  wsOrders['!cols'] = autoSizeSheet(ordersRows, 10, 40);
-  XLSX.utils.book_append_sheet(wb, wsOrders, 'Comandas');
+  sheets.push({
+    sheet: 'Comandas',
+    data: toWriteExcelRows(ordersRows),
+    columns: autoSizeSheet(ordersRows, 10, 40),
+  });
 
   // --- SHEET 4: COMPRAS Y GASTOS ---
   const expensesRows: (string | number)[][] = [
@@ -529,9 +553,11 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsExpenses = aoaToSanitizedSheet(expensesRows);
-  wsExpenses['!cols'] = autoSizeSheet(expensesRows, 10, 40);
-  XLSX.utils.book_append_sheet(wb, wsExpenses, 'Compras y Gastos');
+  sheets.push({
+    sheet: 'Compras y Gastos',
+    data: toWriteExcelRows(expensesRows),
+    columns: autoSizeSheet(expensesRows, 10, 40),
+  });
 
   // --- SHEET 5: MOVIMIENTOS DE CAJA ---
   const movementsRows: (string | number)[][] = [
@@ -550,9 +576,11 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsMovs = aoaToSanitizedSheet(movementsRows);
-  wsMovs['!cols'] = autoSizeSheet(movementsRows, 10, 40);
-  XLSX.utils.book_append_sheet(wb, wsMovs, 'Movimientos Caja');
+  sheets.push({
+    sheet: 'Movimientos Caja',
+    data: toWriteExcelRows(movementsRows),
+    columns: autoSizeSheet(movementsRows, 10, 40),
+  });
 
   // --- SHEET 6: PRODUCTOS POS ---
   if (productTotals.size > 0) {
@@ -594,15 +622,17 @@ export async function exportCutDatasetsToExcel(params: {
           posRevenueSum > 0 ? `${Math.round((v.revenue / posRevenueSum) * 100)}%` : '0%',
         ]),
     ];
-    const wsProds = aoaToSanitizedSheet(prodRows);
-    wsProds['!cols'] = autoSizeSheet(prodRows, 12, 36);
-    XLSX.utils.book_append_sheet(wb, wsProds, 'Productos POS');
+    sheets.push({
+      sheet: 'Productos POS',
+      data: toWriteExcelRows(prodRows),
+      columns: autoSizeSheet(prodRows, 12, 36),
+    });
   }
 
   const safeBiz = sanitizeFileSegment(businessName);
   const safeBranch = sanitizeFileSegment(branchName);
   const safeSlug = sanitizeFileSegment(fileSlug);
   const fileName = `${safeBiz}_Excel_${safeBranch}_${safeSlug}.xlsx`;
-  XLSX.writeFile(wb, fileName);
+  await writeXlsxFile(sheets).toFile(fileName);
   return fileName;
 }

@@ -42,6 +42,7 @@ export function estimateBasePayForPeriod(
       ? employee.baseSalary
       : 0;
   if (rate <= 0) return 0;
+  if (daysWorked <= 0 && workedMinutes <= 0) return 0;
 
   const type = employee.salaryType ?? 'semanal';
   switch (type) {
@@ -50,7 +51,7 @@ export function estimateBasePayForPeriod(
     case 'diario':
       return roundMoney(daysWorked * rate);
     case 'semanal':
-      return roundMoney(daysWorked > 0 ? (rate / 6) * Math.min(daysWorked, Math.max(6, periodDays)) : rate);
+      return roundMoney((rate / 6) * Math.min(daysWorked, Math.max(6, periodDays)));
     case 'quincenal':
       return roundMoney(periodDays >= 12 ? rate : (rate / 15) * Math.max(daysWorked, 1));
     case 'mensual':
@@ -61,10 +62,12 @@ export function estimateBasePayForPeriod(
 }
 
 export function computeDateRangeDays(fromIso: string, toIso: string): number {
-  const start = new Date(`${fromIso}T00:00:00`);
-  const end = new Date(`${toIso}T00:00:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 7;
-  const diff = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})$/.exec((fromIso || '').trim());
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})$/.exec((toIso || '').trim());
+  if (!m1 || !m2) return 7;
+  const startUtc = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const endUtc = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  const diff = Math.round((endUtc - startUtc) / 86_400_000) + 1;
   return Math.max(1, Math.min(366, diff));
 }
 

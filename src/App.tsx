@@ -3262,7 +3262,16 @@ export default function App() {
                       reopenedCount: params.reopenedCount,
                     };
 
-                    if (offlineNow) {
+                    if (params.payments.length === 0) {
+                      createdIds = [];
+                      notifyOtherDevices(
+                        'pos_sale',
+                        'pos',
+                        `Cobro POS ${params.baseFolio}`,
+                        `${params.accountName ? `[${params.accountName}] ` : ''}${params.description} (Saldo/Puntos)`,
+                        { amount: 0 },
+                      );
+                    } else if (offlineNow) {
                       const queued = await enqueueOfflineOp({
                         kind: 'pos_sale',
                         label: `${params.accountName ? `[${params.accountName}] ` : ''}${params.description}`,
@@ -3280,47 +3289,47 @@ export default function App() {
                         { amount: totalPaid },
                       );
                       return;
-                    }
+                    } else {
+                      try {
+                        createdIds = await bizuService.createPosSaleOrders(uid, activeCut.id, salePayload);
+                      } catch (err) {
+                        if (!isLikelyNetworkError(err)) throw err;
+                        const safeFolio = generateCollisionFreeFolio({
+                          prefix: 'POS',
+                          branchName: activeBranch.name,
+                          branchId: activeBranch.id,
+                          registerCode: preferences.registerCode,
+                        });
+                        const queued = await enqueueOfflineOp({
+                          kind: 'pos_sale',
+                          label: `${params.accountName ? `[${params.accountName}] ` : ''}${params.description}`,
+                          amount: totalPaid,
+                          branchId: activeBranch.id,
+                          cutId: activeCut.id,
+                          folio: safeFolio,
+                          payload: {
+                            ...salePayload,
+                            baseFolio: safeFolio,
+                          } as unknown as Record<string, unknown>,
+                        });
+                        createdIds = [queued.id];
+                        pushNotification(
+                          'pos',
+                          `Cobro protegido offline (${safeFolio})`,
+                          'Se detectó caída de red; la venta se sincronizará automáticamente al reconectar.',
+                          { amount: totalPaid },
+                        );
+                        return;
+                      }
 
-                    try {
-                      createdIds = await bizuService.createPosSaleOrders(uid, activeCut.id, salePayload);
-                    } catch (err) {
-                      if (!isLikelyNetworkError(err)) throw err;
-                      const safeFolio = generateCollisionFreeFolio({
-                        prefix: 'POS',
-                        branchName: activeBranch.name,
-                        branchId: activeBranch.id,
-                        registerCode: preferences.registerCode,
-                      });
-                      const queued = await enqueueOfflineOp({
-                        kind: 'pos_sale',
-                        label: `${params.accountName ? `[${params.accountName}] ` : ''}${params.description}`,
-                        amount: totalPaid,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: safeFolio,
-                        payload: {
-                          ...salePayload,
-                          baseFolio: safeFolio,
-                        } as unknown as Record<string, unknown>,
-                      });
-                      createdIds = [queued.id];
-                      pushNotification(
+                      notifyOtherDevices(
+                        'pos_sale',
                         'pos',
-                        `Cobro protegido offline (${safeFolio})`,
-                        'Se detectó caída de red; la venta se sincronizará automáticamente al reconectar.',
+                        `Cobro POS ${params.baseFolio}`,
+                        `${params.accountName ? `[${params.accountName}] ` : ''}${params.description}`,
                         { amount: totalPaid },
                       );
-                      return;
                     }
-
-                    notifyOtherDevices(
-                      'pos_sale',
-                      'pos',
-                      `Cobro POS ${params.baseFolio}`,
-                      `${params.accountName ? `[${params.accountName}] ` : ''}${params.description}`,
-                      { amount: totalPaid },
-                    );
 
                     // Auto-open RJ11 cash drawer on cash sales when enabled
                     if (
@@ -3419,14 +3428,24 @@ export default function App() {
                       const pointsDelta = earnedPoints - (params.redeemedPoints ?? 0);
                       const storeCreditDelta = -(params.redeemedStoreCredit ?? 0);
                       if (pointsDelta !== 0 || storeCreditDelta !== 0) {
-                        void extService
-                          .adjustCustomerLoyaltyAndCredit(params.customer, {
+                        const hasRedemption =
+                          (params.redeemedStoreCredit ?? 0) > 0 ||
+                          (params.redeemedPoints ?? 0) > 0;
+                        if (hasRedemption) {
+                          await extService.adjustCustomerLoyaltyAndCredit(params.customer, {
                             pointsDelta,
                             storeCreditDelta,
-                          })
-                          .catch(() => {
-                            // Non-blocking loyalty update
                           });
+                        } else {
+                          void extService
+                            .adjustCustomerLoyaltyAndCredit(params.customer, {
+                              pointsDelta,
+                              storeCreditDelta,
+                            })
+                            .catch(() => {
+                              // Non-blocking loyalty update
+                            });
+                        }
                       }
                     }
 

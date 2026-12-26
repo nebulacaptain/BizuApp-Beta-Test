@@ -393,33 +393,36 @@ export async function parseSoftRestaurantFile(
   if (lowerName.endsWith('.csv') || lowerName.endsWith('.tsv') || lowerName.endsWith('.txt')) {
     const text = decodeTextBufferSafely(buffer);
     rawMatrix = parseDelimitedTextToMatrix(text);
+  } else if (lowerName.endsWith('.xls')) {
+    throw new Error(
+      'El formato antiguo .xls ya no se admite por seguridad. Guarda el archivo como .xlsx, .csv o .xml desde Excel o Soft Restaurant e inténtalo de nuevo.',
+    );
   } else {
-    // 3. Excel (.xlsx / .xls) con opciones endurecidas (sin fórmulas/HTML/estilos y límite de filas)
-    const XLSX = await import('xlsx');
-    const workbook = XLSX.read(buffer, {
-      type: 'array',
-      cellDates: false,
-      cellFormula: false,
-      cellHTML: false,
-      cellStyles: false,
-      sheetRows: 10000,
-    });
-    sheetNames = workbook.SheetNames ?? [];
-    const chosen =
-      requestedSheetName && sheetNames.includes(requestedSheetName)
-        ? requestedSheetName
-        : sheetNames[0];
-    if (!chosen) {
+    // 3. Excel (.xlsx) con parser seguro read-excel-file (sin macros ni código legacy de .xls)
+    const { default: readXlsxFile } = await import('read-excel-file/browser');
+    const parsedSheets = await readXlsxFile(file);
+    sheetNames = parsedSheets.map((s) => s.sheet);
+    const chosenSheet =
+      (requestedSheetName ? parsedSheets.find((s) => s.sheet === requestedSheetName) : undefined) ??
+      parsedSheets[0];
+    if (!chosenSheet) {
       throw new Error('El archivo no contiene ninguna hoja con datos.');
     }
-    sheetName = chosen;
-    const sheet = workbook.Sheets[sheetName];
-    rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      defval: '',
-      blankrows: false,
-      raw: false,
-    });
+    sheetName = chosenSheet.sheet;
+    rawMatrix = (chosenSheet.data ?? []).slice(0, 10000).map((row) =>
+      row.map((cell) => {
+        if (cell === null || cell === undefined) return '';
+        if (cell instanceof Date) {
+          const y = cell.getUTCFullYear();
+          const m = String(cell.getUTCMonth() + 1).padStart(2, '0');
+          const d = String(cell.getUTCDate()).padStart(2, '0');
+          return `${y}-${m}-${d}`;
+        }
+        return typeof cell === 'number' || typeof cell === 'string' || typeof cell === 'boolean'
+          ? String(cell)
+          : '';
+      }),
+    );
   }
 
   // Find the real header row (SoftRestaurant 12 reports can have 4-12 banner/filter rows above the table)
@@ -2098,11 +2101,23 @@ export function buildSoftRestaurantSuppliersPreview(
 // TEMPLATES DOWNLOAD
 // ============================================================================
 
+function aoaToTemplateRows(rows: (string | number)[][]) {
+  return rows.map((row, rowIdx) =>
+    row.map((cell) => {
+      if (cell === null || cell === undefined || cell === '') return null;
+      if (typeof cell === 'number') {
+        return { value: cell, type: Number as NumberConstructor, ...(rowIdx === 0 ? { fontWeight: 'bold' as const } : {}) };
+      }
+      return { value: String(cell), type: String as StringConstructor, ...(rowIdx === 0 ? { fontWeight: 'bold' as const } : {}) };
+    }),
+  );
+}
+
 /**
  * Downloads a ready-to-use SoftRestaurant-compatible Excel template for products (kept for ProductCatalogView).
  */
 export async function downloadSoftRestaurantTemplateExcel(): Promise<void> {
-  const XLSX = await import('xlsx');
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const rows: (string | number)[][] = [
     ['Clave', 'Descripción', 'Grupo', 'Precio 1', 'Costo', 'Existencia', 'Stock Mínimo', 'Código de Barras', 'Activo'],
     ['CAF-001', 'Americano', 'Café Caliente', 42, 11, 100, 15, '750100000001', 'Si'],
@@ -2113,29 +2128,27 @@ export async function downloadSoftRestaurantTemplateExcel(): Promise<void> {
     ['ALI-001', 'Chilaquiles Verdes con Pollo', 'Alimentos', 115, 38, 40, 8, '', 'Si'],
   ];
 
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [
-    { wch: 12 },
-    { wch: 30 },
-    { wch: 18 },
-    { wch: 12 },
-    { wch: 10 },
-    { wch: 12 },
-    { wch: 13 },
-    { wch: 18 },
-    { wch: 10 },
-  ];
-  XLSX.utils.book_append_sheet(wb, ws, 'Productos_SoftRestaurant');
-  XLSX.writeFile(wb, 'Plantilla-SoftRestaurant-Productos.xlsx');
+  await writeXlsxFile(aoaToTemplateRows(rows), {
+    sheet: 'Productos_SoftRestaurant',
+    columns: [
+      { width: 12 },
+      { width: 30 },
+      { width: 18 },
+      { width: 12 },
+      { width: 10 },
+      { width: 12 },
+      { width: 13 },
+      { width: 18 },
+      { width: 10 },
+    ],
+  }).toFile('Plantilla-SoftRestaurant-Productos.xlsx');
 }
 
 /**
  * Downloads a complete multi-sheet Excel migration template for SoftRestaurant (Products, Sales, Expenses, Customers, Suppliers).
  */
 export async function downloadSoftRestaurantFullMigrationTemplateExcel(): Promise<void> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.utils.book_new();
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
 
   const prodRows: (string | number)[][] = [
     ['Clave', 'Descripción', 'Grupo', 'Precio 1', 'Costo', 'Existencia', 'Stock Mínimo', 'Código de Barras', 'Activo'],
@@ -2143,9 +2156,6 @@ export async function downloadSoftRestaurantFullMigrationTemplateExcel(): Promis
     ['CAF-002', 'Latte', 'Café Caliente', 58, 16, 100, 15, '750100000002', 'Si'],
     ['ALI-001', 'Chilaquiles Verdes con Pollo', 'Alimentos', 115, 38, 40, 8, '', 'Si'],
   ];
-  const wsProd = XLSX.utils.aoa_to_sheet(prodRows);
-  wsProd['!cols'] = [{ wch: 12 }, { wch: 30 }, { wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 13 }, { wch: 18 }, { wch: 10 }];
-  XLSX.utils.book_append_sheet(wb, wsProd, 'Productos');
 
   const salesRows: (string | number)[][] = [
     ['Fecha', 'Hora', 'Folio', 'Turno', 'Forma de Pago', 'Producto', 'Cantidad', 'Total', 'Mesa', 'Estatus'],
@@ -2154,35 +2164,49 @@ export async function downloadSoftRestaurantFullMigrationTemplateExcel(): Promis
     ['15/03/2026', '16:40', 'SR-1002', 'Turno 2', 'Tarjeta Crédito', 'Latte', 2, 116, 'Barra', 'Pagado'],
     ['16/03/2026', '11:20', 'SR-1003', 'Turno 1', 'Transferencia', 'Americano', 3, 126, 'Para Llevar', 'Pagado'],
   ];
-  const wsSales = XLSX.utils.aoa_to_sheet(salesRows);
-  wsSales['!cols'] = [{ wch: 13 }, { wch: 8 }, { wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 28 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }];
-  XLSX.utils.book_append_sheet(wb, wsSales, 'Ventas_Historicas');
 
   const expRows: (string | number)[][] = [
     ['Fecha', 'Hora', 'Folio', 'Turno', 'Concepto', 'Categoría', 'Responsable', 'Importe', 'Notas'],
     ['15/03/2026', '08:30', 'GTO-501', 'Turno 1', 'Compra leche y pan', 'Insumos / Compras', 'Encargado', 480, 'Ticket mercado'],
     ['16/03/2026', '17:00', 'GTO-502', 'Turno 2', 'Hielo purificado', 'Insumos / Compras', 'Caja', 120, ''],
   ];
-  const wsExp = XLSX.utils.aoa_to_sheet(expRows);
-  wsExp['!cols'] = [{ wch: 13 }, { wch: 8 }, { wch: 12 }, { wch: 10 }, { wch: 26 }, { wch: 20 }, { wch: 16 }, { wch: 12 }, { wch: 22 }];
-  XLSX.utils.book_append_sheet(wb, wsExp, 'Gastos_Compras');
 
   const custRows: (string | number)[][] = [
     ['Nombre', 'Teléfono', 'Dirección / Referencia', 'Visitas', 'Acumulado', 'Notas'],
     ['Ana López García', '5512345678', 'Col. Roma Norte · Factura frecuente', 12, 2450, 'Prefiere leche deslactosada'],
     ['Carlos Méndez', '5598765432', 'Oficina piso 4', 5, 890, ''],
   ];
-  const wsCust = XLSX.utils.aoa_to_sheet(custRows);
-  wsCust['!cols'] = [{ wch: 24 }, { wch: 15 }, { wch: 32 }, { wch: 10 }, { wch: 12 }, { wch: 26 }];
-  XLSX.utils.book_append_sheet(wb, wsCust, 'Clientes');
 
   const supRows: (string | number)[][] = [
     ['Proveedor', 'Contacto', 'Teléfono', 'Correo', 'Categoría', 'RFC', 'Notas'],
     ['Tostadores del Valle', 'Roberto Ruiz', '5544332211', 'pedidos@tostadores.mx', 'Café en grano', 'TDV010203ABC', 'Entrega martes y viernes'],
   ];
-  const wsSup = XLSX.utils.aoa_to_sheet(supRows);
-  wsSup['!cols'] = [{ wch: 24 }, { wch: 18 }, { wch: 15 }, { wch: 24 }, { wch: 18 }, { wch: 15 }, { wch: 26 }];
-  XLSX.utils.book_append_sheet(wb, wsSup, 'Proveedores');
 
-  XLSX.writeFile(wb, 'Plantilla-Migracion-Completa-SoftRestaurant.xlsx');
+  await writeXlsxFile([
+    {
+      sheet: 'Productos',
+      data: aoaToTemplateRows(prodRows),
+      columns: [{ width: 12 }, { width: 30 }, { width: 18 }, { width: 12 }, { width: 10 }, { width: 12 }, { width: 13 }, { width: 18 }, { width: 10 }],
+    },
+    {
+      sheet: 'Ventas_Historicas',
+      data: aoaToTemplateRows(salesRows),
+      columns: [{ width: 13 }, { width: 8 }, { width: 12 }, { width: 10 }, { width: 16 }, { width: 28 }, { width: 10 }, { width: 12 }, { width: 14 }, { width: 12 }],
+    },
+    {
+      sheet: 'Gastos_Compras',
+      data: aoaToTemplateRows(expRows),
+      columns: [{ width: 13 }, { width: 8 }, { width: 12 }, { width: 10 }, { width: 26 }, { width: 20 }, { width: 16 }, { width: 12 }, { width: 22 }],
+    },
+    {
+      sheet: 'Clientes',
+      data: aoaToTemplateRows(custRows),
+      columns: [{ width: 24 }, { width: 15 }, { width: 32 }, { width: 10 }, { width: 12 }, { width: 26 }],
+    },
+    {
+      sheet: 'Proveedores',
+      data: aoaToTemplateRows(supRows),
+      columns: [{ width: 24 }, { width: 18 }, { width: 15 }, { width: 24 }, { width: 18 }, { width: 15 }, { width: 26 }],
+    },
+  ]).toFile('Plantilla-Migracion-Completa-SoftRestaurant.xlsx');
 }

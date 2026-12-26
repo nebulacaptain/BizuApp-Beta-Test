@@ -2594,11 +2594,32 @@ export async function recordCustomerPurchase(
   customer: CustomerRecord,
   amountSpent: number,
 ): Promise<void> {
-  if (!customer || amountSpent <= 0) return;
-  await updateCustomer(customer, {
-    visitsCount: (customer.visitsCount || 0) + 1,
-    totalSpent: roundMoney((customer.totalSpent || 0) + amountSpent),
-  });
+  const cleanSpent = roundMoney(amountSpent);
+  if (!customer || cleanSpent <= 0) return;
+  const path = `customers/${customer.id}`;
+  try {
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'customers', customer.id);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const data = snap.data() as Partial<CustomerRecord>;
+      const liveVisits =
+        typeof data.visitsCount === 'number' && Number.isFinite(data.visitsCount)
+          ? Math.max(0, Math.round(data.visitsCount))
+          : 0;
+      const liveSpent =
+        typeof data.totalSpent === 'number' && Number.isFinite(data.totalSpent)
+          ? Math.max(0, roundMoney(data.totalSpent))
+          : 0;
+      tx.update(ref, {
+        visitsCount: Math.min(1000000, liveVisits + 1),
+        totalSpent: Math.min(100000000, roundMoney(liveSpent + cleanSpent)),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function deleteCustomer(customerId: string): Promise<void> {
@@ -2923,33 +2944,56 @@ export async function addReceivablePayment(
   if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
     throw new Error('El abono debe ser mayor a $0.00.');
   }
-  const existing = parseReceivablePayments(receivable.paymentsJson);
-  const nextPayments: ReceivablePaymentEntry[] = [
-    ...existing,
-    {
-      ...payment,
-      id: generateSafeId('abn'),
-      amount: cleanAmount,
-    },
-  ];
-  const paidAmount = Math.min(
-    receivable.totalAmount,
-    roundMoney(receivable.paidAmount + cleanAmount),
-  );
-  const balance = Math.max(0, roundMoney(receivable.totalAmount - paidAmount));
-  const status: ReceivableStatus =
-    balance <= 0.009 ? 'pagada' : paidAmount > 0 ? 'parcial' : 'pendiente';
 
   try {
-    await updateDoc(doc(db, 'receivables', receivable.id), {
-      paidAmount,
-      balance,
-      status,
-      paymentsJson: serializeReceivablePayments(nextPayments),
-      updatedAt: serverTimestamp(),
+    return await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'receivables', receivable.id);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Esta cuenta por cobrar ya no existe.');
+      }
+      const live = snap.data() as Partial<ReceivableRecord>;
+      const liveTotal = roundMoney(Math.max(0, Number(live.totalAmount ?? receivable.totalAmount) || 0));
+      const livePaid = roundMoney(Math.max(0, Number(live.paidAmount ?? 0) || 0));
+      const liveBalance = roundMoney(Math.max(0, liveTotal - livePaid));
+      if (live.status === 'pagada' || liveBalance < 0.01) {
+        throw new Error('Esta cuenta por cobrar ya está liquidada.');
+      }
+      if (cleanAmount > liveBalance + 0.01) {
+        throw new Error('El abono supera el saldo pendiente actual.');
+      }
+      const appliedAmount = Math.min(cleanAmount, liveBalance);
+      const existing = parseReceivablePayments(live.paymentsJson);
+      const nextPayments: ReceivablePaymentEntry[] = [
+        ...existing,
+        {
+          ...payment,
+          id: generateSafeId('abn'),
+          amount: appliedAmount,
+        },
+      ];
+      const paidAmount = Math.min(liveTotal, roundMoney(livePaid + appliedAmount));
+      const balance = Math.max(0, roundMoney(liveTotal - paidAmount));
+      const status: ReceivableStatus =
+        balance <= 0.009 ? 'pagada' : paidAmount > 0 ? 'parcial' : 'pendiente';
+
+      tx.update(ref, {
+        paidAmount,
+        balance,
+        status,
+        paymentsJson: serializeReceivablePayments(nextPayments),
+        updatedAt: serverTimestamp(),
+      });
+      return { paidAmount, balance, status };
     });
-    return { paidAmount, balance, status };
   } catch (error) {
+    if (error instanceof Error && (
+      error.message.includes('ya está liquidada') ||
+      error.message.includes('supera el saldo') ||
+      error.message.includes('ya no existe')
+    )) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -3110,11 +3154,6 @@ export async function recordInventoryMovementAndAdjustStock(
     throw new Error('La cantidad del movimiento debe ser diferente de cero.');
   }
 
-  const previousStock =
-    typeof params.product.stock === 'number' && Number.isFinite(params.product.stock)
-      ? roundMoney(params.product.stock)
-      : 0;
-  const newStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(previousStock + cleanDelta)));
   const cleanUnitCost = Math.max(
     0,
     Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(params.unitCost ?? params.product.cost ?? 0)),
@@ -3124,41 +3163,58 @@ export async function recordInventoryMovementAndAdjustStock(
   const cleanDate = sanitizeIsoDate(params.date);
   const cleanTime = sanitizeHHMM(params.time);
 
-  const batch = writeBatch(db);
-  const productUpdates: Record<string, unknown> = {
-    stock: newStock,
-    trackStock: true,
-    updatedAt: serverTimestamp(),
-  };
-  if (params.updateProductCost && cleanUnitCost > 0) {
-    productUpdates.cost = cleanUnitCost;
-  }
-  batch.update(doc(db, 'products', params.product.id), productUpdates);
-
-  batch.set(doc(db, 'inventoryMovements', movId), {
-    ownerId: uid,
-    branchId: cleanBranchId,
-    productId: params.product.id,
-    productName: sanitizeText(params.product.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
-    type: params.type,
-    quantityDelta: cleanDelta,
-    previousStock,
-    newStock,
-    unitCost: cleanUnitCost,
-    totalCost: cleanTotalCost,
-    supplierId: sanitizeText(params.supplierId ?? '', 128),
-    supplierName: sanitizeText(params.supplierName ?? '', LIMITS.NAME_MAX),
-    reason: sanitizeText(params.reason ?? '', LIMITS.CONCEPT_MAX),
-    operatorName: sanitizeText(params.operatorName || 'Operador', LIMITS.NAME_MAX),
-    date: cleanDate,
-    time: cleanTime,
-    createdAt: serverTimestamp(),
-  });
-
   try {
-    await batch.commit();
-    return { movementId: movId, newStock };
+    return await runTransaction(db, async (tx) => {
+      const prodRef = doc(db, 'products', params.product.id);
+      const snap = await tx.get(prodRef);
+      if (!snap.exists()) {
+        throw new Error('El producto no existe en inventario.');
+      }
+      const liveProd = snap.data() as Partial<Product>;
+      const previousStock =
+        typeof liveProd.stock === 'number' && Number.isFinite(liveProd.stock)
+          ? roundMoney(liveProd.stock)
+          : typeof params.product.stock === 'number' && Number.isFinite(params.product.stock)
+            ? roundMoney(params.product.stock)
+            : 0;
+      const newStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(previousStock + cleanDelta)));
+
+      const productUpdates: Record<string, unknown> = {
+        stock: newStock,
+        trackStock: true,
+        updatedAt: serverTimestamp(),
+      };
+      if (params.updateProductCost && cleanUnitCost > 0) {
+        productUpdates.cost = cleanUnitCost;
+      }
+      tx.update(prodRef, productUpdates);
+
+      tx.set(doc(db, 'inventoryMovements', movId), {
+        ownerId: uid,
+        branchId: cleanBranchId,
+        productId: params.product.id,
+        productName: sanitizeText(params.product.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
+        type: params.type,
+        quantityDelta: cleanDelta,
+        previousStock,
+        newStock,
+        unitCost: cleanUnitCost,
+        totalCost: cleanTotalCost,
+        supplierId: sanitizeText(params.supplierId ?? '', 128),
+        supplierName: sanitizeText(params.supplierName ?? '', LIMITS.NAME_MAX),
+        reason: sanitizeText(params.reason ?? '', LIMITS.CONCEPT_MAX),
+        operatorName: sanitizeText(params.operatorName || 'Operador', LIMITS.NAME_MAX),
+        date: cleanDate,
+        time: cleanTime,
+        createdAt: serverTimestamp(),
+      });
+
+      return { movementId: movId, newStock };
+    });
   } catch (error) {
+    if (error instanceof Error && error.message.includes('no existe en inventario')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `inventoryMovements/${movId}`);
   }
 }

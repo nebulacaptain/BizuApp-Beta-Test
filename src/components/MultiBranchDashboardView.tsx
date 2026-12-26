@@ -70,12 +70,25 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
   }, [loadExecutiveSummary]);
 
   const branchRows = useMemo(() => {
-    const datasetByBranch = new Map<string, CutDataset>();
+    const datasetsByBranch = new Map<string, CutDataset[]>();
     for (const ds of datasets) {
-      datasetByBranch.set(ds.cut.branchId, ds);
+      const list = datasetsByBranch.get(ds.cut.branchId) ?? [];
+      list.push(ds);
+      datasetsByBranch.set(ds.cut.branchId, list);
     }
     return activeBranches.map((branch) => {
-      const ds = datasetByBranch.get(branch.id) ?? null;
+      const list = datasetsByBranch.get(branch.id) ?? [];
+      const primaryCut =
+        list.find((d) => d.cut.status === 'abierto')?.cut ??
+        list[list.length - 1]?.cut ??
+        null;
+      const totalSales = roundMoney(list.reduce((s, d) => s + d.summary.totalSales, 0));
+      const cashSales = roundMoney(list.reduce((s, d) => s + d.summary.totalCashSales, 0));
+      const nonCashSales = roundMoney(list.reduce((s, d) => s + d.summary.totalNonCashSales, 0));
+      const expenses = roundMoney(list.reduce((s, d) => s + d.summary.totalExpenses, 0));
+      const expectedCash = roundMoney(list.reduce((s, d) => s + d.summary.totalExpectedCash, 0));
+      const orderCount = list.reduce((s, d) => s + d.summary.totalOrderCount, 0);
+
       const lowStock = products.filter(
         (p) =>
           p.active &&
@@ -90,13 +103,13 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
 
       return {
         branch,
-        cut: ds?.cut ?? null,
-        totalSales: ds?.summary.totalSales ?? 0,
-        cashSales: ds?.summary.totalCashSales ?? 0,
-        nonCashSales: ds?.summary.totalNonCashSales ?? 0,
-        expenses: ds?.summary.totalExpenses ?? 0,
-        expectedCash: ds?.summary.totalExpectedCash ?? 0,
-        orderCount: ds?.summary.totalOrderCount ?? 0,
+        cut: primaryCut,
+        totalSales,
+        cashSales,
+        nonCashSales,
+        expenses,
+        expectedCash,
+        orderCount,
         lowStock,
         pendingReceivables: roundMoney(pendingReceivables),
       };

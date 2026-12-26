@@ -241,9 +241,13 @@ export async function mergeFloorTablesAndAccounts(params: {
   let totalPaid = params.targetAccount ? params.targetAccount.paidAmount : 0;
   const mergedNames: string[] = [];
 
+  const sourceAccountsToClose: { account: PosAccount; sourceTableName: string }[] = [];
+  const sourceTablesToFree: FloorTableRecord[] = [];
+
   for (const srcTable of sourceTables) {
     if (srcTable.id === targetTable.id) continue;
     mergedNames.push(srcTable.name);
+    sourceTablesToFree.push(srcTable);
     const srcAcc = srcTable.accountId ? accountById.get(srcTable.accountId) : null;
     if (srcAcc) {
       baseItems.push(...parsePosAccountItems(srcAcc.itemsJson));
@@ -252,22 +256,8 @@ export async function mergeFloorTablesAndAccounts(params: {
       for (const oid of srcAcc.linkedOrderIds || []) {
         if (!baseLinkedOrderIds.includes(oid)) baseLinkedOrderIds.push(oid);
       }
-      await updatePosAccount(srcAcc.id, {
-        status: 'cerrada',
-        closedAt: getCurrentHHMM(),
-        notes: `${srcAcc.notes ? `${srcAcc.notes} · ` : ''}Fusionada con ${targetTable.name}`.slice(
-          0,
-          200,
-        ),
-      });
+      sourceAccountsToClose.push({ account: srcAcc, sourceTableName: srcTable.name });
     }
-    await updateFloorTableOperation(srcTable.id, {
-      status: 'libre',
-      accountId: '',
-      waiterName: '',
-      openedAt: '',
-      activeCourse: '',
-    });
   }
 
   const mergedNote = `${
@@ -307,6 +297,26 @@ export async function mergeFloorTablesAndAccounts(params: {
     openedAt: targetTable.openedAt || new Date().toISOString(),
   });
 
+  for (const { account: srcAcc } of sourceAccountsToClose) {
+    await updatePosAccount(srcAcc.id, {
+      status: 'cerrada',
+      closedAt: getCurrentHHMM(),
+      notes: `${srcAcc.notes ? `${srcAcc.notes} · ` : ''}Fusionada con ${targetTable.name}`.slice(
+        0,
+        200,
+      ),
+    });
+  }
+  for (const srcTable of sourceTablesToFree) {
+    await updateFloorTableOperation(srcTable.id, {
+      status: 'libre',
+      accountId: '',
+      waiterName: '',
+      openedAt: '',
+      activeCourse: '',
+    });
+  }
+
   return { targetAccountId, mergedCount: mergedNames.length };
 }
 
@@ -343,7 +353,7 @@ export async function transferTableAccountOrItems(params: {
 
   if (mode === 'full') {
     if (targetAccount && targetAccount.status === 'abierta' && targetAccount.id !== sourceAccount.id) {
-      // Combine full source account into occupied target table
+      // Combine full source account into occupied target table (write target first)
       const targetItems = [...parsePosAccountItems(targetAccount.itemsJson), ...srcItems];
       const targetPayments = [
         ...parsePosAccountPayments(targetAccount.paymentsJson),
@@ -362,6 +372,12 @@ export async function transferTableAccountOrItems(params: {
           sourceTable?.name || sourceAccount.name
         }`.slice(0, 200),
       });
+      await updateFloorTableOperation(targetTable.id, {
+        status: 'ocupada',
+        accountId: targetAccount.id,
+        waiterName: targetTable.waiterName || sourceTable?.waiterName || waiterName,
+        openedAt: targetTable.openedAt || sourceTable?.openedAt || new Date().toISOString(),
+      });
       await updatePosAccount(sourceAccount.id, {
         status: 'cerrada',
         closedAt: getCurrentHHMM(),
@@ -376,12 +392,6 @@ export async function transferTableAccountOrItems(params: {
           activeCourse: '',
         });
       }
-      await updateFloorTableOperation(targetTable.id, {
-        status: 'ocupada',
-        accountId: targetAccount.id,
-        waiterName: targetTable.waiterName || sourceTable?.waiterName || waiterName,
-        openedAt: targetTable.openedAt || sourceTable?.openedAt || new Date().toISOString(),
-      });
       return { targetAccountId: targetAccount.id, movedFullAccount: true };
     }
 
@@ -392,6 +402,13 @@ export async function transferTableAccountOrItems(params: {
         sourceTable?.name || sourceAccount.name
       }`.slice(0, 200),
     });
+    await updateFloorTableOperation(targetTable.id, {
+      status: sourceTable?.status === 'cuenta_pedida' ? 'cuenta_pedida' : 'ocupada',
+      accountId: sourceAccount.id,
+      waiterName: sourceTable?.waiterName || waiterName,
+      openedAt: sourceTable?.openedAt || new Date().toISOString(),
+      activeCourse: sourceTable?.activeCourse || '',
+    });
     if (sourceTable) {
       await updateFloorTableOperation(sourceTable.id, {
         status: 'libre',
@@ -401,17 +418,10 @@ export async function transferTableAccountOrItems(params: {
         activeCourse: '',
       });
     }
-    await updateFloorTableOperation(targetTable.id, {
-      status: sourceTable?.status === 'cuenta_pedida' ? 'cuenta_pedida' : 'ocupada',
-      accountId: sourceAccount.id,
-      waiterName: sourceTable?.waiterName || waiterName,
-      openedAt: sourceTable?.openedAt || new Date().toISOString(),
-      activeCourse: sourceTable?.activeCourse || '',
-    });
     return { targetAccountId: sourceAccount.id, movedFullAccount: true };
   }
 
-  // Partial item transfer
+  // Partial item transfer (exact cent preservation on split lines)
   const itemsToMove: PosOrderItemSnapshot[] = [];
   const remainingItems: PosOrderItemSnapshot[] = [];
 
@@ -421,18 +431,23 @@ export async function transferTableAccountOrItems(params: {
       remainingItems.push(item);
       return;
     }
-    const unitFinal = item.qty > 0 ? roundMoney(item.lineTotal / item.qty) : item.unitPrice;
+    const movedTotal =
+      moveQty === item.qty
+        ? item.lineTotal
+        : item.qty > 0
+          ? roundMoney((item.lineTotal * moveQty) / item.qty)
+          : roundMoney(item.unitPrice * moveQty);
     itemsToMove.push({
       ...item,
       qty: moveQty,
-      lineTotal: roundMoney(unitFinal * moveQty),
+      lineTotal: movedTotal,
     });
     const leftQty = item.qty - moveQty;
     if (leftQty > 0) {
       remainingItems.push({
         ...item,
         qty: leftQty,
-        lineTotal: roundMoney(unitFinal * leftQty),
+        lineTotal: roundMoney(Math.max(0, item.lineTotal - movedTotal)),
       });
     }
   });
@@ -441,11 +456,26 @@ export async function transferTableAccountOrItems(params: {
     throw new Error('Selecciona al menos un producto para transferir.');
   }
 
+  const movingAllItems = remainingItems.length === 0;
+  const srcPayments = movingAllItems ? parsePosAccountPayments(sourceAccount.paymentsJson) : [];
+  const srcPaidAmount = movingAllItems ? roundMoney(sourceAccount.paidAmount || 0) : 0;
+  const srcLinkedOrders = movingAllItems ? [...(sourceAccount.linkedOrderIds || [])] : [];
+
   let destinationAccountId = targetAccount?.id ?? '';
   if (destinationAccountId && targetAccount && targetAccount.status === 'abierta') {
     const existingTargetItems = parsePosAccountItems(targetAccount.itemsJson);
+    const existingTargetPayments = parsePosAccountPayments(targetAccount.paymentsJson);
     await updatePosAccount(destinationAccountId, {
       items: [...existingTargetItems, ...itemsToMove],
+      ...(movingAllItems
+        ? {
+            payments: [...existingTargetPayments, ...srcPayments],
+            paidAmount: roundMoney((targetAccount.paidAmount || 0) + srcPaidAmount),
+            linkedOrderIds: Array.from(
+              new Set([...(targetAccount.linkedOrderIds || []), ...srcLinkedOrders]),
+            ),
+          }
+        : {}),
     });
   } else {
     destinationAccountId = await createPosAccount(uid, {
@@ -453,6 +483,13 @@ export async function transferTableAccountOrItems(params: {
       cutId,
       name: targetTable.name,
       items: itemsToMove,
+      ...(movingAllItems
+        ? {
+            payments: srcPayments,
+            paidAmount: srcPaidAmount,
+            linkedOrderIds: srcLinkedOrders,
+          }
+        : {}),
       notes: `Productos transferidos desde ${sourceTable?.name || sourceAccount.name}`,
       openedAt: getCurrentHHMM(),
       status: 'abierta',
@@ -466,7 +503,7 @@ export async function transferTableAccountOrItems(params: {
     openedAt: targetTable.openedAt || new Date().toISOString(),
   });
 
-  if (remainingItems.length === 0) {
+  if (movingAllItems) {
     await updatePosAccount(sourceAccount.id, {
       items: [],
       status: 'cerrada',

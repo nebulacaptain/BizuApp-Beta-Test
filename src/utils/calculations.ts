@@ -32,7 +32,19 @@ export function getActiveCurrencyCode(): CurrencyCode {
 }
 
 export function roundMoney(val: number): number {
-  return Math.round((val + Number.EPSILON) * 100) / 100;
+  if (!Number.isFinite(val)) return 0;
+  const res = Math.round((val + Math.sign(val) * Number.EPSILON) * 100) / 100;
+  return Object.is(res, -0) ? 0 : res;
+}
+
+export function splitAmountExactCents(total: number, parts: number): number[] {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(parts) || parts <= 0) {
+    return [];
+  }
+  const totalCents = Math.round(roundMoney(total) * 100);
+  const baseCents = Math.floor(totalCents / parts);
+  const remainder = totalCents - baseCents * parts;
+  return Array.from({ length: parts }, (_, idx) => (baseCents + (idx < remainder ? 1 : 0)) / 100);
 }
 
 const currencyFormatterCache = new Map<CurrencyCode, Intl.NumberFormat>();
