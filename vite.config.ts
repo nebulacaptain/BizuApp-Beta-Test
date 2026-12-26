@@ -8,7 +8,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 export default defineConfig(({command}) => {
   let pkgVersion = '1.2.0';
   try {
-    const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
+    const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
     const parsed = JSON.parse(pkgRaw) as {version?: string};
     if (parsed.version) pkgVersion = parsed.version;
   } catch {
@@ -111,7 +111,7 @@ export default defineConfig(({command}) => {
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) return;
-          const distDir = path.resolve(__dirname, 'dist');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
           if (fs.existsSync(distDir)) {
             fs.writeFileSync(
               path.resolve(distDir, 'version.json'),
@@ -131,8 +131,8 @@ export default defineConfig(({command}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -175,7 +175,7 @@ export default defineConfig(({command}) => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

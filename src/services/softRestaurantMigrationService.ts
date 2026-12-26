@@ -18,7 +18,7 @@ import {
   type PosOrderItemSnapshot,
   type PosOrderMetadata,
 } from '../types/bizu';
-import { generateSafeId, roundMoney } from '../utils/calculations';
+import { generateSafeId, roundMoney, sanitizeHHMM } from '../utils/calculations';
 import { sanitizeText } from '../utils/media';
 import type {
   SoftRestaurantCustomerPreviewRow,
@@ -317,7 +317,7 @@ export async function importSoftRestaurantSalesToFirestore(params: {
         const orderId = generateSafeId('ord');
         const cleanFolio =
           row.folio.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'SR-001';
-        const cleanTime = /^\d{2}:\d{2}$/.test(row.time) ? row.time : '12:00';
+        const cleanTime = sanitizeHHMM(row.time, '12:00');
         const cleanAmount = Math.max(0.01, Math.min(LIMITS.MAX_AMOUNT, roundMoney(row.amount)));
         const cleanDesc = sanitizeText(row.description, LIMITS.DESCRIPTION_MAX);
         const cleanDetail =
@@ -485,7 +485,7 @@ export async function importSoftRestaurantExpensesToFirestore(params: {
         const expId = generateSafeId('exp');
         const cleanFolio =
           row.folio.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'GTO-001';
-        const cleanTime = /^\d{2}:\d{2}$/.test(row.time) ? row.time : '12:00';
+        const cleanTime = sanitizeHHMM(row.time, '12:00');
         const cleanAmount = Math.max(0.01, Math.min(LIMITS.MAX_AMOUNT, roundMoney(row.amount)));
         const cleanConcept = sanitizeText(row.concept, LIMITS.CONCEPT_MAX) || 'Gasto Soft Restaurant';
         const cleanCategory = sanitizeText(row.category, LIMITS.CATEGORY_MAX) || 'Insumos / Compras';

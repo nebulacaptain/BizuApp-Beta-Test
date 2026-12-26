@@ -54,7 +54,13 @@ import {
   type ShiftId,
   type SupplierRecord,
 } from '../types/bizu';
-import { computeDaySummary, generateSafeId, roundMoney } from '../utils/calculations';
+import {
+  computeDaySummary,
+  generateSafeId,
+  roundMoney,
+  sanitizeHHMM,
+  sanitizeIsoDate,
+} from '../utils/calculations';
 import { hashBranchPasscode, validateBranchPasscode } from '../utils/crypto';
 import { sanitizeText, type ProcessedAttachment } from '../utils/media';
 import {
@@ -507,7 +513,7 @@ export async function createOrder(
     throw new Error('El monto de la comanda debe ser mayor a $0.00.');
   }
   const cleanFolio = params.folio.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'CMD-001';
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
   const cleanDetail =
     params.paymentMethod === 'otro'
       ? sanitizeText(params.paymentDetail, LIMITS.PAYMENT_DETAIL_MAX)
@@ -549,7 +555,7 @@ export async function updateOrder(
   if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
     throw new Error('El monto de la comanda debe ser mayor a $0.00.');
   }
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
   const cleanDetail =
     params.paymentMethod === 'otro'
       ? sanitizeText(params.paymentDetail, LIMITS.PAYMENT_DETAIL_MAX)
@@ -603,7 +609,7 @@ export async function createExpenseWithReceipt(
   const cleanManager = sanitizeText(params.managerName, LIMITS.NAME_MAX) || 'Sin asignar';
   const cleanCategory = sanitizeText(params.category, LIMITS.CATEGORY_MAX) || 'Otros Gastos';
   const cleanFolio = params.folio.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'GTO-001';
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
 
   if (!cleanConcept) throw new Error('El concepto de compra es obligatorio.');
   if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
@@ -690,7 +696,7 @@ export async function updateExpense(
   const cleanConcept = sanitizeText(params.concept, LIMITS.CONCEPT_MAX);
   const cleanManager = sanitizeText(params.managerName, LIMITS.NAME_MAX) || 'Sin asignar';
   const cleanCategory = sanitizeText(params.category, LIMITS.CATEGORY_MAX) || 'Otros Gastos';
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
 
   if (!cleanConcept) throw new Error('El concepto de compra es obligatorio.');
   if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
@@ -762,7 +768,7 @@ export async function createCashMovement(
   const path = `dailyCuts/${cutId}/cashMovements/${id}`;
   const cleanConcept = sanitizeText(params.concept, LIMITS.CONCEPT_MAX);
   const cleanAmount = roundMoney(params.amount);
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
 
   if (!cleanConcept) throw new Error('Ingresa un concepto para el movimiento.');
   if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
@@ -1213,6 +1219,9 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
       tipsSnap,
       purchaseOrdersSnap,
       liveEventsSnap,
+      floorTablesSnap,
+      deliveryOrdersSnap,
+      securitySettingsSnap,
     ] = await Promise.all([
       getDocs(collection(db, 'branches')),
       getDocs(collection(db, 'employees')),
@@ -1233,8 +1242,14 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
       getDocs(collection(db, 'tipCommissions')),
       getDocs(collection(db, 'purchaseOrders')),
       getDocs(collection(db, 'liveEvents')),
+      getDocs(collection(db, 'floorTables')),
+      getDocs(collection(db, 'deliveryOrders')),
+      getDocs(collection(db, 'securitySettings')),
     ]);
 
+    await deleteRefsInChunks(securitySettingsSnap.docs.map((d) => d.ref));
+    await deleteRefsInChunks(deliveryOrdersSnap.docs.map((d) => d.ref));
+    await deleteRefsInChunks(floorTablesSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(liveEventsSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(purchaseOrdersSnap.docs.map((d) => d.ref));
     await deleteRefsInChunks(tipsSnap.docs.map((d) => d.ref));
@@ -1274,6 +1289,9 @@ export async function wipeEntireDatabaseForAdmin(): Promise<FullResetResult> {
         tipsSnap.docs.length +
         purchaseOrdersSnap.docs.length +
         liveEventsSnap.docs.length +
+        floorTablesSnap.docs.length +
+        deliveryOrdersSnap.docs.length +
+        securitySettingsSnap.docs.length +
         accountsSnap.docs.length +
         customersSnap.docs.length +
         productsSnap.docs.length +
@@ -1750,10 +1768,8 @@ export async function decrementProductsStockBatch(
         const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(kardexContext.branchId)
           ? kardexContext.branchId
           : 'all';
-        const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(kardexContext.date)
-          ? kardexContext.date
-          : new Date().toISOString().slice(0, 10);
-        const cleanTime = /^\d{2}:\d{2}$/.test(kardexContext.time) ? kardexContext.time : '00:00';
+        const cleanDate = sanitizeIsoDate(kardexContext.date);
+        const cleanTime = sanitizeHHMM(kardexContext.time);
         currentBatch.set(doc(db, 'inventoryMovements', movId), {
           ownerId: kardexContext.uid,
           branchId: cleanBranchId,
@@ -2073,7 +2089,7 @@ export async function seedDefaultCafeModifiers(
   }
 }
 
-function serializePosMetadataCompact(meta: PosOrderMetadata): string {
+export function serializePosMetadataCompact(meta: PosOrderMetadata): string {
   let json = JSON.stringify(meta);
   if (json.length <= LIMITS.POS_ITEMS_JSON_MAX) return json;
   const strippedNotes: PosOrderMetadata = {
@@ -2082,19 +2098,22 @@ function serializePosMetadataCompact(meta: PosOrderMetadata): string {
   };
   json = JSON.stringify(strippedNotes);
   if (json.length <= LIMITS.POS_ITEMS_JSON_MAX) return json;
-  const minimal: PosOrderMetadata = {
-    ...strippedNotes,
-    items: strippedNotes.items.map((it) => ({
-      productId: it.productId,
-      sku: it.sku,
-      name: it.name.slice(0, 48),
-      category: it.category.slice(0, 32),
-      qty: it.qty,
-      unitPrice: it.unitPrice,
-      lineTotal: it.lineTotal,
-    })),
-  };
-  return JSON.stringify(minimal).slice(0, LIMITS.POS_ITEMS_JSON_MAX);
+  const minimalItems = strippedNotes.items.map((it) => ({
+    productId: it.productId,
+    sku: it.sku,
+    name: it.name.slice(0, 48),
+    category: it.category.slice(0, 32),
+    qty: it.qty,
+    unitPrice: it.unitPrice,
+    lineTotal: it.lineTotal,
+  }));
+  while (minimalItems.length > 0) {
+    const candidate = JSON.stringify({ ...strippedNotes, items: minimalItems });
+    if (candidate.length <= LIMITS.POS_ITEMS_JSON_MAX) return candidate;
+    minimalItems.pop();
+  }
+  const emptyCandidate = JSON.stringify({ ...strippedNotes, items: [] });
+  return emptyCandidate.length <= LIMITS.POS_ITEMS_JSON_MAX ? emptyCandidate : '{}';
 }
 
 export async function createPosSaleOrders(
@@ -2129,7 +2148,7 @@ export async function createPosSaleOrders(
       .replace(/[^A-Z0-9-]/g, '')
       .slice(0, 28) || 'POS-001';
   const cleanDescription = sanitizeText(params.description, LIMITS.DESCRIPTION_MAX);
-  const cleanTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(params.time) ? params.time : '00:00';
+  const cleanTime = sanitizeHHMM(params.time);
   const cleanAccountName = sanitizeText(params.accountName ?? '', LIMITS.ACCOUNT_NAME_MAX);
   const cleanReopenedCount =
     typeof params.reopenedCount === 'number' && params.reopenedCount > 0
@@ -2583,7 +2602,7 @@ function serializeQuoteItems(items: QuoteItemSnapshot[]): string {
 }
 
 function sanitizeQuoteDate(raw: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : new Date().toISOString().slice(0, 10);
+  return sanitizeIsoDate(raw);
 }
 
 function sanitizeQuoteValidUntil(raw: string): string {
@@ -2782,8 +2801,8 @@ export async function deleteQuote(quoteId: string): Promise<void> {
 function serializeReceivablePayments(payments: ReceivablePaymentEntry[]): string {
   const compact = payments.slice(0, 40).map((p) => ({
     id: sanitizeText(p.id, 40) || generateSafeId('abn'),
-    date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : new Date().toISOString().slice(0, 10),
-    time: /^\d{2}:\d{2}$/.test(p.time) ? p.time : '00:00',
+    date: sanitizeIsoDate(p.date),
+    time: sanitizeHHMM(p.time),
     amount: Math.min(100000000, Math.max(0.01, roundMoney(p.amount))),
     method: p.method,
     ...(p.note?.trim() ? { note: sanitizeText(p.note, 90) } : {}),
@@ -3072,10 +3091,8 @@ export async function recordInventoryMovementAndAdjustStock(
   );
   const cleanTotalCost = Math.min(100000000, roundMoney(cleanUnitCost * Math.abs(cleanDelta)));
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-    ? params.date
-    : new Date().toISOString().slice(0, 10);
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanDate = sanitizeIsoDate(params.date);
+  const cleanTime = sanitizeHHMM(params.time);
 
   const batch = writeBatch(db);
   const productUpdates: Record<string, unknown> = {
@@ -3166,7 +3183,7 @@ export async function createPrepTicket(
       .replace(/[^A-Z0-9-]/g, '')
       .slice(0, 32) || 'KDS-001';
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.createdTime) ? params.createdTime : '00:00';
+  const cleanTime = sanitizeHHMM(params.createdTime);
 
   try {
     await setDoc(doc(db, 'prepTickets', id), {
@@ -3266,10 +3283,8 @@ export async function createAuditLog(
   const id = generateSafeId('aud');
   const path = `auditLogs/${id}`;
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-    ? params.date
-    : new Date().toISOString().slice(0, 10);
-  const cleanTime = /^\d{2}:\d{2}$/.test(params.time) ? params.time : '00:00';
+  const cleanDate = sanitizeIsoDate(params.date);
+  const cleanTime = sanitizeHHMM(params.time);
   const cleanDetail = sanitizeText(params.detail, LIMITS.AUDIT_DETAIL_MAX) || params.action;
   const cleanReason = sanitizeText(params.reason ?? '', 200);
   const cleanFolio = sanitizeText(params.referenceFolio ?? '', 40);
@@ -3332,13 +3347,22 @@ export async function createCfdiInvoice(
   const cleanRfc = params.rfcReceptor.toUpperCase().replace(/[^A-Z0-9&Ñ]/g, '').slice(0, LIMITS.RFC_MAX);
   const cleanRazon = sanitizeText(params.razonSocial.toUpperCase(), 120);
   const cleanCp = params.codigoPostal.replace(/[^0-9]/g, '').slice(0, 5);
+  const cleanSubtotal = Math.min(100000000, Math.max(0, roundMoney(params.subtotal)));
+  const cleanTaxAmount = Math.min(100000000, Math.max(0, roundMoney(params.taxAmount)));
   const cleanTotal = Math.min(100000000, Math.max(0, roundMoney(params.total)));
+  const cleanUuid = sanitizeText((params.uuidFiscal ?? '').toUpperCase(), LIMITS.UUID_FISCAL_MAX);
   if (cleanRfc.length < 12 || cleanRfc.length > 13) {
     throw new Error('El RFC receptor debe tener 12 caracteres (Persona Moral) o 13 (Persona Física).');
   }
   if (!cleanRazon) throw new Error('La Razón Social / Nombre fiscal es obligatoria.');
   if (cleanCp.length !== 5) throw new Error('El Código Postal fiscal debe tener exactamente 5 dígitos.');
   if (cleanTotal < 0.01) throw new Error('El total a facturar debe ser mayor a $0.00.');
+  if (Math.abs(cleanTotal - (cleanSubtotal + cleanTaxAmount)) > 0.02) {
+    throw new Error('El total CFDI no coincide con subtotal + IVA.');
+  }
+  if (cleanUuid && !/^[A-F0-9][A-F0-9-]{6,62}[A-F0-9]$/.test(cleanUuid)) {
+    throw new Error('El folio UUID fiscal tiene un formato inválido.');
+  }
 
   const cleanFolio =
     params.folio
@@ -3346,9 +3370,7 @@ export async function createCfdiInvoice(
       .replace(/[^A-Z0-9-]/g, '')
       .slice(0, 32) || 'FAC-001';
   const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(params.branchId) ? params.branchId : 'all';
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-    ? params.date
-    : new Date().toISOString().slice(0, 10);
+  const cleanDate = sanitizeIsoDate(params.date);
 
   try {
     await setDoc(doc(db, 'cfdiInvoices', id), {
@@ -3364,11 +3386,11 @@ export async function createCfdiInvoice(
       usoCfdi: sanitizeText(params.usoCfdi || 'G03', 10),
       formaPago: sanitizeText(params.formaPago || '01', 10),
       metodoPago: params.metodoPago === 'PPD' ? 'PPD' : 'PUE',
-      subtotal: Math.min(100000000, Math.max(0, roundMoney(params.subtotal))),
-      taxAmount: Math.min(100000000, Math.max(0, roundMoney(params.taxAmount))),
+      subtotal: cleanSubtotal,
+      taxAmount: cleanTaxAmount,
       total: cleanTotal,
       status: 'pendiente',
-      uuidFiscal: sanitizeText((params.uuidFiscal ?? '').toUpperCase(), LIMITS.UUID_FISCAL_MAX),
+      uuidFiscal: cleanUuid,
       notes: sanitizeText(params.notes ?? '', LIMITS.CUSTOMER_NOTES_MAX),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

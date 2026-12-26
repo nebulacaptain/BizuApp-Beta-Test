@@ -91,9 +91,7 @@ export function generateCollisionFreeFolio(params: {
     const raw = localStorage.getItem(FOLIO_SEQ_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as { stamp?: string; seq?: number };
-      if (parsed.stamp === stamp && typeof parsed.seq === 'number') {
-        seq = (parsed.seq % 99) + 1;
-      } else if (typeof parsed.seq === 'number') {
+      if (typeof parsed.seq === 'number') {
         seq = (parsed.seq % 99) + 1;
       }
     }
@@ -339,16 +337,16 @@ export async function flushOfflineQueue(
     let synced = 0;
     let conflicts = 0;
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       const current = await listOfflineOps();
       return { synced: 0, conflicts: 0, remaining: current.length };
     }
 
     const queue = await listOfflineOps();
-    const pendingOps = queue.filter((o) => o.status === 'pending');
+    const pendingOps = queue.filter((o) => o.status === 'pending' || o.status === 'syncing');
 
     for (const op of pendingOps) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         break;
       }
 

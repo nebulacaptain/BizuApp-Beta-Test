@@ -7,9 +7,12 @@ import {
   buildDailyCutCsv,
   computeDaySummary,
   computeShiftSummary,
+  getTodayIsoDate,
   nextExpenseFolio,
   nextOrderFolio,
   roundMoney,
+  sanitizeHHMM,
+  sanitizeIsoDate,
 } from '../src/utils/calculations';
 import {
   buildCartLineSignature,
@@ -20,9 +23,13 @@ import {
 } from '../src/utils/posCartCalculations';
 import {
   deriveBranchCode,
+  enqueueOfflineOp,
+  flushOfflineQueue,
   generateCollisionFreeFolio,
   isLikelyNetworkError,
 } from '../src/services/offlineSyncQueue';
+import { serializePosMetadataCompact } from '../src/services/bizuService';
+import { receivePurchaseOrderIntoStock } from '../src/services/bizuExtendedService';
 import {
   buildCfdi40Xml,
   validateCfdi40Data,
@@ -38,7 +45,14 @@ import app, {
   computeAutofacturaHmac,
   timingSafeEqualStr,
 } from '../server/production-bridge.mjs';
-import type { CashMovementRecord, DailyCut, ExpenseRecord, OrderRecord } from '../src/types/bizu';
+import type {
+  CashMovementRecord,
+  DailyCut,
+  ExpenseRecord,
+  OrderRecord,
+  PosOrderMetadata,
+  PurchaseOrderRecord,
+} from '../src/types/bizu';
 
 const mockCut: DailyCut = {
   id: 'cut-1',
@@ -315,16 +329,41 @@ test('production-bridge enforces fail-closed auth, HMAC webhooks, and server cap
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
   try {
-    // 1. Health endpoint reports capability booleans
+    // 1. Health endpoint reports capability booleans and updated branding
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthJson = (await healthRes.json()) as {
       ok: boolean;
+      service: string;
       capabilities: Record<string, boolean>;
     };
     assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.service, 'POS & Data Production Server');
     assert.equal(healthJson.capabilities.satPacProxyConfigured, false);
     assert.equal(healthJson.capabilities.deliveryWebhookSecretConfigured, false);
+
+    // 1b. Malformed JSON returns 400 JSON (not HTML stack trace) and arrays are rejected on stamp-cfdi
+    const badJsonRes = await fetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-bridge-token-123',
+      },
+      body: '{invalid-json',
+    });
+    assert.equal(badJsonRes.status, 400);
+    const badJsonBody = (await badJsonRes.json()) as { ok: boolean; error: string };
+    assert.equal(badJsonBody.ok, false);
+
+    const arrayBodyRes = await fetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'test-bridge-token-123',
+      },
+      body: '[]',
+    });
+    assert.equal(arrayBodyRes.status, 400);
 
     // 2. Protected endpoints fail closed (401) without auth
     const unauthSat = await fetch(`${baseUrl}/api/sat/stamp-cfdi`, {
@@ -421,4 +460,135 @@ test('firestore.rules enforces key security invariants statically', () => {
   assert.ok(content.includes('ownsBranchOrSentinel'));
   assert.ok(content.includes('resource == null && ownsParentCut(cutId)'));
   assert.ok(!content.includes('\\\\-'), 'Avoid escaped hyphen inside matches() char classes');
+});
+
+test('sanitizeIsoDate and sanitizeHHMM enforce valid local dates and 24h times', () => {
+  assert.equal(sanitizeIsoDate('2026-12-26'), '2026-12-26');
+  assert.equal(sanitizeIsoDate('invalid-date'), getTodayIsoDate());
+  assert.equal(sanitizeIsoDate(''), getTodayIsoDate());
+
+  assert.equal(sanitizeHHMM('00:00'), '00:00');
+  assert.equal(sanitizeHHMM('23:59'), '23:59');
+  assert.equal(sanitizeHHMM('25:00', '12:00'), '12:00');
+  assert.equal(sanitizeHHMM('12:99', '09:30'), '09:30');
+  assert.equal(sanitizeHHMM(undefined, '08:15'), '08:15');
+});
+
+test('serializePosMetadataCompact always outputs valid JSON within 6000 chars', () => {
+  const longItems = Array.from({ length: 150 }, (_, idx) => ({
+    productId: `prod-${idx}`,
+    sku: `SKU-${idx}`,
+    name: `Producto artesanal con nombre largo número ${idx} edición especial`,
+    category: 'Bebidas',
+    qty: 2,
+    unitPrice: 75,
+    lineTotal: 150,
+    note: 'Sin azúcar extra, con leche deslactosada y jarabe de vainilla adicional',
+  }));
+  const meta: PosOrderMetadata = {
+    items: longItems,
+    subtotal: 22500,
+    discountType: 'none',
+    discountValue: 0,
+    discountAmount: 0,
+    taxAmount: 3600,
+    taxRate: 0.16,
+    taxIncluded: false,
+    total: 26100,
+    paymentBreakdown: [{ method: 'efectivo', amount: 26100 }],
+    cashTendered: 26100,
+    changeDue: 0,
+    accountName: 'Mesa 4',
+    customerName: 'Cliente Frecuente',
+  };
+
+  const json = serializePosMetadataCompact(meta);
+  assert.ok(json.length <= 6000, `Expected <= 6000 chars, got ${json.length}`);
+  const parsed = JSON.parse(json) as { items: unknown[]; total: number };
+  assert.ok(Array.isArray(parsed.items));
+  assert.ok(parsed.items.length > 0 && parsed.items.length < longItems.length);
+  assert.equal(parsed.total, 26100);
+});
+
+test('flushOfflineQueue recovers ops left in syncing state', async () => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+  };
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevLocal = (globalThis as { localStorage?: unknown }).localStorage;
+  (globalThis as { window?: unknown }).window = {};
+  (globalThis as { localStorage?: unknown }).localStorage = mockStorage;
+
+  try {
+    const queued = await enqueueOfflineOp({
+      kind: 'pos_sale',
+      label: 'Venta prueba offline',
+      amount: 120,
+      branchId: 'br-1',
+      cutId: 'cut-1',
+      folio: 'POS-TEST-1',
+      payload: { total: 120 },
+    });
+    const raw = JSON.parse(store.get('bizuapp_offline_queue_fallback_v1') || '[]') as {
+      id: string;
+      status: string;
+    }[];
+    raw[0].status = 'syncing';
+    store.set('bizuapp_offline_queue_fallback_v1', JSON.stringify(raw));
+
+    const executed: string[] = [];
+    const res = await flushOfflineQueue(async (op) => {
+      executed.push(op.id);
+    });
+    assert.deepEqual(executed, [queued.id]);
+    assert.equal(res.synced, 1);
+    assert.equal(res.remaining, 0);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { localStorage?: unknown }).localStorage = prevLocal;
+  }
+});
+
+test('receivePurchaseOrderIntoStock rejects already received or cancelled POs', async () => {
+  const basePo: PurchaseOrderRecord = {
+    id: 'po-1',
+    ownerId: 'u1',
+    branchId: 'br-1',
+    folio: 'OC-001',
+    date: '2026-12-26',
+    supplierId: 'sup-1',
+    supplierName: 'Proveedor Demo',
+    supplierPhone: '5512345678',
+    status: 'recibida',
+    itemsJson: '[]',
+    totalCost: 0,
+    notes: '',
+  };
+
+  await assert.rejects(
+    () =>
+      receivePurchaseOrderIntoStock('u1', basePo, [], [], {
+        date: '2026-12-26',
+        time: '12:00',
+        operatorName: 'Admin',
+      }),
+    /ya fue recibida o cancelada/,
+  );
+
+  await assert.rejects(
+    () =>
+      receivePurchaseOrderIntoStock('u1', { ...basePo, status: 'cancelada' }, [], [], {
+        date: '2026-12-26',
+        time: '12:00',
+        operatorName: 'Admin',
+      }),
+    /ya fue recibida o cancelada/,
+  );
 });

@@ -91,16 +91,29 @@ function decodeBase64Url(str) {
   return Buffer.from(padded, 'base64');
 }
 
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  const raw = await res.text();
+  let data = null;
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+  }
+  return { res, data };
+}
+
 async function getFirebasePublicCerts() {
   const now = Date.now();
   if (cachedCerts && now < cachedCertsExpiryMs) {
     return cachedCerts;
   }
-  const res = await fetch(GOOGLE_CERTS_URL);
-  if (!res.ok) {
+  const { res, data: certs } = await fetchJsonWithTimeout(GOOGLE_CERTS_URL, {}, 10000);
+  if (!res.ok || !certs || typeof certs !== 'object') {
     throw new Error(`No se pudieron obtener certificados de Firebase Auth (HTTP ${res.status}).`);
   }
-  const certs = await res.json();
   const cc = res.headers.get('cache-control') || '';
   const maxAgeMatch = /max-age=(\d+)/i.exec(cc);
   const maxAgeSec = maxAgeMatch ? Math.min(21600, Math.max(300, Number(maxAgeMatch[1]))) : 3600;
@@ -240,7 +253,7 @@ async function stampWithFacturapiServer(facturapiPayload) {
     };
   }
   const authHeader = 'Basic ' + Buffer.from(`${secretKey}:`).toString('base64');
-  const upstream = await fetch('https://www.facturapi.io/v2/invoices', {
+  const { res: upstream, data: json } = await fetchJsonWithTimeout('https://www.facturapi.io/v2/invoices', {
     method: 'POST',
     headers: {
       Authorization: authHeader,
@@ -248,7 +261,6 @@ async function stampWithFacturapiServer(facturapiPayload) {
     },
     body: JSON.stringify(facturapiPayload),
   });
-  const json = await upstream.json();
   return {
     status: upstream.status,
     body: {
@@ -318,6 +330,15 @@ app.use(
   }),
 );
 
+// Return JSON 400 on malformed JSON bodies instead of HTML stack traces
+app.use((err, _req, res, next) => {
+  if (err && (err.type === 'entity.parse.failed' || err instanceof SyntaxError)) {
+    res.status(400).json({ ok: false, error: 'Cuerpo JSON inválido.' });
+    return;
+  }
+  next(err);
+});
+
 // Basic security headers + strict CORS (no wildcard '*')
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -349,7 +370,7 @@ app.get('/api/health', (_req, res) => {
   const clipConfigured = Boolean((process.env.CLIP_API_KEY || '').trim());
   res.json({
     ok: true,
-    service: 'POSData Production Server',
+    service: 'POS & Data Production Server',
     version: '1.2.0',
     authRequired: !ALLOW_UNAUTH_LOCAL,
     capabilities: {
@@ -386,7 +407,7 @@ app.post('/api/bridge/open-drawer', requireAuthorizedCaller, async (req, res) =>
 
 app.post('/api/sat/stamp-cfdi', requireAuthorizedCaller, async (req, res) => {
   const payload = req.body;
-  if (!payload || typeof payload !== 'object') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     res.status(400).json({ ok: false, error: 'Falta el cuerpo de la factura CFDI.' });
     return;
   }
@@ -595,7 +616,7 @@ app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, r
         return;
       }
       const url = `https://api.mercadopago.com/point/integration-api/devices/${encodeURIComponent(deviceId)}/payment-intents`;
-      const upstream = await fetch(url, {
+      const { res: upstream, data } = await fetchJsonWithTimeout(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -610,7 +631,6 @@ app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, r
           },
         }),
       });
-      const data = await upstream.json();
       if (!upstream.ok || !data?.id) {
         res.status(upstream.status || 502).json({
           ok: false,
@@ -642,7 +662,7 @@ app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, r
         res.status(400).json({ ok: false, error: 'Falta el serial o correo asignado de la terminal Clip.' });
         return;
       }
-      const upstream = await fetch('https://api-gw.payclip.com/paymentrequest', {
+      const { res: upstream, data } = await fetchJsonWithTimeout('https://api-gw.payclip.com/paymentrequest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -655,7 +675,6 @@ app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, r
           message: description.slice(0, 60),
         }),
       });
-      const data = await upstream.json();
       if (!upstream.ok) {
         res.status(upstream.status || 502).json({
           ok: false,
@@ -710,7 +729,7 @@ if (fs.existsSync(DIST_INDEX)) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   app.listen(PORT, HOST, () => {
-    console.log(`[POSData Server v1.2.0] Escuchando en http://${HOST}:${PORT}`);
+    console.log(`[POS & Data Server v1.2.0] Escuchando en http://${HOST}:${PORT}`);
   });
 }
 

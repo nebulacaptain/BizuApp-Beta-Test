@@ -86,6 +86,18 @@ export function getCurrentHHMM(): string {
   return `${h}:${m}`;
 }
 
+export function sanitizeIsoDate(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(trimmed)
+    ? trimmed
+    : getTodayIsoDate();
+}
+
+export function sanitizeHHMM(raw: string | undefined, fallback = '00:00'): string {
+  const trimmed = (raw ?? '').trim();
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed) ? trimmed : fallback;
+}
+
 export function formatDateLongEs(isoDate: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
   const [y, m, d] = isoDate.split('-').map(Number);

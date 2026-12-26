@@ -29,7 +29,13 @@ import {
   type TipCommissionType,
 } from '../types/bizu';
 import { getRuntimeDeviceLabel } from '../utils/appUpdater';
-import { generateSafeId, getCurrentHHMM, roundMoney } from '../utils/calculations';
+import {
+  generateSafeId,
+  getCurrentHHMM,
+  roundMoney,
+  sanitizeHHMM,
+  sanitizeIsoDate,
+} from '../utils/calculations';
 import { hashBranchPasscode } from '../utils/crypto';
 import {
   serializeRolePermissionsPayload,
@@ -48,13 +54,8 @@ function cleanBranchIdOrAll(branchId: string): string {
   return /^[a-zA-Z0-9_-]{1,128}$/.test(branchId) ? branchId : 'all';
 }
 
-function cleanIsoDate(date: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().slice(0, 10);
-}
-
-function cleanHHMM(time: string): string {
-  return /^\d{2}:\d{2}$/.test(time) ? time : '00:00';
-}
+const cleanIsoDate = sanitizeIsoDate;
+const cleanHHMM = sanitizeHHMM;
 
 // =============================================================================
 // 1. PROMOTIONS & LOYALTY
@@ -870,6 +871,9 @@ export async function receivePurchaseOrderIntoStock(
   products: Product[],
   context: { date: string; time: string; operatorName: string },
 ): Promise<number> {
+  if (po.status === 'recibida' || po.status === 'cancelada') {
+    throw new Error('Esta orden de compra ya fue recibida o cancelada.');
+  }
   const cleanDate = cleanIsoDate(context.date);
   const cleanTime = cleanHHMM(context.time);
   const cleanOperator = sanitizeText(context.operatorName || 'Operador', LIMITS.NAME_MAX);
