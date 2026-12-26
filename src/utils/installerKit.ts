@@ -32,22 +32,22 @@ function buildKitArtifacts(options: InstallerKitOptions) {
     ? `${baseUrl}/?branch=${encodeURIComponent(options.branchId)}`
     : baseUrl;
 
-  const businessTitle = options.businessName?.trim() || 'POSData';
+  const businessTitle = options.businessName?.trim() || 'POS & Data';
   const branchLabel = options.branchName || businessTitle;
-  const accountLabel = options.accountEmail || 'Tu cuenta de POSData';
+  const accountLabel = options.accountEmail || 'Tu cuenta de POS & Data';
   const ver = CURRENT_APP_VERSION || '1.2.0';
 
   const defaultTxt =
     options.initialTxtContent ||
     [
       '========================================================================',
-      `  POSDATA v${ver} · CAFÉ BISÚ — BASE DE DATOS EDITABLE (.TXT)`,
+      `  POS & DATA v${ver} — BASE DE DATOS EDITABLE (.TXT)`,
       '========================================================================',
       `# Cuenta vinculada : ${accountLabel}`,
       `# URL sincronizada : ${linkedUrl}`,
       '#',
       '# Puedes abrir este archivo con Bloc de notas, editar nombres, sucursales',
-      '# o fondos iniciales y presionar "Aplicar cambios del .txt" dentro de POSData.',
+      '# o fondos iniciales y presionar "Aplicar cambios del .txt" dentro de POS & Data.',
       '',
       '[SUCURSALES]',
       '# Formato: ID | Nombre | Direccion | Estado(ACTIVA/INACTIVA) | NuevaClave(opcional)',
@@ -63,9 +63,9 @@ function buildKitArtifacts(options: InstallerKitOptions) {
   const windowsInstallerBat = [
     '@echo off',
     'chcp 65001 >nul',
-    'title Instalador POSData - Cafe Bisu (Windows)',
+    'title Instalador POS ^& Data (Windows)',
     'echo ================================================================',
-    `echo   INSTALADOR LOCAL DE POSDATA v${ver} (WINDOWS)`,
+    `echo   INSTALADOR LOCAL DE POS ^& DATA v${ver} (WINDOWS)`,
     'echo ================================================================',
     'echo.',
     'set "POSDATA_DIR=%USERPROFILE%\\Documents\\POSData"',
@@ -84,7 +84,7 @@ function buildKitArtifacts(options: InstallerKitOptions) {
     '    copy /Y "%~dp0..\\POSData-BaseDeDatos.txt" "%TXT_DB%" >nul',
     '  ) else (',
     '    echo ========================================================================> "%TXT_DB%"',
-    `    echo   POSDATA v${ver} - BASE DE DATOS EDITABLE (.TXT)>> "%TXT_DB%"`,
+    `    echo   POS ^& DATA v${ver} - BASE DE DATOS EDITABLE (.TXT)>> "%TXT_DB%"`,
     '    echo ========================================================================>> "%TXT_DB%"',
     '    echo [SUCURSALES]>> "%TXT_DB%"',
     '    echo [EMPLEADOS]>> "%TXT_DB%"',
@@ -102,8 +102,8 @@ function buildKitArtifacts(options: InstallerKitOptions) {
     'if exist "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe"',
     '',
     'if defined BROWSER (',
-    '  powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut([Environment]::GetFolderPath(\'Desktop\') + \'\\POSData.lnk\'); $sc.TargetPath = \'%BROWSER%\'; $sc.Arguments = \'--app=%APP_URL%\'; $sc.WorkingDirectory = \'%POSDATA_DIR%\'; $sc.Description = \'POSData - Punto de Venta y Control de Caja\'; $sc.Save()"',
-    '  echo [OK] Acceso directo creado en el Escritorio: POSData',
+    '  powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut([Environment]::GetFolderPath(\'Desktop\') + \'\\POS & Data.lnk\'); $sc.TargetPath = \'%BROWSER%\'; $sc.Arguments = \'--app=%APP_URL%\'; $sc.WorkingDirectory = \'%POSDATA_DIR%\'; $sc.Description = \'POS & Data - Punto de Venta y Control Operativo\'; $sc.Save()"',
+    '  echo [OK] Acceso directo creado en el Escritorio: POS ^& Data',
     '  start "" "%BROWSER%" --app="%APP_URL%"',
     ') else (',
     '  start "" "%APP_URL%"',
@@ -128,7 +128,7 @@ function buildKitArtifacts(options: InstallerKitOptions) {
     {
       name: 'posdata-desktop-windows',
       version: ver,
-      description: `POSData v${ver} - Punto de Venta y Control Operativo (Windows .exe)`,
+      description: `POS & Data v${ver} - Punto de Venta y Control Operativo (Windows .exe)`,
       main: 'main.cjs',
       scripts: {
         start: 'electron .',
@@ -141,7 +141,7 @@ function buildKitArtifacts(options: InstallerKitOptions) {
       },
       build: {
         appId: 'com.posdata.app',
-        productName: 'POSData',
+        productName: 'POS & Data',
         directories: { output: 'dist-win' },
         win: { target: ['nsis', 'portable'] },
         nsis: {
@@ -149,7 +149,7 @@ function buildKitArtifacts(options: InstallerKitOptions) {
           allowToChangeInstallationDirectory: true,
           createDesktopShortcut: true,
           createStartMenuShortcut: true,
-          shortcutName: 'POSData',
+          shortcutName: 'POS & Data',
           artifactName: 'POSData-Setup.exe',
         },
         portable: { artifactName: 'POSData-Portable.exe' },
@@ -182,7 +182,7 @@ function ensureTxtDatabaseFile() {
   if (!fs.existsSync(TXT_DB_PATH)) {
     fs.writeFileSync(
       TXT_DB_PATH,
-      ['POSDATA v${ver} · BASE DE DATOS EDITABLE (.TXT)', '', '[SUCURSALES]', '[EMPLEADOS]', '[JORNADAS]', ''].join('\\r\\n'),
+      ['POS & DATA v${ver} · BASE DE DATOS EDITABLE (.TXT)', '', '[SUCURSALES]', '[EMPLEADOS]', '[JORNADAS]', ''].join('\\r\\n'),
       'utf8',
     );
   }
@@ -196,7 +196,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: ${JSON.stringify(`${businessTitle} · POSData v${ver}`)},
+    title: ${JSON.stringify(businessTitle === 'POS & Data' ? `POS & Data v${ver}` : `${businessTitle} · POS & Data v${ver}`)},
     autoHideMenuBar: true,
     backgroundColor: '#141415',
     webPreferences: {
@@ -255,7 +255,7 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Instalar POSData en Android</title>
+  <title>Instalar POS &amp; Data en Android</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #141415; color: #f5f5f7; margin: 0; padding: 32px 20px; display: flex; justify-content: center; }
     .card { max-width: 560px; width: 100%; background: #1e1e22; border: 1px solid #32323a; border-radius: 16px; padding: 28px; }
@@ -267,9 +267,9 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
 </head>
 <body>
   <div class="card">
-    <h1>POSData en Android (${escapeHtml(branchLabel)})</h1>
+    <h1>POS &amp; Data en Android (${escapeHtml(branchLabel)})</h1>
     <p>Abre este enlace en <strong>Google Chrome</strong> en tu celular Android, toca el menú (⋮) → <strong>Instalar aplicación</strong> y entra con <code>${escapeHtml(accountLabel)}</code>.</p>
-    <a class="btn" href="${escapeHtml(linkedUrl)}">Abrir POSData en Android</a>
+    <a class="btn" href="${escapeHtml(linkedUrl)}">Abrir POS &amp; Data en Android</a>
     <p style="margin-top: 18px; font-size: 12px;">URL vinculada: <code>${escapeHtml(linkedUrl)}</code></p>
   </div>
 </body>
@@ -342,7 +342,7 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Instalar POSData v${escapeHtml(ver)} en iPhone y iPad (iOS)</title>
+  <title>Instalar POS &amp; Data v${escapeHtml(ver)} en iPhone y iPad (iOS)</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #141415; color: #f5f5f7; margin: 0; padding: 28px 18px; display: flex; justify-content: center; }
     .card { max-width: 560px; width: 100%; background: #1e1e22; border: 1px solid #32323a; border-radius: 18px; padding: 26px; box-sizing: border-box; }
@@ -354,26 +354,26 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
 </head>
 <body>
   <div class="card">
-    <h1>Instalar POSData v${escapeHtml(ver)} en iPhone / iPad</h1>
+    <h1>Instalar POS &amp; Data v${escapeHtml(ver)} en iPhone / iPad</h1>
     <ol>
       <li>Abre este enlace en <strong>Safari</strong>.</li>
       <li>Toca <strong>Compartir</strong> &rarr; <strong>Agregar a pantalla de inicio</strong>.</li>
       <li>Inicia sesión con <code>${escapeHtml(accountLabel)}</code>.</li>
     </ol>
-    <a class="btn" href="${escapeHtml(linkedUrl)}">Abrir POSData en Safari</a>
+    <a class="btn" href="${escapeHtml(linkedUrl)}">Abrir POS &amp; Data en Safari</a>
   </div>
 </body>
 </html>`;
 
   const iosReadme = [
-    `POSData v${ver} para iPhone/iPad (gratis vía Safari).`,
+    `POS & Data v${ver} para iPhone/iPad (gratis vía Safari).`,
     `URL: ${linkedUrl}`,
     'Pasos: Safari -> Compartir -> Agregar a pantalla de inicio.',
   ].join('\r\n');
 
   const readmeMaster = [
     '========================================================================',
-    `  POSDATA v${ver} — KIT COMPLETO WINDOWS (.EXE) + ANDROID (.APK) + iOS`,
+    `  POS & DATA v${ver} — KIT COMPLETO WINDOWS (.EXE) + ANDROID (.APK) + iOS`,
     '========================================================================',
     `Sucursal / Entorno : ${branchLabel}`,
     `Cuenta vinculada   : ${accountLabel}`,

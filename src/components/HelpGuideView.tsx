@@ -41,11 +41,11 @@ const GUIDE_TOPICS: GuideTopic[] = [
   {
     id: 'inicio-barra',
     title: '1. Primeros Pasos, Barra Superior y Logo del Establecimiento',
-    summary: 'Cómo navegar en POSData, subir tu propio logo, cambiar formato de reloj y gestionar tu usuario activo.',
+    summary: 'Cómo navegar en POS & Data, subir tu propio logo, cambiar formato de reloj y gestionar tu usuario activo.',
     icon: LayoutGrid,
     steps: [
-      'Al principio de la barra superior aparece el logo de POSData (clic para volver al Menú Principal en cualquier momento). A su derecha está el logo de tu establecimiento (ej. Café Bisú) seguido de la sucursal activa (ej. Finca Alejandra).',
-      'Haz clic directamente sobre el logo de tu establecimiento en la barra superior para subir o cambiar tu imagen (PNG, JPG o WEBP) en un solo toque; si aún no subes uno, POSData muestra un logo provisional.',
+      'Al principio de la barra superior aparece el logo de POS & Data (clic para volver al Menú Principal en cualquier momento). A su derecha está el logo de tu establecimiento (ej. Mi Negocio) seguido de la sucursal activa (ej. Sucursal Centro).',
+      'Haz clic directamente sobre el logo de tu establecimiento en la barra superior para subir o cambiar tu imagen (PNG, JPG o WEBP) en un solo toque; si aún no subes uno, POS & Data muestra un logo provisional.',
       'Haz clic sobre el reloj en vivo en la barra superior para alternar al instante entre formato de 24 horas (24H) y 12 horas (AM/PM).',
       'Tu usuario activo aparece únicamente al tocar el ícono de llave en la barra superior, donde puedes ver tu rol actual, cambiar de usuario o actualizar tu contraseña.',
       'En celular y tablet, los controles adicionales se agrupan en el botón de menú (≡) sin encimar textos, y al entrar a Configuración primero eliges la pestaña a la que deseas entrar.',
@@ -59,7 +59,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
     icon: Store,
     steps: [
       'Al entrar a tu sucursal, pulsa "Abrir Turno" en la pantalla principal o "Abrir Caja" en la barra superior para iniciar la jornada del día.',
-      'Solo puede existir un turno abierto a la vez por sucursal: si intentas abrir otro mientras ya hay uno activo, POSData te avisará cuál jornada está abierta.',
+      'Solo puede existir un turno abierto a la vez por sucursal: si intentas abrir otro mientras ya hay uno activo, POS & Data te avisará cuál jornada está abierta.',
       'La jornada abierta cubre todo el día (Turno 1 Matutino y Turno 2 Vespertino) hasta que decidas cerrarla en "Cierre y Ticket" o pulsando "Cerrar Caja".',
       'Si presionas "Cerrar Caja" cuando no hay ningún turno abierto, el sistema también te avisará al instante para evitar errores.',
     ],
@@ -99,7 +99,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
     steps: [
       'Usa "Entradas y Salidas" (Alt + 1) como tu centro único de caja para registrar ventas/entradas directas, reposiciones, compras de insumos, pagos a proveedores con comprobante, retiros parciales y depósitos.',
       'Dentro de "Entradas y Salidas" puedes usar Alt + E para Nueva Entrada y Alt + S para Nueva Salida o Gasto.',
-      'POSData emite un sonido brillante ascendente en cada ENTRADA (venta, abono, ingreso) y un tono descendente diferente en cada SALIDA (gasto, retiro, devolución). Puedes silenciarlos en Configuración → Negocio y Caja.',
+      'POS & Data emite un sonido brillante ascendente en cada ENTRADA (venta, abono, ingreso) y un tono descendente diferente en cada SALIDA (gasto, retiro, devolución). Puedes silenciarlos en Configuración → Negocio y Caja.',
     ],
   },
   {
@@ -169,7 +169,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
     icon: ShieldCheck,
     steps: [
       'Entra a Configuración → Seguridad (sección exclusiva del Dueño / Administrador).',
-      'Asigna la contraseña maestra del Dueño y elige si el sistema debe solicitar selección de usuario cada vez que se desbloquee la sucursal. Para cambiar o quitar una contraseña existente, POSData siempre solicita confirmar primero la contraseña actual.',
+      'Asigna la contraseña maestra del Dueño y elige si el sistema debe solicitar selección de usuario cada vez que se desbloquee la sucursal. Para cambiar o quitar una contraseña existente, POS & Data siempre solicita confirmar primero la contraseña actual.',
       'En "Roles Personalizados de Empleados" crea todos los puestos que requieras (Barista, Cocinero, Mesero, Repartidor, Contador) partiendo de una plantilla base.',
       'En "Gestor de Contraseñas y Roles por Empleado" asigna a cada colaborador su rol y contraseña personal (4 a 32 caracteres); modificar o eliminar una contraseña activa exige confirmar la contraseña actual del empleado o la contraseña maestra del Dueño.',
       'En "Permisos de Cuadros de la Pantalla de Inicio" elige "Por Rol" o "Por Empleado" para encender o apagar exactamente a qué módulos tiene acceso cada persona.',
@@ -185,7 +185,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
       'Entra a Configuración → Migrar base de datos.',
       'Elige el tipo de información a importar: Catálogo de Productos, Ventas Anteriores, Compras/Gastos, Clientes o Proveedores.',
       'Sube tu archivo exportado desde Soft Restaurant 9, 10, 11 o 12 (o de cualquier sistema) en formato .xlsx, .xls, .csv o .xml. También puedes descargar nuestra Plantilla Excel Completa (.xlsx).',
-      'POSData detecta automáticamente columnas, fechas (incluso reportes de Ventas por Producto de SR 12 sin columna de fecha) y formas de pago; revisa la vista previa, ajusta cualquier columna si lo deseas y pulsa "Importar".',
+      'POS & Data detecta automáticamente columnas, fechas (incluso reportes de Ventas por Producto de SR 12 sin columna de fecha) y formas de pago; revisa la vista previa, ajusta cualquier columna si lo deseas y pulsa "Importar".',
       'Todos los registros se guardan en tu base de datos en la nube para la sucursal activa y aparecen de inmediato en POS, Historial de Cortes, Estadísticas e Inventario.',
     ],
   },
@@ -195,7 +195,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
     summary: 'Paletas de color, modo claro de alto contraste (Skin Legacy), selector de resolución y Modo Ligero.',
     icon: Palette,
     steps: [
-      'Entra a Configuración → Apariencia para elegir entre todas las paletas visuales de POSData, incluyendo Skin Legacy (fondo blanco de alto contraste y lectura clara) directamente dentro de Apariencia y Paletas de Color.',
+      'Entra a Configuración → Apariencia para elegir entre todas las paletas visuales de POS & Data, incluyendo Skin Legacy (fondo blanco de alto contraste y lectura clara) directamente dentro de Apariencia y Paletas de Color.',
       'En "Pantalla Completa y Resolución", abre la lista desplegable para seleccionar la resolución y escala que mejor se adapte a tu pantalla (Automática, HD 720p, Laptop 768p, HD+ 900p, Full HD 1080p, Amplia 2K, Ultra HD 4K o POS Táctil Grande).',
       'Pulsa "Pantalla Completa" para operar en modo kiosco sin barras del navegador.',
       'Si trabajas en una PC básica de 4 GB de RAM o tablet económica, activa el "Modo Ligero" para máxima velocidad.',
@@ -219,7 +219,7 @@ const GUIDE_TOPICS: GuideTopic[] = [
     summary: 'Alertas entre equipos, instalación multiplataforma, archivo .txt editable y lista exacta de atajos.',
     icon: Smartphone,
     steps: [
-      'Notificaciones (Configuración → Notificaciones): cuando ocurre una venta, gasto, comanda o corte en un equipo, tus otros dispositivos conectados a la misma sucursal reciben un aviso en vivo. Puedes activar o apagar cada categoría y verificar actualizaciones de POSData.',
+      'Notificaciones (Configuración → Notificaciones): cuando ocurre una venta, gasto, comanda o corte en un equipo, tus otros dispositivos conectados a la misma sucursal reciben un aviso en vivo. Puedes activar o apagar cada categoría y verificar actualizaciones de POS & Data.',
       'Windows, Android e iPhone (Configuración → PC, Android, iOS y .txt): escanea el código QR para abrir tu sucursal en celular, descarga el kit para Windows (.zip/.exe) o Android APK, o instala gratis en iPhone/iPad desde Safari (Compartir → Agregar a pantalla de inicio).',
       'También puedes crear y vincular el archivo editable POSData-BaseDeDatos.txt en tu PC para revisar o editar sucursales y empleados en texto plano.',
       'Atajos de teclado en PC: Backspace / Esc / Alt+M (Menú Principal), Alt+E (Nueva Entrada en Caja), Alt+S (Nueva Salida en Caja), Alt+1 (Entradas y Salidas), Alt+2 (POS), Alt+3 (Mapa de Mesas), Alt+4 (Delivery), Alt+5 (Cotizaciones), Alt+6 (Cocina y Recetas), Alt+7 (Facturación SAT), Alt+8 (Créditos), Alt+9 (Inventario) y Alt+0 (Lealtad y Promos).',
@@ -258,14 +258,14 @@ export function HelpGuideView() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                  Manual Completo y Guía de Uso de POSData
+                  Manual Completo y Guía de Uso de POS &amp; Data
                 </h2>
                 <span className="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-[var(--accent-secondary-soft)] text-[var(--accent-secondary)] border border-[var(--accent-secondary-border)]">
                   v{CURRENT_APP_VERSION}
                 </span>
               </div>
               <p className="text-xs text-[var(--text-muted)] mt-0.5 max-w-2xl leading-relaxed">
-                Guía actualizada y verificada de todos los módulos de POSData: barra superior y logo,
+                Guía actualizada y verificada de todos los módulos de POS &amp; Data: barra superior y logo,
                 caja diaria, POS, mesas, delivery, cocina KDS, facturación SAT, seguridad y roles,
                 migración de base de datos, apariencia, impresoras y atajos.
               </p>
@@ -398,7 +398,7 @@ export function HelpGuideView() {
           </span>
           <span className="inline-flex items-center gap-1">
             <Settings className="w-3.5 h-3.5" />
-            POSData v{CURRENT_APP_VERSION}
+            POS &amp; Data v{CURRENT_APP_VERSION}
           </span>
         </div>
       </section>

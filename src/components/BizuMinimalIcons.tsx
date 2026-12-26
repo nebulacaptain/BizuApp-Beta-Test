@@ -3,9 +3,9 @@ interface IconProps {
 }
 
 /**
- * Logotipo minimalista y futurista de "POSData":
- * Monograma geométrico de alta precisión combinando la "P" de punto de venta
- * con nodos/barras de datos en acento primario y secundario.
+ * Logotipo minimalista de "POS & Data":
+ * Marco octogonal de precisión combinando la "P" de punto de venta
+ * con barras de datos en acento primario y secundario.
  */
 export function BizuBrandMark({ className = 'w-8 h-8' }: IconProps) {
   return (
@@ -20,44 +20,34 @@ export function BizuBrandMark({ className = 'w-8 h-8' }: IconProps) {
       <path
         d="M11 4.5H29L35.5 11V29L29 35.5H11L4.5 29V11L11 4.5Z"
         stroke="currentColor"
-        strokeOpacity="0.28"
-        strokeWidth="1.4"
+        strokeOpacity="0.34"
+        strokeWidth="1.5"
       />
 
       {/* Columna estructural de la "P" (POS) */}
       <path
         d="M12.5 10.5V29.5"
         stroke="currentColor"
-        strokeWidth="3"
+        strokeWidth="2.9"
         strokeLinecap="round"
       />
 
       {/* Arco superior geométrico "P" */}
       <path
-        d="M12.5 11H21.2C24.5 11 26.8 13.1 26.8 16.2C26.8 19.3 24.5 21.4 21.2 21.4H12.5"
+        d="M12.5 11H21.2C24.5 11 26.8 13.1 26.8 16.2C26.8 19.3 24.5 21.4 21.2 21.4H14.5"
         stroke="currentColor"
-        strokeWidth="2.8"
+        strokeWidth="2.7"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      {/* Barras vectoriales de datos ("Data") en acento primario */}
-      <path
-        d="M19.5 28.8H29.2"
-        stroke="var(--accent-primary)"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M23.5 24.4H29.2"
-        stroke="var(--accent-primary)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
+      {/* Barras verticales de datos ("& Data") en acento primario y secundario */}
+      <rect x="18.2" y="25.2" width="2.6" height="4.4" rx="0.8" fill="var(--accent-primary)" />
+      <rect x="22.4" y="22.6" width="2.6" height="7" rx="0.8" fill="var(--accent-secondary)" />
+      <rect x="26.6" y="19.6" width="2.6" height="10" rx="0.8" fill="var(--accent-primary)" />
 
-      {/* Nodo de telemetría / pulso en acento secundario */}
-      <circle cx="29.2" cy="11.8" r="2.3" fill="var(--accent-secondary)" />
-      <circle cx="19.5" cy="16.2" r="1.6" fill="var(--accent-primary)" />
+      {/* Nodo de pulso en acento secundario */}
+      <circle cx="28.6" cy="11.8" r="2" fill="var(--accent-secondary)" />
     </svg>
   );
 }
@@ -65,10 +55,10 @@ export function BizuBrandMark({ className = 'w-8 h-8' }: IconProps) {
 export const PosDataBrandMark = BizuBrandMark;
 
 /**
- * Logo provisional elegante para el establecimiento "Café Bisú"
- * (se muestra mientras el usuario no haya subido su propia imagen de logotipo).
+ * Logo provisional neutro para el negocio del usuario
+ * (se muestra en la barra superior mientras no suba su propia imagen de logotipo).
  */
-export function CafeBisuProvisionalLogo({ className = 'w-9 h-9' }: IconProps) {
+export function BusinessProvisionalLogo({ className = 'w-9 h-9' }: IconProps) {
   return (
     <svg
       viewBox="0 0 40 40"
@@ -87,45 +77,36 @@ export function CafeBisuProvisionalLogo({ className = 'w-9 h-9' }: IconProps) {
         stroke="var(--border-strong)"
         strokeWidth="1.4"
       />
-      {/* Taza artesanal minimalista */}
+      {/* Toldo / fachada minimalista universal */}
       <path
-        d="M11 18.5H25.5V24C25.5 27.6 22.6 30.5 19 30.5H17.5C13.9 30.5 11 27.6 11 24V18.5Z"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
+        d="M10.5 16.5L13 11.5H27L29.5 16.5V18.2C29.5 19.6 28.4 20.8 27 20.8H13C11.6 20.8 10.5 19.6 10.5 18.2V16.5Z"
+        stroke="var(--accent-primary)"
+        strokeWidth="1.7"
         fill="var(--accent-primary-soft)"
+        strokeLinejoin="round"
       />
-      {/* Asa de la taza */}
+      {/* Estructura de local */}
       <path
-        d="M25.5 20H28C29.7 20 31 21.3 31 23C31 24.7 29.7 26 28 26H25.5"
-        stroke="var(--accent-primary)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      {/* Vapor aromático */}
-      <path
-        d="M15.2 14.5C15.2 12.8 16.5 12.4 16.5 10.7"
-        stroke="var(--accent-secondary)"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-      <path
-        d="M20.2 14.5C20.2 12.8 21.5 12.4 21.5 10.7"
-        stroke="var(--accent-primary)"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-      {/* Plato base */}
-      <path
-        d="M10.5 33H26.5"
+        d="M12.2 20.8V28.5C12.2 29.1 12.7 29.5 13.2 29.5H26.8C27.3 29.5 27.8 29.1 27.8 28.5V20.8"
         stroke="currentColor"
-        strokeOpacity="0.65"
-        strokeWidth="1.8"
+        strokeWidth="1.7"
         strokeLinecap="round"
+      />
+      {/* Acceso central */}
+      <rect
+        x="17.5"
+        y="24"
+        width="5"
+        height="5.5"
+        rx="1"
+        stroke="var(--accent-secondary)"
+        strokeWidth="1.5"
       />
     </svg>
   );
 }
+
+export const CafeBisuProvisionalLogo = BusinessProvisionalLogo;
 
 /** 01. Entradas y Salidas — Flujo bidireccional de caja */
 export function IconCaja({ className = 'w-12 h-12' }: IconProps) {

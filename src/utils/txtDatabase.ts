@@ -101,7 +101,7 @@ export function serializeDatabaseToTxt(snapshot: TxtDatabaseSnapshot): string {
   const lines: string[] = [];
 
   lines.push('========================================================================');
-  lines.push('  POSDATA · CAFÉ BISÚ — BASE DE DATOS EDITABLE (.TXT)');
+  lines.push('  POS & DATA — BASE DE DATOS EDITABLE (.TXT)');
   lines.push('========================================================================');
   lines.push(`# Cuenta vinculada : ${snapshot.accountEmail || 'Sin sesión'}`);
   lines.push(`# Ultima actualiz. : ${snapshot.exportedAt}`);
@@ -112,7 +112,7 @@ export function serializeDatabaseToTxt(snapshot: TxtDatabaseSnapshot): string {
   lines.push('#    NUEVO | Nombre Completo | Puesto | ACTIVO');
   lines.push('# 3. Para agregar una sucursal nueva, añade una linea en [SUCURSALES]:');
   lines.push('#    NUEVA | Nombre Sucursal | Direccion | ACTIVA | ClaveNueva');
-  lines.push('# 4. Guarda el archivo .txt y presiona "Aplicar cambios del .txt" en POSData.');
+  lines.push('# 4. Guarda el archivo .txt y presiona "Aplicar cambios del .txt" en POS & Data.');
   lines.push('#    Los cambios se sincronizaran automaticamente con tu PC y tu Android.');
   lines.push('#    (No borres el caracter "|" que separa cada columna)');
   lines.push('');
@@ -120,7 +120,7 @@ export function serializeDatabaseToTxt(snapshot: TxtDatabaseSnapshot): string {
   lines.push('[SUCURSALES]');
   lines.push('# Formato: ID | Nombre | Direccion | Estado(ACTIVA/INACTIVA) | NuevaClave(opcional)');
   if (snapshot.branches.length === 0) {
-    lines.push('# (Sin sucursales todavia — ejemplo: NUEVA | Cafe Bizu Matriz | Centro | ACTIVA | 1234)');
+    lines.push('# (Sin sucursales todavia — ejemplo: NUEVA | Mi Negocio Matriz | Centro | ACTIVA | 1234)');
   } else {
     for (const br of snapshot.branches) {
       lines.push(
@@ -370,7 +370,7 @@ export async function createLinkedTxtFile(
     suggestedName: 'POSData-BaseDeDatos.txt',
     types: [
       {
-        description: 'Base de Datos Editable POSData (.txt)',
+        description: 'Base de Datos Editable POS & Data (.txt)',
         accept: { 'text/plain': ['.txt'] },
       },
     ],

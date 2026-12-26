@@ -2277,7 +2277,7 @@ export function PointOfSaleView({
                   href={buildWhatsAppUrl(
                     lastSalePhone,
                     formatSaleTicketWhatsApp(
-                      preferences.businessName || 'Café Bisú',
+                      preferences.businessName || 'POS & Data',
                       activeBranch.name,
                       lastReceipt,
                     ),

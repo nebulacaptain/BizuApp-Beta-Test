@@ -93,7 +93,7 @@ type InvTab = 'movimientos' | 'costeo' | 'recetas' | 'ordenes' | 'kardex' | 'pro
 
 export function InventorySuppliersView({
   uid = '',
-  businessName = 'Café Bisú',
+  businessName = 'POS & Data',
   operatorName = 'Operador',
   activeBranch,
   products,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Download, Smartphone } from 'lucide-react';
-import heroCoffeeImg from '../assets/images/cafe_bizu_hero_1797976665070.jpg';
+import heroPosImg from '../assets/images/pos_and_data_hero_1798316106801.jpg';
 import { buildAndDownloadInstallerZip } from '../utils/installerKit';
 import { BizuBrandMark } from './BizuMinimalIcons';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -31,7 +31,7 @@ export function WelcomeHomeScreen({ linkedBranchHint, onContinueToLogin }: Props
           <div className="flex items-center gap-2.5 min-w-0">
             <BizuBrandMark className="w-9 h-9 text-[var(--text-primary)] shrink-0" />
             <span className="font-brand-cyber text-base sm:text-lg text-[var(--text-primary)] whitespace-nowrap">
-              POSData
+              POS &amp; Data
             </span>
           </div>
 
@@ -84,7 +84,7 @@ export function WelcomeHomeScreen({ linkedBranchHint, onContinueToLogin }: Props
                   Tu corte diario de caja, claro desde el primer turno
                 </h1>
                 <p className="text-base text-[var(--text-secondary)] leading-relaxed max-w-xl">
-                  Registra ventas, entradas, retiros, inventario e impresión térmica en Café Bisú con sincronización entre Windows y celular.
+                  Registra ventas, entradas, retiros, inventario e impresión térmica en POS &amp; Data con sincronización entre Windows y celular.
                 </p>
               </div>
 
@@ -119,8 +119,8 @@ export function WelcomeHomeScreen({ linkedBranchHint, onContinueToLogin }: Props
             <div className="lg:col-span-6">
               <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                 <img
-                  src={heroCoffeeImg}
-                  alt="Barra de café de especialidad de Café Bisú"
+                  src={heroPosImg}
+                  alt="Estación de punto de venta POS & Data"
                   className="w-full aspect-[4/3] object-cover block"
                 />
               </div>
@@ -160,7 +160,7 @@ export function WelcomeHomeScreen({ linkedBranchHint, onContinueToLogin }: Props
 
       <footer className="border-t border-[var(--border-subtle)] py-4 px-5 sm:px-8">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-muted)]">
-          <span>POSData · Café Bisú</span>
+          <span>POS &amp; Data · Punto de Venta y Control Operativo</span>
           <PWAInstallButton compact />
         </div>
       </footer>

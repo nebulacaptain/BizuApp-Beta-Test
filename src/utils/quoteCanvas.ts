@@ -251,7 +251,7 @@ export async function renderQuoteToCanvas(
   quote: QuotePreviewPayload,
   rawConfig: QuoteImageCustomization = DEFAULT_QUOTE_IMAGE_CUSTOMIZATION,
   fallbackBusiness: { name: string; logoDataUrl: string | null; address?: string } = {
-    name: 'Café Bisú',
+    name: 'POS & Data',
     logoDataUrl: null,
   },
 ): Promise<RenderedQuoteImage> {
@@ -265,7 +265,7 @@ export async function renderQuoteToCanvas(
   const fontFamily =
     'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-  const resolvedBusinessName = (config.businessName.trim() || fallbackBusiness.name.trim() || 'Café Bisú');
+  const resolvedBusinessName = (config.businessName.trim() || fallbackBusiness.name.trim() || 'POS & Data');
   const resolvedAddress = config.address.trim() || fallbackBusiness.address?.trim() || quote.branchAddress?.trim() || '';
   const resolvedLogoUrl = config.showLogo ? config.logoDataUrl || fallbackBusiness.logoDataUrl : null;
   const logoImg = resolvedLogoUrl ? await loadImage(resolvedLogoUrl) : null;

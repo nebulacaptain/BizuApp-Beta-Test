@@ -143,7 +143,7 @@ function buildPreviewFallbackData(branchName: string, mode: EmptyPreviewMode) {
       ownerId: 'preview',
       date: today,
       branchId: 'preview_branch',
-      branchName: branchName || 'Cafe Bizu',
+      branchName: branchName || 'POS & Data',
       shift1Manager: '',
       shift2Manager: '',
       shift1OpeningFund: 0,
@@ -361,8 +361,10 @@ function NotebookPage({
     [style.pattern, palette.gridStroke],
   );
 
-  const brandTitle = style.customTitle.trim() || businessName || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || `POSData · ${businessName || 'Café Bisú'}`;
+  const brandTitle = style.customTitle.trim() || businessName || 'POS & Data';
+  const footerText =
+    style.customFooter.trim() ||
+    (businessName && businessName !== 'POS & Data' ? `POS & Data · ${businessName}` : 'POS & Data');
 
   const outflows: OutflowEntry[] = useMemo(
     () =>
@@ -897,8 +899,10 @@ function NotebookOrdersPage({
     [style.pattern, palette.gridStroke],
   );
 
-  const brandTitle = style.customTitle.trim() || businessName || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || `POSData · ${businessName || 'Café Bisú'}`;
+  const brandTitle = style.customTitle.trim() || businessName || 'POS & Data';
+  const footerText =
+    style.customFooter.trim() ||
+    (businessName && businessName !== 'POS & Data' ? `POS & Data · ${businessName}` : 'POS & Data');
 
   const sortedOrders = useMemo(
     () => [...shiftOrders].sort((a, b) => a.time.localeCompare(b.time) || a.folio.localeCompare(b.folio)),
@@ -1124,7 +1128,7 @@ export function NotebookPreviewView({
   cut,
   summary,
   activeBranchName,
-  businessName = 'Cafe Bizu',
+  businessName = 'POS & Data',
   businessSector = 'cafeteria',
   orders,
   expenses,
@@ -1282,7 +1286,7 @@ export function NotebookPreviewView({
       const file = new File([shot.blob], shot.fileName, { type: 'image/png' });
       const scopeLabel = scope === 'ambos' ? 'Turno 1 y 2' : `Turno ${scope}`;
       const shareData: ShareData = {
-        title: `${style.customTitle.trim() || 'Cafe Bizu'} · Corte ${formatDateShortEs(effectiveCut.date)} (${scopeLabel})`,
+        title: `${style.customTitle.trim() || 'POS & Data'} · Corte ${formatDateShortEs(effectiveCut.date)} (${scopeLabel})`,
         text: `Corte de caja ${effectiveCut.branchName} · ${formatDateShortEs(effectiveCut.date)} (${scopeLabel})`,
         files: [file],
       };
@@ -1789,7 +1793,7 @@ export function NotebookPreviewView({
                     maxLength={48}
                     value={style.customTitle}
                     onChange={(e) => updateStyle('customTitle', e.target.value)}
-                    placeholder="Cafe Bizu"
+                    placeholder="POS & Data"
                     className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
                   />
                 </div>
@@ -1806,7 +1810,7 @@ export function NotebookPreviewView({
                     maxLength={64}
                     value={style.customFooter}
                     onChange={(e) => updateStyle('customFooter', e.target.value)}
-                    placeholder="POSData · Café Bisú"
+                    placeholder="POS & Data"
                     className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
                   />
                 </div>
@@ -1935,7 +1939,7 @@ export function NotebookPreviewView({
             <div className="flex-1 overflow-auto p-4 bg-[#120E1C] flex items-start justify-center">
               <img
                 src={lastShot.dataUrl}
-                alt="Captura de pantalla del modo Notebook de Cafe Bizu"
+                alt="Captura de pantalla del modo Notebook de POS & Data"
                 className="max-w-full h-auto rounded-lg shadow-xl"
               />
             </div>

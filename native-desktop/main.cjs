@@ -71,9 +71,9 @@ function ensureTxtDatabaseFile() {
       TXT_DB_PATH,
       [
         '========================================================================',
-        '  POSDATA v1.2.0 · BASE DE DATOS EDITABLE (.TXT)',
+        '  POS & DATA v1.2.0 · BASE DE DATOS EDITABLE (.TXT)',
         '========================================================================',
-        '# Archivo creado automaticamente al instalar POSData en Windows.',
+        '# Archivo creado automaticamente al instalar POS & Data en Windows.',
         '# Conectado a la misma base de datos en vivo que tu app Android (.apk).',
         '# Puedes abrirlo con Bloc de notas y sincronizar cambios desde Configuracion.',
         '',
@@ -158,7 +158,7 @@ async function createWindow() {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'POSData v1.2.0 · POS y Control Operativo',
+    title: 'POS & Data v1.2.0 · POS y Control Operativo',
     autoHideMenuBar: true,
     backgroundColor: '#141415',
     webPreferences: {

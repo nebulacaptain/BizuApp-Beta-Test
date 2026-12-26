@@ -212,7 +212,7 @@ export function buildCfdi40Xml(
     req.description?.trim() ||
     `Consumo de alimentos y bebidas · Ticket ${req.ticketFolio || req.folio}`;
   const issuerRfc = req.issuer.rfc || 'XAXX010101000';
-  const issuerName = req.issuer.name || 'EMISOR DEMO POSDATA';
+  const issuerName = req.issuer.name || 'EMISOR DEMO POS & DATA';
   const issuerRegimen = req.issuer.regimen || '626';
   const issuerCp = req.issuer.cp || '06600';
   const fechaCfdi = stampedAtIso.slice(0, 19);

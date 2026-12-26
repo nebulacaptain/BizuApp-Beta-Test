@@ -187,13 +187,13 @@ export function TicketCustomizer({
 
     onChange({
       ...config,
-      subtitle: config.subtitle || 'Café recién molido todos los días',
-      wifiNetwork: config.wifiNetwork || 'CafeBizu_Clientes',
-      wifiPassword: config.wifiPassword || 'bizucafe2026',
-      socialHandle: config.socialHandle || 'Instagram: @cafebizu',
+      subtitle: config.subtitle || 'Atención y servicio de calidad',
+      wifiNetwork: config.wifiNetwork || 'MiNegocio_Clientes',
+      wifiPassword: config.wifiPassword || 'clientes2026',
+      socialHandle: config.socialHandle || 'Instagram: @minegocio',
       showQrCode: true,
-      qrLabel: config.qrLabel || 'Escanea nuestro menú y promociones',
-      qrUrl: config.qrUrl || 'https://instagram.com/cafebizu',
+      qrLabel: config.qrLabel || 'Escanea nuestro catálogo y promociones',
+      qrUrl: config.qrUrl || 'https://instagram.com/minegocio',
       separatorStyle: 'double',
       fontSize: 'normal',
       headerAlign: 'center',
@@ -568,7 +568,7 @@ export function TicketCustomizer({
                     maxLength={60}
                     value={config.businessName}
                     onChange={(e) => updateField('businessName', e.target.value)}
-                    placeholder="CAFE BIZU"
+                    placeholder="POS & Data"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -586,7 +586,7 @@ export function TicketCustomizer({
                     maxLength={80}
                     value={config.subtitle}
                     onChange={(e) => updateField('subtitle', e.target.value)}
-                    placeholder="Ej. Café de Especialidad y Repostería"
+                    placeholder="Ej. Calidad y Servicio Todos los Días"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -622,7 +622,7 @@ export function TicketCustomizer({
                     maxLength={40}
                     value={config.rfcOrTaxId}
                     onChange={(e) => updateField('rfcOrTaxId', e.target.value)}
-                    placeholder="Ej. RFC: CBZ240101XXX"
+                    placeholder="Ej. RFC: MNE240101XXX"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -789,7 +789,7 @@ export function TicketCustomizer({
                     disabled={!config.showCutSignatureLine}
                     value={config.cutSignatureLabel}
                     onChange={(e) => updateField('cutSignatureLabel', e.target.value)}
-                    placeholder="Firma de Conformidad · Cafe Bizu"
+                    placeholder="Firma de Conformidad · POS & Data"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg disabled:opacity-50"
                   />
                 </div>
@@ -850,7 +850,7 @@ export function TicketCustomizer({
                     maxLength={48}
                     value={config.wifiNetwork}
                     onChange={(e) => updateField('wifiNetwork', e.target.value)}
-                    placeholder="Ej. CafeBizu_Clientes"
+                    placeholder="Ej. MiNegocio_Clientes"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -868,7 +868,7 @@ export function TicketCustomizer({
                     maxLength={48}
                     value={config.wifiPassword}
                     onChange={(e) => updateField('wifiPassword', e.target.value)}
-                    placeholder="Ej. cafefresco2026"
+                    placeholder="Ej. clientes2026"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -886,7 +886,7 @@ export function TicketCustomizer({
                     maxLength={60}
                     value={config.socialHandle}
                     onChange={(e) => updateField('socialHandle', e.target.value)}
-                    placeholder="Ej. Instagram: @cafebizu · FB: Cafe Bizu"
+                    placeholder="Ej. Instagram: @minegocio · FB: Mi Negocio"
                     className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -927,7 +927,7 @@ export function TicketCustomizer({
                         maxLength={240}
                         value={config.qrUrl}
                         onChange={(e) => updateField('qrUrl', e.target.value)}
-                        placeholder="https://instagram.com/cafebizu"
+                        placeholder="https://instagram.com/minegocio"
                         className="bizu-input w-full px-3 py-1.5 text-xs font-mono-num rounded-lg"
                       />
                     </div>
@@ -944,7 +944,7 @@ export function TicketCustomizer({
                         maxLength={60}
                         value={config.qrLabel}
                         onChange={(e) => updateField('qrLabel', e.target.value)}
-                        placeholder="Escanea nuestro menú"
+                        placeholder="Escanea nuestro catálogo"
                         className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
                       />
                     </div>
@@ -955,7 +955,7 @@ export function TicketCustomizer({
               <ToggleRow
                 checked={config.showAppBrandFooter}
                 onChange={(v) => updateField('showAppBrandFooter', v)}
-                title="Mostrar pie de marca (POSData)"
+                title="Mostrar pie de marca (POS & Data)"
                 description="Desactívalo si prefieres un ticket 100% limpio con solo tu marca."
               />
             </div>

@@ -45,7 +45,7 @@ const mockCut: DailyCut = {
   ownerId: 'u1',
   date: '2026-12-26',
   branchId: 'br-1',
-  branchName: 'Café Bisú',
+  branchName: 'Sucursal Centro',
   shift1Manager: 'Ana',
   shift2Manager: 'Luis',
   shift1OpeningFund: 1000,
@@ -149,7 +149,7 @@ test('computeShiftSummary and computeDaySummary reconcile cash across both shift
 
   const csv = buildDailyCutCsv(mockCut, day, orders, expenses);
   assert.ok(csv.startsWith('\uFEFF'));
-  assert.ok(csv.includes('POSDATA - CAFÉ BISÚ'));
+  assert.ok(csv.includes('POS & DATA - CORTE DE CAJA DIARIO'));
   assert.ok(csv.includes('CMD-003'));
 });
 
@@ -186,10 +186,10 @@ test('posCartCalculations handles modifiers, discounts, IVA included/excluded, a
 });
 
 test('offlineSyncQueue generates Firestore-safe folios and detects network failures', () => {
-  assert.equal(deriveBranchCode('Café Bisú Centro', 'br1'), 'CB');
+  assert.equal(deriveBranchCode('Sucursal Centro Norte', 'br1'), 'SC');
   const folio = generateCollisionFreeFolio({
     prefix: 'POS',
-    branchName: 'Café Bisú',
+    branchName: 'Sucursal Centro',
     branchId: 'br1',
     registerCode: 'C1',
   });
@@ -220,7 +220,7 @@ test('pacService validates RFC, CFDI 4.0 generic rules, and escapes XML safely',
       folio: 'FAC-1',
       ticketFolio: 'POS-1',
       date: '2026-12-26',
-      issuer: { rfc: 'XAXX010101000', name: 'CAFE & BISU <MX>', regimen: '616', cp: '06600' },
+      issuer: { rfc: 'XAXX010101000', name: 'POS & DATA <MX>', regimen: '616', cp: '06600' },
       receiver: {
         rfc: 'XAXX010101000',
         razonSocial: 'CLIENTE "A"',
@@ -235,7 +235,7 @@ test('pacService validates RFC, CFDI 4.0 generic rules, and escapes XML safely',
     '2026-12-26T12:00:00Z',
     DEFAULT_PAC_CONFIG,
   );
-  assert.ok(xml.includes('CAFE &amp; BISU &lt;MX&gt;'));
+  assert.ok(xml.includes('POS &amp; DATA &lt;MX&gt;'));
   assert.ok(xml.includes('CLIENTE &quot;A&quot;'));
   assert.ok(!xml.includes('<MX>'));
 });

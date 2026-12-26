@@ -286,7 +286,7 @@ export function buildCustomerCrmDirectoryPrintHtml(params: {
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <div class="footer">POSData · Directorio Unificado de Clientes (CRM)</div>
+  <div class="footer">POS &amp; Data · Directorio Unificado de Clientes (CRM)</div>
 </body>
 </html>`;
 }
@@ -351,7 +351,7 @@ export function buildCustomerDossierPrintHtml(params: {
     <span class="label">Notas</span>
     <span class="value">${escapeHtml(c.notes || 'Sin observaciones.')}</span>
   </div>
-  <div class="footer">POSData · Ficha 360° de Cliente</div>
+  <div class="footer">POS &amp; Data · Ficha 360° de Cliente</div>
 </body>
 </html>`;
 }

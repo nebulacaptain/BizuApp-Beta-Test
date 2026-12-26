@@ -1,7 +1,7 @@
 {
   "name": "posdata-android",
   "version": "1.2.0",
-  "description": "POSData - Punto de Venta y Control de Caja Café Bisú (APK Android vinculado en vivo con Windows)",
+  "description": "POS & Data - Punto de Venta y Control Operativo (APK Android vinculado en vivo con Windows)",
   "scripts": {
     "init:android": "npx cap add android",
     "sync:android": "npx cap sync android",

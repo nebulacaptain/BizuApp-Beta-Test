@@ -345,7 +345,7 @@ export function buildEmployeeDossierPrintHtml(params: {
     <div class="sig-box">Firma de Dirección / Recursos Humanos<br/><strong>${escapeHtml(businessName)}</strong></div>
   </div>
 
-  <div class="footer">Documento generado por POSData · Control Interno de Recursos Humanos</div>
+  <div class="footer">Documento generado por POS &amp; Data · Control Interno de Recursos Humanos</div>
 </body>
 </html>`;
 }
@@ -415,7 +415,7 @@ export function buildEmployeesDirectoryPrintHtml(params: {
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <div class="footer">Documento generado por POSData · Padrón de Personal</div>
+  <div class="footer">Documento generado por POS &amp; Data · Padrón de Personal</div>
 </body>
 </html>`;
 }
@@ -499,7 +499,7 @@ export function buildPrePayrollPrintHtml(params: {
     <div class="sig-box">Elaboró / Encargado de Sucursal</div>
     <div class="sig-box">Autorizó / Dirección General</div>
   </div>
-  <div class="footer">POSData · Recibo de Pre-Nómina y Reparto de Propinas</div>
+  <div class="footer">POS &amp; Data · Recibo de Pre-Nómina y Reparto de Propinas</div>
 </body>
 </html>`;
 }

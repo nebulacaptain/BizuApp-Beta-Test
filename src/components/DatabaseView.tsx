@@ -85,7 +85,7 @@ export function DatabaseView({
   auditLogs = [],
   activeBranchId,
   businessSector = 'cafeteria',
-  businessName = 'Cafe Bizu',
+  businessName = 'POS & Data',
   onAddEmployee,
   onUpdateEmployee,
   onDeleteEmployee,

@@ -143,7 +143,7 @@ export function HistoryAndNewCutView({
     e.preventDefault();
     setError(null);
     if (!setupBranch.trim()) {
-      setError('Escribe el nombre de la sucursal de Cafe Bizu.');
+      setError('Escribe el nombre de la sucursal.');
       return;
     }
     setSetupBusy(true);
@@ -249,7 +249,7 @@ export function HistoryAndNewCutView({
         <section className="w-full max-w-3xl bizu-card rounded-2xl p-8 sm:p-10 space-y-8">
           <header className="space-y-2 pb-6 border-b border-[var(--border-subtle)]">
             <p className="text-xs font-medium text-[var(--accent-primary)] capitalize">
-              Cafe Bizu · {todayLabel}
+              POS &amp; Data · {todayLabel}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
               Abre tu primera jornada
@@ -270,7 +270,7 @@ export function HistoryAndNewCutView({
                   maxLength={LIMITS.NAME_MAX}
                   value={setupBranch}
                   onChange={(e) => setSetupBranch(e.target.value)}
-                  placeholder="Ej. Cafe Bizu Centro"
+                  placeholder="Ej. Sucursal Centro"
                   className="bizu-input w-full px-4 py-3 text-sm rounded-xl"
                   required
                 />
@@ -612,7 +612,7 @@ export function HistoryAndNewCutView({
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
               {cuts.length === 0
                 ? 'Base de datos limpia de registros numéricos.'
-                : `${cuts.length} jornada(s) registradas en Cafe Bizu`}
+                : `${cuts.length} jornada(s) registradas en esta sucursal`}
             </p>
           </div>
 

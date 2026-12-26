@@ -781,7 +781,7 @@ export function QuotesView({
   const handleCopyWhatsAppText = async (targetPayload: QuotePreviewPayload = activeCanvasPayload) => {
     setActionBusy('copy-text');
     try {
-      const bizName = quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú';
+      const bizName = quoteConfig.businessName.trim() || preferences.businessName || 'POS & Data';
       const txt = buildQuoteWhatsAppText(targetPayload, bizName, quoteConfig.footerMessage);
       await navigator.clipboard.writeText(txt);
       showFeedback('ok', 'Resumen en texto copiado para pegar en WhatsApp.');
@@ -1520,7 +1520,7 @@ export function QuotesView({
                     previewPayload.customerPhone,
                     buildQuoteWhatsAppText(
                       previewPayload,
-                      quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú',
+                      quoteConfig.businessName.trim() || preferences.businessName || 'POS & Data',
                       quoteConfig.footerMessage,
                     ),
                   )}
@@ -2176,7 +2176,7 @@ export function QuotesView({
                           q.customerPhone,
                           buildQuoteWhatsAppText(
                             payload,
-                            quoteConfig.businessName.trim() || preferences.businessName || 'Café Bisú',
+                            quoteConfig.businessName.trim() || preferences.businessName || 'POS & Data',
                             quoteConfig.footerMessage,
                           ),
                         )}

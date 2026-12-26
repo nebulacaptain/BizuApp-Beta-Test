@@ -48,7 +48,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           <div className="max-w-md w-full bizu-card rounded-xl p-6 space-y-4">
             <div className="flex items-center gap-3 text-[var(--status-danger)]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">Error en POSData</h2>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Error en POS &amp; Data</h2>
             </div>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{this.state.message}</p>
             <button

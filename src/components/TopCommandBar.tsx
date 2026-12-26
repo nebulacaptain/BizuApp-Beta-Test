@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Branch, DailyCut } from '../types/bizu';
-import { BizuBrandMark, CafeBisuProvisionalLogo } from './BizuMinimalIcons';
+import { BizuBrandMark, BusinessProvisionalLogo } from './BizuMinimalIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopCommandBarProps {
@@ -256,8 +256,12 @@ export const TopCommandBar = memo(function TopCommandBar({
     !rawBrand ||
     normalizedBrandLower === 'bizuapp' ||
     normalizedBrandLower === 'bizu app' ||
-    normalizedBrandLower === 'cafe bizu'
-      ? 'Café Bisú'
+    normalizedBrandLower === 'cafe bizu' ||
+    normalizedBrandLower === 'café bizu' ||
+    normalizedBrandLower === 'cafe bisu' ||
+    normalizedBrandLower === 'café bisu' ||
+    normalizedBrandLower === 'café bisú'
+      ? 'POS & Data'
       : rawBrand;
   const resolvedUserName = (activeOperatorName || '').trim() || 'Dueño';
   const resolvedRoleLabel = (operatorRoleLabel || '').trim() || 'Dueño / Administrador';
@@ -314,7 +318,7 @@ export const TopCommandBar = memo(function TopCommandBar({
 
       <header className="bizu-topbar-glass w-full sticky top-0 z-30">
         <div className="w-full h-[60px] sm:h-[68px] md:h-[72px] px-3 sm:px-5 lg:px-8 grid grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4">
-          {/* Zone 1: POSData Brand Mark + Uploadable Café Bisú Logo + Establishment & Branch */}
+          {/* Zone 1: POS & Data Brand Mark + Uploadable Business Logo + Custom Name & Branch */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {!isMenuHome && (
               <button
@@ -328,17 +332,17 @@ export const TopCommandBar = memo(function TopCommandBar({
               </button>
             )}
 
-            {/* POSData Platform Logo at the very beginning */}
+            {/* POS & Data Platform Logo at the very beginning */}
             <button
               type="button"
               onClick={onGoToMenu}
-              title="POSData — Ir al menú principal"
-              aria-label="POSData — Ir al menú principal"
+              title="POS & Data — Ir al menú principal"
+              aria-label="POS & Data — Ir al menú principal"
               className="group inline-flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-secondary)]"
             >
               <BizuBrandMark className="w-8 h-8 sm:w-9 sm:h-9 text-[var(--text-primary)] shrink-0" />
               <span className="hidden 2xl:inline font-display text-xs font-semibold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
-                POSData
+                POS &amp; Data
               </span>
             </button>
 
@@ -347,7 +351,7 @@ export const TopCommandBar = memo(function TopCommandBar({
               aria-hidden="true"
             />
 
-            {/* Uploadable Establishment Logo (borderless clean image; provisional Café Bisú logo by default) */}
+            {/* Uploadable Establishment Logo (borderless clean image; neutral provisional logo by default) */}
             <button
               type="button"
               onClick={() => {
@@ -376,7 +380,7 @@ export const TopCommandBar = memo(function TopCommandBar({
                   className="h-9 sm:h-10 w-auto max-w-[112px] object-contain block"
                 />
               ) : (
-                <CafeBisuProvisionalLogo className="w-9 h-9 sm:w-10 sm:h-10" />
+                <BusinessProvisionalLogo className="w-9 h-9 sm:w-10 sm:h-10" />
               )}
               {onUploadBusinessLogo && (
                 <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-black/75 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -385,7 +389,7 @@ export const TopCommandBar = memo(function TopCommandBar({
               )}
             </button>
 
-            {/* Establishment Name (Café Bisú) + Active Branch (Finca Alejandra) */}
+            {/* Custom Business Name + Active Branch */}
             <button
               type="button"
               onClick={onGoToMenu}
@@ -676,7 +680,7 @@ export const TopCommandBar = memo(function TopCommandBar({
                         className="h-8 w-auto max-w-[88px] object-contain block"
                       />
                     ) : (
-                      <CafeBisuProvisionalLogo className="w-8 h-8" />
+                      <BusinessProvisionalLogo className="w-8 h-8" />
                     )}
                   </button>
                   <div className="min-w-0">

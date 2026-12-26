@@ -498,7 +498,7 @@ export function KitchenRecipesView({
       <div class="header">
         <div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#64748b;">${escapeHtml(
-            businessName || 'Café Bisú'
+            businessName || 'POS & Data'
           )} · Ficha Técnica de Cocina</div>
           <h1 style="margin:4px 0 0;font-size:24px;">${escapeHtml(selectedProduct.name)}</h1>
         </div>

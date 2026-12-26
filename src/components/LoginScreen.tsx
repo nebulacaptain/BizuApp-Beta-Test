@@ -156,7 +156,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
             <div className="flex items-center gap-2.5">
               <BizuBrandMark className="w-10 h-10 text-[var(--text-sidebar)] shrink-0" />
               <h1 className="font-brand-cyber text-xl text-[var(--text-sidebar)] leading-none">
-                POSData
+                POS &amp; Data
               </h1>
             </div>
 
@@ -197,7 +197,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
             <div className="p-3.5 rounded-xl bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/40 text-xs text-[var(--text-primary)] flex items-center gap-2.5">
               <Smartphone className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
               <span>
-                Enlace desde PC detectado. Inicia sesión con tu cuenta de Café Bisú para abrir la sucursal vinculada.
+                Enlace desde PC detectado. Inicia sesión con tu cuenta de POS &amp; Data para abrir la sucursal vinculada.
               </span>
             </div>
           )}
@@ -271,7 +271,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="correo@cafebizu.com"
+                  placeholder="correo@tunegocio.com"
                   className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none"
                   required
                 />
@@ -325,7 +325,7 @@ export function LoginScreen({ linkedBranchHint, onBackToHome, onProfileUpdated }
                   ? 'Iniciando sesión...'
                   : 'Creando cuenta...'
                 : mode === 'login'
-                  ? 'Entrar a POSData'
+                  ? 'Entrar a POS & Data'
                   : 'Crear cuenta'}
             </button>
           </form>

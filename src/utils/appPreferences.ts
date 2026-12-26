@@ -267,7 +267,7 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   showLogo: false,
   logoDataUrl: null,
   logoHeightPx: 44,
-  businessName: 'CAFÉ BISÚ',
+  businessName: 'POS & Data',
   subtitle: '',
   customerTitle: 'TICKET DE COMPRA',
   cutTitle: 'CORTE DE CAJA DIARIO',
@@ -286,7 +286,7 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   showPaymentBreakdown: true,
   showCashAndChange: true,
   showCutSignatureLine: true,
-  cutSignatureLabel: 'Firma de Conformidad · Café Bisú',
+  cutSignatureLabel: 'Firma de Conformidad · POS & Data',
 
   footerThankYou: '¡Gracias por tu preferencia!',
   footerMessage: '',
@@ -328,7 +328,7 @@ export const QUOTE_IMAGE_THEMES: QuoteImageThemePreset[] = [
   {
     id: 'cyberpunk-oscuro',
     name: 'Cyberpunk Carmesí',
-    description: 'Estilo oscuro premium con acentos rojo neón y cian característicos de POSData.',
+    description: 'Estilo oscuro premium con acentos rojo neón y cian característicos de POS & Data.',
     swatches: ['#14060A', '#FF2E4C', '#38E8FF'],
   },
   {
@@ -615,7 +615,7 @@ export interface AppPreferences {
 
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   businessSector: 'cafeteria',
-  businessName: 'Café Bisú',
+  businessName: 'POS & Data',
   businessLogoDataUrl: null,
   currency: 'MXN',
   taxEnabled: false,
@@ -879,7 +879,23 @@ export function sanitizeTicketCustomization(
       Number.isFinite(rawHeight) && rawHeight >= 24 && rawHeight <= 80
         ? Math.round(rawHeight)
         : d.logoHeightPx,
-    businessName: cleanStr(raw.businessName, d.businessName, 60),
+    businessName: (() => {
+      const cleaned = cleanStr(raw.businessName, d.businessName, 60).trim();
+      const lower = cleaned.toLowerCase();
+      if (
+        !cleaned ||
+        lower === 'bizuapp' ||
+        lower === 'bizu app' ||
+        lower === 'cafe bizu' ||
+        lower === 'café bizu' ||
+        lower === 'cafe bisu' ||
+        lower === 'café bisu' ||
+        lower === 'café bisú'
+      ) {
+        return d.businessName;
+      }
+      return cleaned;
+    })(),
     subtitle: cleanStr(raw.subtitle, d.subtitle, 80),
     customerTitle: cleanStr(raw.customerTitle, d.customerTitle, 50),
     cutTitle: cleanStr(raw.cutTitle, d.cutTitle, 50),
@@ -898,7 +914,10 @@ export function sanitizeTicketCustomization(
     showPaymentBreakdown: cleanBool(raw.showPaymentBreakdown, d.showPaymentBreakdown),
     showCashAndChange: cleanBool(raw.showCashAndChange, d.showCashAndChange),
     showCutSignatureLine: cleanBool(raw.showCutSignatureLine, d.showCutSignatureLine),
-    cutSignatureLabel: cleanStr(raw.cutSignatureLabel, d.cutSignatureLabel, 60),
+    cutSignatureLabel: (() => {
+      const sig = cleanStr(raw.cutSignatureLabel, d.cutSignatureLabel, 60);
+      return /bis[úu]|cafe\s*bizu/i.test(sig) ? d.cutSignatureLabel : sig;
+    })(),
 
     footerThankYou: cleanStr(raw.footerThankYou, d.footerThankYou, 80),
     footerMessage: cleanStr(raw.footerMessage, d.footerMessage, 160),
@@ -986,8 +1005,17 @@ export function loadAppPreferences(): AppPreferences {
           60,
         ).trim();
         const lower = cleaned.toLowerCase();
-        if (!cleaned || lower === 'bizuapp' || lower === 'bizu app' || lower === 'cafe bizu') {
-          return 'Café Bisú';
+        if (
+          !cleaned ||
+          lower === 'bizuapp' ||
+          lower === 'bizu app' ||
+          lower === 'cafe bizu' ||
+          lower === 'café bizu' ||
+          lower === 'cafe bisu' ||
+          lower === 'café bisu' ||
+          lower === 'café bisú'
+        ) {
+          return 'POS & Data';
         }
         return cleaned;
       })(),

@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
-title Compilar POSData-Android.apk - Cafe Bisu
+title Compilar POS ^& Data (.apk) para Android
 echo ================================================================
-echo   COMPILADOR DE POSDATA (.APK) PARA ANDROID — CAFE BISU
+echo   COMPILADOR DE POS ^& DATA (.APK) PARA ANDROID
 echo ================================================================
 echo.
 

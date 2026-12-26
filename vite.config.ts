@@ -35,10 +35,10 @@ export default defineConfig(({command}) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'POSData — Café Bisú',
-          short_name: 'POSData',
+          name: 'POS & Data',
+          short_name: 'POS & Data',
           description:
-            'POSData: punto de venta, control de turnos, comandas, inventario, gastos y sincronización PC/Android/iOS para Café Bisú.',
+            'POS & Data: punto de venta, control de turnos, comandas, inventario, gastos y sincronización PC/Android/iOS.',
           theme_color: '#141415',
           background_color: '#141415',
           display: 'standalone',

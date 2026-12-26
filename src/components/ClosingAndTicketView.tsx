@@ -132,7 +132,7 @@ export function ClosingAndTicketView({
     );
     triggerDownload(
       content,
-      `Corte_CafeBizu_${cut.branchName.replace(/\s+/g, '_')}_${cut.date}.txt`,
+      `Corte_POSData_${cut.branchName.replace(/\s+/g, '_')}_${cut.date}.txt`,
       'text/plain;charset=utf-8',
     );
   }
@@ -350,7 +350,7 @@ export function ClosingAndTicketView({
               >
                 <p className="text-xs text-[var(--text-primary)] leading-relaxed">
                   <strong>Confirmar cierre diario:</strong> Al cerrar y validar esta jornada de{' '}
-                  <strong>Cafe Bizu ({cut.branchName})</strong>, las comandas, gastos y montos
+                  <strong>{cut.branchName}</strong>, las comandas, gastos y montos
                   quedarán bloqueados para proteger la integridad del corte. ¿Deseas continuar?
                 </p>
                 <div className="flex items-center gap-2.5">

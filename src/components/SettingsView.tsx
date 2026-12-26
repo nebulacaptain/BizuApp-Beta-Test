@@ -936,7 +936,7 @@ export function SettingsView({
                       },
                     })
                   }
-                  placeholder="Ej. Cafe Bizu / Autolavado Express"
+                  placeholder="Ej. Mi Negocio / Autolavado Express"
                   className="bizu-input w-full px-3 py-2 text-sm rounded-lg"
                 />
               </div>
@@ -1633,7 +1633,7 @@ export function SettingsView({
                 </p>
               </div>
               <span className="text-[11px] font-mono-num px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
+                POS &amp; Data v{CURRENT_APP_VERSION} · {runtimePlatform}
               </span>
             </div>
 
@@ -1922,7 +1922,7 @@ export function SettingsView({
                   Apariencia y Paletas de Color
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Elige entre {THEME_PRESETS.length} paletas diseñadas para POSData (incluyendo Skin Legacy de alto contraste). Tu preferencia se guarda automáticamente en este equipo.
+                  Elige entre {THEME_PRESETS.length} paletas diseñadas para POS &amp; Data (incluyendo Skin Legacy de alto contraste). Tu preferencia se guarda automáticamente en este equipo.
                 </p>
               </div>
             </div>
@@ -2230,7 +2230,7 @@ export function SettingsView({
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
-                  alt="Código QR para vincular POSData en Android o iPhone"
+                  alt="Código QR para vincular POS & Data en Android o iPhone"
                   className="w-44 h-44 rounded-lg border border-black/10 bg-white p-1.5"
                 />
               ) : (
@@ -2245,7 +2245,7 @@ export function SettingsView({
                 <p className="text-[11px] text-[var(--text-muted)]">
                   {activeBranch
                     ? `Sucursal vinculada: ${activeBranch.name}`
-                    : 'Abre POSData en Chrome (Android) o Safari (iOS)'}
+                    : 'Abre POS & Data en Chrome (Android) o Safari (iOS)'}
                 </p>
               </div>
             </div>
@@ -2468,7 +2468,7 @@ export function SettingsView({
                     → <strong className="text-[var(--text-primary)]">Agregar</strong>.
                   </li>
                   <li>
-                    Abre el ícono de <strong className="text-[var(--text-primary)]">POSData</strong>{' '}
+                    Abre el ícono de <strong className="text-[var(--text-primary)]">POS &amp; Data</strong>{' '}
                     desde tu pantalla de inicio, inicia sesión con{' '}
                     <strong className="text-[var(--text-primary)]">{userEmail}</strong> y listo. Se
                     sincroniza al instante y se actualiza sola sin App Store.

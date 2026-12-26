@@ -207,7 +207,7 @@ export function PrinterManagerPanel({
     try {
       const res = await testPrinterDispatch(
         printer,
-        preferences.businessName || 'Café Bisú',
+        preferences.businessName || 'POS & Data',
         branchName,
       );
       setFeedback({ ok: res.ok, text: res.message });

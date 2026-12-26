@@ -130,7 +130,7 @@ export function StatisticsView({
   products = [],
   posAccounts = [],
   auditLogs = [],
-  businessName = 'Cafe Bizu',
+  businessName = 'POS & Data',
   businessSector = 'cafeteria',
   onGoToOpenCut,
 }: Props) {

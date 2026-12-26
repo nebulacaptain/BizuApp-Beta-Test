@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
-title Compilar POSData.exe para Windows - Cafe Bisu
+title Compilar POS ^& Data (.exe) para Windows
 echo ================================================================
-echo   COMPILADOR DE POSDATA (.EXE) PARA WINDOWS — CAFE BISU
+echo   COMPILADOR DE POS ^& DATA (.EXE) PARA WINDOWS
 echo ================================================================
 echo.
 

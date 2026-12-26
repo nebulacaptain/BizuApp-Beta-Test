@@ -33,7 +33,7 @@ export const AppUpdatePrompt: React.FC<AppUpdatePromptProps> = ({
     <div
       role="dialog"
       aria-live="polite"
-      aria-label="Nueva actualización de POSData disponible"
+      aria-label="Nueva actualización de POS & Data disponible"
       className="no-print fixed bottom-4 left-3 sm:left-5 z-50 w-[min(370px,calc(100vw-24px))] bizu-card border-2 border-[var(--accent-primary)] shadow-2xl p-4 space-y-3"
     >
       <div className="flex items-start justify-between gap-2.5">

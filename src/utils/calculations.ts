@@ -271,7 +271,7 @@ export function buildDailyCutCsv(
   expenses: ExpenseRecord[],
 ): string {
   const rows: (string | number)[][] = [
-    ['POSDATA - CAFÉ BISÚ - CORTE DE CAJA DIARIO'],
+    ['POS & DATA - CORTE DE CAJA DIARIO'],
     ['Sucursal', cut.branchName, 'Fecha', cut.date, 'Estado', cut.status.toUpperCase()],
     ['Responsable Turno 1', cut.shift1Manager || 'Sin asignar', 'Responsable Turno 2', cut.shift2Manager || 'Sin asignar'],
     [],

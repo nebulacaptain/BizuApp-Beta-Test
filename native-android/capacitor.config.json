@@ -1,6 +1,6 @@
 {
   "appId": "com.posdata.app",
-  "appName": "POSData",
+  "appName": "POS & Data",
   "webDir": "www",
   "server": {
     "url": "https://posdata-bizu.cloud.run",

@@ -71,7 +71,7 @@ export function QuoteThermalTicket({
   width,
   ticketConfig = DEFAULT_TICKET_CUSTOMIZATION,
   quoteConfig = DEFAULT_QUOTE_IMAGE_CUSTOMIZATION,
-  fallbackBusinessName = 'CAFÉ BISÚ',
+  fallbackBusinessName = 'POS & DATA',
   fallbackLogoDataUrl = null,
   isPrintMount = false,
 }: Props) {
@@ -122,7 +122,7 @@ export function QuoteThermalTicket({
     quoteConfig.businessName.trim() ||
     ticketConfig.businessName.trim() ||
     fallbackBusinessName.trim() ||
-    'CAFÉ BISÚ';
+    'POS & DATA';
 
   const logoSrc =
     (quoteConfig.showLogo && quoteConfig.logoDataUrl) ||

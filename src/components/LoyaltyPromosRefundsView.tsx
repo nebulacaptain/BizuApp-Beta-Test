@@ -68,7 +68,7 @@ interface LoyaltyPromosRefundsViewProps {
 
 export const LoyaltyPromosRefundsView = memo(function LoyaltyPromosRefundsView({
   uid,
-  businessName = 'Café Bisú',
+  businessName = 'POS & Data',
   activeBranch,
   branches = [],
   activeCut,

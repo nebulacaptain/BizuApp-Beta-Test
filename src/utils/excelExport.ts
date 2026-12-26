@@ -140,7 +140,7 @@ export async function exportCutDatasetsToExcel(params: {
   products?: Product[];
 }): Promise<string> {
   const XLSX = await import('xlsx');
-  const { datasets, branchName, periodTitle, fileSlug, businessName = 'Cafe Bizu', products = [] } = params;
+  const { datasets, branchName, periodTitle, fileSlug, businessName = 'POS & Data', products = [] } = params;
   const ordered = [...datasets].sort((a, b) => a.cut.date.localeCompare(b.cut.date));
 
   const productCostLookup = new Map<string, number>();

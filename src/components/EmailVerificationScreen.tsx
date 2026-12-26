@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { sendEmailVerification, signOut, type User } from 'firebase/auth';
-import { CheckCircle2, Coffee, LogOut, MailCheck, RefreshCw } from 'lucide-react';
+import { CheckCircle2, LogOut, MailCheck, RefreshCw } from 'lucide-react';
 import { auth } from '../firebase';
+import { BizuBrandMark } from './BizuMinimalIcons';
 
 interface Props {
   user: User;
@@ -94,8 +95,8 @@ export function EmailVerificationScreen({ user, onVerified }: Props) {
 
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent-primary)]">
-            <Coffee className="w-3.5 h-3.5" />
-            <span>POSData · Café Bisú</span>
+            <BizuBrandMark className="w-4 h-4 text-[var(--text-primary)]" />
+            <span>POS &amp; Data</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">
             Verifica tu correo

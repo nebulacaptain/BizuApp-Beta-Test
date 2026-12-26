@@ -593,8 +593,8 @@ export default function App() {
     saveAppPreferences(preferences);
     setActiveCurrencyCode(preferences.currency);
     document.documentElement.classList.toggle('bizu-lite-mode', preferences.lowRamMode);
-    const bizTitle = preferences.businessName?.trim() || 'Café Bisú';
-    document.title = `POSData · ${bizTitle}`;
+    const bizTitle = preferences.businessName?.trim() || 'POS & Data';
+    document.title = bizTitle === 'POS & Data' ? 'POS & Data' : `POS & Data · ${bizTitle}`;
   }, [preferences]);
 
   useEffect(() => {
@@ -2166,7 +2166,7 @@ export default function App() {
     void printerRouterService
       .printCustomerTicketViaRouter({
         preferences,
-        businessName: preferences.businessName || 'Café Bisú',
+        businessName: preferences.businessName || 'POS & Data',
         branchName: activeBranch?.name ?? receipt.branchName,
         receipt,
         ticketWidth,
@@ -2176,7 +2176,7 @@ export default function App() {
         if (handledByRouter) return;
         if (preferences.directEscPosEnabled) {
           return printReceiptDirectOrSilent(
-            preferences.businessName || 'Café Bisú',
+            preferences.businessName || 'POS & Data',
             activeBranch?.name ?? receipt.branchName,
             receipt,
             ticketWidth,
@@ -2355,7 +2355,7 @@ export default function App() {
         branchName: activeBranch.name,
         periodTitle,
         fileSlug,
-        businessName: preferences.businessName || 'Café Bisú',
+        businessName: preferences.businessName || 'POS & Data',
         products,
       });
     }, true);
@@ -2541,9 +2541,9 @@ export default function App() {
   const cornerVersionBadge = (
     <div
       className="no-print hidden md:block fixed bottom-2 right-3 z-20 pointer-events-none select-none text-[10px] font-mono-num tracking-wide text-[var(--text-muted)] opacity-75"
-      aria-label={`Versión de POSData ${CURRENT_APP_VERSION}`}
+      aria-label={`Versión de POS & Data ${CURRENT_APP_VERSION}`}
     >
-      POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
+      POS &amp; Data v{CURRENT_APP_VERSION} · {runtimePlatform}
     </div>
   );
 
@@ -2580,7 +2580,7 @@ export default function App() {
               <BizuBrandMark className="w-10 h-10" />
             </div>
             <p className="font-brand-cyber text-xs text-[var(--text-secondary)]">
-              Iniciando POSData...
+              Iniciando POS &amp; Data...
             </p>
           </div>
         </div>
@@ -2595,7 +2595,7 @@ export default function App() {
       return (
         <>
           <CyberpunkBackdrop liteMode={preferences.lowRamMode} isLegacy={isLegacyTheme} />
-          <Suspense fallback={<ViewLoadingFallback label="Iniciando POSData..." />}>
+          <Suspense fallback={<ViewLoadingFallback label="Iniciando POS & Data..." />}>
             <WelcomeHomeScreen
               linkedBranchHint={linkedBranchId}
               onContinueToLogin={() => setShowLoginScreen(true)}
@@ -2728,7 +2728,7 @@ export default function App() {
   const currentNavLabel =
     effectiveTab === 'menu'
       ? 'Menú Principal'
-      : (NAV_ITEMS.find((item) => item.id === effectiveTab)?.label ?? 'POSData');
+      : (NAV_ITEMS.find((item) => item.id === effectiveTab)?.label ?? 'POS & Data');
   const isMenuHome = effectiveTab === 'menu';
 
   const activeShiftExpectedCash =
@@ -2779,7 +2779,7 @@ export default function App() {
           isConfigActive={effectiveTab === 'config'}
           isLegacy={isLegacyTheme}
           currentNavLabel={currentNavLabel}
-          businessName={preferences.businessName || 'Café Bisú'}
+          businessName={preferences.businessName || 'POS & Data'}
           businessLogoDataUrl={preferences.businessLogoDataUrl}
           operatorRoleLabel={operatorRoleLabel}
           activeOperatorName={activeOperatorSession.name}
@@ -3337,7 +3337,7 @@ export default function App() {
                       void printerRouterService
                         .routeOrderItemsToAreaPrinters({
                           preferences,
-                          businessName: preferences.businessName || 'Café Bisú',
+                          businessName: preferences.businessName || 'POS & Data',
                           folio: params.baseFolio,
                           accountName: params.accountName || params.baseFolio,
                           time: params.time,
@@ -3990,7 +3990,7 @@ export default function App() {
                 activeBranch={activeBranch}
                 receivables={branchReceivables}
                 customers={customers}
-                businessName={preferences.businessName || 'Café Bisú'}
+                businessName={preferences.businessName || 'POS & Data'}
                 operatorName={activeOperatorName}
                 hasOpenCut={Boolean(activeCut && activeCut.status === 'abierto')}
                 onCreateReceivable={async (params) => {
@@ -4100,7 +4100,7 @@ export default function App() {
                 suppliers={branchSuppliers}
                 movements={branchInventoryMovements}
                 purchaseOrders={purchaseOrders}
-                businessName={preferences.businessName || 'Café Bisú'}
+                businessName={preferences.businessName || 'POS & Data'}
                 operatorName={activeOperatorName}
                 hasOpenCut={Boolean(activeCut && activeCut.status === 'abierto')}
                 onRecordMovement={async (params) => {
@@ -4461,7 +4461,7 @@ export default function App() {
                 auditLogs={branchAuditLogs}
                 activeBranchId={activeBranch.id}
                 businessSector={preferences.businessSector}
-                businessName={preferences.businessName || 'Cafe Bizu'}
+                businessName={preferences.businessName || 'POS & Data'}
                 onAddEmployee={async (name, role, options) => {
                   await safeRun(async () => {
                     await bizuService.createEmployee(uid, name, role, options);
@@ -4514,7 +4514,7 @@ export default function App() {
                 cut={activeCut}
                 summary={daySummary}
                 activeBranchName={activeBranch.name}
-                businessName={preferences.businessName || 'Cafe Bizu'}
+                businessName={preferences.businessName || 'POS & Data'}
                 businessSector={preferences.businessSector}
                 orders={orders}
                 expenses={expenses}
@@ -4535,7 +4535,7 @@ export default function App() {
                 products={products}
                 posAccounts={branchPosAccounts}
                 auditLogs={branchAuditLogs}
-                businessName={preferences.businessName || 'Cafe Bizu'}
+                businessName={preferences.businessName || 'POS & Data'}
                 businessSector={preferences.businessSector}
                 onGoToOpenCut={() => setActiveTab('caja')}
               />
@@ -4738,7 +4738,7 @@ export default function App() {
                 onIncludeExpensesChange={setIncludeExpensesOnTicket}
                 ticketConfig={preferences.ticketConfig}
                 isAdmin={isAdmin}
-                defaultValidatorName={resolvedDisplayName || 'Encargado Café Bisú'}
+                defaultValidatorName={resolvedDisplayName || 'Encargado'}
                 onSaveObservations={async (obs) => {
                   await safeRun(async () => {
                     await bizuService.updateDailyCutObservations(activeCut.id, obs);
@@ -4799,7 +4799,7 @@ export default function App() {
           </Suspense>
           <footer className="no-print mt-6 pt-3 border-t border-[var(--border-subtle)]/60 flex items-center justify-end">
             <span className="text-[11px] font-mono-num tracking-wide text-[var(--text-muted)]">
-              POSData v{CURRENT_APP_VERSION} · {runtimePlatform}
+              POS &amp; Data v{CURRENT_APP_VERSION} · {runtimePlatform}
             </span>
           </footer>
           </main>
@@ -4862,7 +4862,7 @@ export default function App() {
           <KitchenPrepTicket
             ticket={prepTicketToPrint}
             branchName={activeBranch.name}
-            businessName={preferences.businessName || 'Café Bisú'}
+            businessName={preferences.businessName || 'POS & Data'}
             width={ticketWidth}
             isPrintMount
           />

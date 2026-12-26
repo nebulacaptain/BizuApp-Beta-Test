@@ -45,8 +45,8 @@ export const DEFAULT_NOTEBOOK_CUSTOMIZATION: NotebookCustomization = {
   showSpiral: true,
   showMarginLine: true,
   showSignatureLine: false,
-  customTitle: 'Cafe Bizu',
-  customFooter: 'POSData · Café Bisú',
+  customTitle: 'POS & Data',
+  customFooter: 'POS & Data',
   captureBackdrop: 'oscuro',
 };
 
@@ -95,11 +95,15 @@ export function loadNotebookCustomization(): NotebookCustomization {
           : DEFAULT_NOTEBOOK_CUSTOMIZATION.showSignatureLine,
       customTitle:
         typeof parsed.customTitle === 'string'
-          ? parsed.customTitle.slice(0, 48)
+          ? (/^(caf[eé]\s*bi[sz][uú])$/i.test(parsed.customTitle.trim())
+              ? DEFAULT_NOTEBOOK_CUSTOMIZATION.customTitle
+              : parsed.customTitle.slice(0, 48))
           : DEFAULT_NOTEBOOK_CUSTOMIZATION.customTitle,
       customFooter:
         typeof parsed.customFooter === 'string'
-          ? parsed.customFooter.slice(0, 64)
+          ? (/caf[eé]\s*bi[sz][uú]/i.test(parsed.customFooter)
+              ? DEFAULT_NOTEBOOK_CUSTOMIZATION.customFooter
+              : parsed.customFooter.slice(0, 64))
           : DEFAULT_NOTEBOOK_CUSTOMIZATION.customFooter,
       captureBackdrop:
         parsed.captureBackdrop && ['oscuro', 'madera', 'claro'].includes(parsed.captureBackdrop)
@@ -429,8 +433,8 @@ function drawNotebookSheet(
   const weekday = getWeekdayEs(cut.date);
   const formattedDate = formatDateShortEs(cut.date);
   const fontFamily = palette.fontFamily;
-  const brandTitle = style.customTitle.trim() || 'Cafe Bizu';
-  const footerText = style.customFooter.trim() || 'POSData · Café Bisú';
+  const brandTitle = style.customTitle.trim() || 'POS & Data';
+  const footerText = style.customFooter.trim() || 'POS & Data';
 
   ctx.save();
   ctx.translate(0, offsetY);
@@ -1134,7 +1138,7 @@ export async function renderNotebookScreenshotBlob(params: {
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 24) || 'CafeBizu';
+      .slice(0, 24) || 'POSandData';
 
   const fileName = `Notebook-${safeBranch}-${cut.date}-${scopeTag}.png`;
   return { blob, dataUrl, fileName };

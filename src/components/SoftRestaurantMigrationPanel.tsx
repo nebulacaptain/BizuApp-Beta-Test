@@ -488,7 +488,7 @@ export function SoftRestaurantMigrationPanel({
                 </li>
                 <li>
                   <strong className="text-[var(--text-primary)]">Ventas Anteriores (SR 12 Módulo de Ventas / Exportar Movimientos):</strong> Entra a{' '}
-                  <code>Reportes → Módulo de Ventas</code> (<em>Ventas Generales</em>, <em>Detalle de Ventas</em>, <em>Cortes</em> o <em>Ventas por Producto</em>) o <code>Herramientas → Exportar Movimientos</code>, elige el rango de fechas y exporta a <strong>Excel (.xlsx/.xls), CSV o XML</strong>. Si el reporte <em>Ventas por Producto</em> de SR 12 no trae columna de Fecha, POSData detecta la fecha del encabezado o te deja elegirla.
+                  <code>Reportes → Módulo de Ventas</code> (<em>Ventas Generales</em>, <em>Detalle de Ventas</em>, <em>Cortes</em> o <em>Ventas por Producto</em>) o <code>Herramientas → Exportar Movimientos</code>, elige el rango de fechas y exporta a <strong>Excel (.xlsx/.xls), CSV o XML</strong>. Si el reporte <em>Ventas por Producto</em> de SR 12 no trae columna de Fecha, POS &amp; Data detecta la fecha del encabezado o te deja elegirla.
                 </li>
                 <li>
                   <strong className="text-[var(--text-primary)]">Gastos, Clientes y Proveedores:</strong> Exporta sus listados desde <code>Catálogos</code> o <code>Reportes</code> y súbelos eligiendo la pestaña correspondiente abajo.
@@ -646,7 +646,7 @@ export function SoftRestaurantMigrationPanel({
                 3. Verifica el mapeo de columnas y opciones
               </h3>
               <p className="text-[11px] text-[var(--text-muted)]">
-                POSData detectó las columnas automáticamente; ajústalas si tu reporte usa otros encabezados.
+                POS &amp; Data detectó las columnas automáticamente; ajústalas si tu reporte usa otros encabezados.
               </p>
             </div>
             <button

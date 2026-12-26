@@ -1,7 +1,7 @@
 {
   "name": "posdata-windows",
   "version": "1.2.0",
-  "description": "POSData v1.2.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
+  "description": "POS & Data v1.2.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -13,7 +13,7 @@
   },
   "build": {
     "appId": "com.posdata.app",
-    "productName": "POSData",
+    "productName": "POS & Data",
     "directories": {
       "output": "dist-win",
       "buildResources": "build"
@@ -35,7 +35,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "POSData",
+      "shortcutName": "POS & Data",
       "artifactName": "POSData-Setup.exe"
     },
     "portable": {

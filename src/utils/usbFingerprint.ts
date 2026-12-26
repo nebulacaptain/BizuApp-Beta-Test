@@ -121,7 +121,7 @@ export async function enrollWebAuthnFingerprint(params: {
     publicKey: {
       challenge,
       rp: {
-        name: params.businessName || 'POSData Checador',
+        name: params.businessName || 'POS & Data Checador',
       },
       user: {
         id: userIdBytes,

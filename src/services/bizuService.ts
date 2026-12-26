@@ -1057,7 +1057,7 @@ export async function exportLocalDatabaseSnapshot(uid: string): Promise<string> 
   );
 
   const snapshot = {
-    app: 'POSData — POS y Control Operativo Multi-Giro',
+    app: 'POS & Data — POS y Control Operativo Multi-Giro',
     exportedAt: new Date().toISOString(),
     branches,
     employees,

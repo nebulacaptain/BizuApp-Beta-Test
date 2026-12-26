@@ -56,7 +56,7 @@ export function BranchGateScreen({
   onFullDatabaseReset,
   onSignOut,
 }: Props) {
-  const displayBrand = businessName?.trim() || 'Café Bisú';
+  const displayBrand = businessName?.trim() || 'POS & Data';
   const backLabel = canReturnToBranch
     ? previousBranchName
       ? `Volver a ${previousBranchName}`
@@ -513,7 +513,7 @@ export function BranchGateScreen({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     maxLength={LIMITS.NAME_MAX}
-                    placeholder="Ej. Cafe Bizu Matriz"
+                    placeholder="Ej. Sucursal Matriz"
                     className="bizu-input w-full px-3.5 py-3 text-sm rounded-xl"
                     required
                   />

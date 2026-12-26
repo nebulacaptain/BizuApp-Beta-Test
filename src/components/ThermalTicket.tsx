@@ -168,7 +168,7 @@ export function ThermalTicket({
   const fontClass = getCutFontClass(width, config.fontSize);
   const alignClass = config.headerAlign === 'left' ? 'text-left' : 'text-center';
 
-  const businessName = config.businessName.trim() || 'CAFE BIZU';
+  const businessName = config.businessName.trim() || 'POS & DATA';
   const cutTitle = config.cutTitle.trim() || 'CORTE DE CAJA DIARIO';
   const signatureLabel = config.cutSignatureLabel.trim() || `Firma de Conformidad · ${businessName}`;
 
@@ -335,7 +335,7 @@ export function ThermalTicket({
         )}
 
         {config.showAppBrandFooter && (
-          <div className="pt-2 text-[9px] opacity-80">*** FIN DEL CORTE · POSDATA ***</div>
+          <div className="pt-2 text-[9px] opacity-80">*** FIN DEL CORTE · POS &amp; DATA ***</div>
         )}
       </div>
     </div>
@@ -371,7 +371,7 @@ export function buildPlainTextTicket(
     return `${' '.repeat(pad)}${trimmed}`;
   };
 
-  const businessName = (config.businessName.trim() || 'CAFE BIZU');
+  const businessName = (config.businessName.trim() || 'POS & DATA');
   const displayBizName = config.uppercaseBusinessName ? businessName.toUpperCase() : businessName;
   const cutTitle = config.cutTitle.trim() || 'Corte de Caja Diario';
   const signatureLabel = config.cutSignatureLabel.trim() || `Firma de Conformidad - ${businessName}`;
@@ -506,7 +506,7 @@ export function buildPlainTextTicket(
     out.push('', '__________________________________________', centerText(signatureLabel));
   }
   if (config.showAppBrandFooter) {
-    out.push('', '*** FIN DEL CORTE - POSDATA ***');
+    out.push('', '*** FIN DEL CORTE - POS & DATA ***');
   }
   return out.join('\n');
 }
