@@ -97,3 +97,100 @@ export async function verifyBranchPasscode(
     return false;
   }
 }
+
+const LOCKOUT_MAX_ATTEMPTS = 5;
+const LOCKOUT_BASE_MS = 60_000;
+const LOCKOUT_MAX_MS = 300_000;
+const LOCKOUT_STORAGE_PREFIX = 'posdata_passcode_lock_v1_';
+
+interface LockoutState {
+  attempts: number;
+  lockoutLevel: number;
+  lockedUntil: number;
+}
+
+const memoryLockoutStore = new Map<string, LockoutState>();
+
+function readLockoutState(scopeKey: string): LockoutState {
+  const cleanKey = scopeKey.trim() || 'default';
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      const raw = window.sessionStorage.getItem(`${LOCKOUT_STORAGE_PREFIX}${cleanKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<LockoutState>;
+        return {
+          attempts: Number(parsed.attempts) || 0,
+          lockoutLevel: Number(parsed.lockoutLevel) || 0,
+          lockedUntil: Number(parsed.lockedUntil) || 0,
+        };
+      }
+    } catch {
+      // fallback to memory map
+    }
+  }
+  return memoryLockoutStore.get(cleanKey) ?? { attempts: 0, lockoutLevel: 0, lockedUntil: 0 };
+}
+
+function writeLockoutState(scopeKey: string, state: LockoutState): void {
+  const cleanKey = scopeKey.trim() || 'default';
+  memoryLockoutStore.set(cleanKey, state);
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.setItem(`${LOCKOUT_STORAGE_PREFIX}${cleanKey}`, JSON.stringify(state));
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+export function getPasscodeLockoutRemainingMs(scopeKey: string, nowMs = Date.now()): number {
+  const st = readLockoutState(scopeKey);
+  if (st.lockedUntil <= nowMs) return 0;
+  return st.lockedUntil - nowMs;
+}
+
+export function recordPasscodeFailure(
+  scopeKey: string,
+  nowMs = Date.now(),
+): { attempts: number; lockedMs: number; remainingBeforeLock: number } {
+  const current = readLockoutState(scopeKey);
+  if (current.lockedUntil > nowMs) {
+    const lockedMs = current.lockedUntil - nowMs;
+    return { attempts: current.attempts, lockedMs, remainingBeforeLock: 0 };
+  }
+
+  const nextAttempts = current.attempts + 1;
+  if (nextAttempts >= LOCKOUT_MAX_ATTEMPTS) {
+    const nextLevel = current.lockoutLevel + 1;
+    const lockedMs = Math.min(LOCKOUT_MAX_MS, LOCKOUT_BASE_MS * Math.pow(2, nextLevel - 1));
+    writeLockoutState(scopeKey, {
+      attempts: 0,
+      lockoutLevel: nextLevel,
+      lockedUntil: nowMs + lockedMs,
+    });
+    return { attempts: nextAttempts, lockedMs, remainingBeforeLock: 0 };
+  }
+
+  writeLockoutState(scopeKey, {
+    attempts: nextAttempts,
+    lockoutLevel: current.lockoutLevel,
+    lockedUntil: 0,
+  });
+  return {
+    attempts: nextAttempts,
+    lockedMs: 0,
+    remainingBeforeLock: Math.max(0, LOCKOUT_MAX_ATTEMPTS - nextAttempts),
+  };
+}
+
+export function clearPasscodeFailures(scopeKey: string): void {
+  const cleanKey = scopeKey.trim() || 'default';
+  memoryLockoutStore.delete(cleanKey);
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.removeItem(`${LOCKOUT_STORAGE_PREFIX}${cleanKey}`);
+    } catch {
+      // ignore
+    }
+  }
+}

@@ -269,7 +269,17 @@ export function computeDaySummary(
 }
 
 function escapeCsv(val: string | number): string {
-  const s = String(val ?? '');
+  let s = String(val ?? '');
+  const trimmed = s.trim();
+  const ltrimmed = s.trimStart();
+  if (
+    typeof val === 'string' &&
+    ltrimmed &&
+    /^[=+\-@\t\r]/.test(ltrimmed) &&
+    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+  ) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

@@ -13,12 +13,26 @@ export function escapeHtml(raw: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-export function escapeCsvCell(raw: unknown): string {
+export function neutralizeSpreadsheetCell(raw: unknown): string {
   const s = String(raw ?? '').replace(/\r?\n/g, ' ');
-  if (/[",;\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
+  const trimmed = s.trim();
+  const ltrimmed = s.trimStart();
+  if (
+    ltrimmed &&
+    /^[=+\-@\t\r]/.test(ltrimmed) &&
+    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+  ) {
+    return `'${s}`;
   }
   return s;
+}
+
+export function escapeCsvCell(raw: unknown): string {
+  const safe = neutralizeSpreadsheetCell(raw);
+  if (/[",;\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }
 
 export function serializeCsv(headers: string[], rows: (string | number | boolean | null | undefined)[][]): string {

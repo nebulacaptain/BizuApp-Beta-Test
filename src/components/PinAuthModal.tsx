@@ -7,7 +7,12 @@ import {
   type SensitiveActionKey,
 } from '../types/bizu';
 import { formatCurrency } from '../utils/calculations';
-import { verifyBranchPasscode } from '../utils/crypto';
+import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+  verifyBranchPasscode,
+} from '../utils/crypto';
 
 export interface PinAuthRequest {
   actionLabel: string;
@@ -119,6 +124,14 @@ export function PinAuthModal({
       return;
     }
 
+    const lockoutRemainingMs = getPasscodeLockoutRemainingMs('pin_auth');
+    if (lockoutRemainingMs > 0) {
+      const waitSec = Math.max(1, Math.ceil(lockoutRemainingMs / 1000));
+      setError(`Demasiados intentos fallidos. Espera ${waitSec}s antes de reintentar.`);
+      setPin('');
+      return;
+    }
+
     setChecking(true);
     setError(null);
     try {
@@ -126,6 +139,7 @@ export function PinAuthModal({
       if (ownerPasscodeSalt && ownerPasscodeHash) {
         const isOwnerOk = await verifyBranchPasscode(raw, ownerPasscodeSalt, ownerPasscodeHash);
         if (isOwnerOk) {
+          clearPasscodeFailures('pin_auth');
           onAuthorized({
             id: 'owner',
             name: ownerName,
@@ -141,6 +155,7 @@ export function PinAuthModal({
         if (!emp.pinSalt || !emp.pinHash) continue;
         const ok = await verifyBranchPasscode(raw, emp.pinSalt, emp.pinHash);
         if (ok) {
+          clearPasscodeFailures('pin_auth');
           onAuthorized({
             id: emp.id,
             name: emp.name,
@@ -151,7 +166,16 @@ export function PinAuthModal({
         }
       }
 
-      setError('PIN incorrecto o sin nivel de autorización suficiente.');
+      const failRes = recordPasscodeFailure('pin_auth');
+      if (failRes.lockedMs > 0) {
+        setError(
+          `Demasiados intentos fallidos. Bloqueado por ${Math.ceil(failRes.lockedMs / 1000)}s.`,
+        );
+      } else {
+        setError(
+          `PIN incorrecto o sin nivel suficiente (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+        );
+      }
       setPin('');
     } finally {
       setChecking(false);

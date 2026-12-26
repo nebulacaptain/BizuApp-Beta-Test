@@ -148,6 +148,45 @@ function startBundledWebServer() {
   });
 }
 
+function isTrustedNavigationUrl(targetUrl) {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const liveOrigin = new URL(LIVE_APP_URL).origin;
+    if (parsed.origin === liveOrigin) return true;
+    if (host === '127.0.0.1' || host === 'localhost') return true;
+    return (
+      host === 'accounts.google.com' ||
+      host.endsWith('.firebaseapp.com') ||
+      host.endsWith('.google.com') ||
+      host.endsWith('.googleapis.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedIpcSender(evt) {
+  const senderUrl = evt?.senderFrame?.url || evt?.sender?.getURL?.() || '';
+  if (!senderUrl) return false;
+  try {
+    const parsed = new URL(senderUrl);
+    const liveOrigin = new URL(LIVE_APP_URL).origin;
+    if (parsed.origin === liveOrigin) return true;
+    if (offlineFallbackUrl && parsed.origin === new URL(offlineFallbackUrl).origin) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedIpcSender(evt) {
+  if (!isTrustedIpcSender(evt)) {
+    throw new Error('Origen IPC no autorizado.');
+  }
+}
+
 async function createWindow() {
   ensureTxtDatabaseFile();
   usingOfflineFallback = false;
@@ -165,6 +204,7 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       spellcheck: false,
       backgroundThrottling: true,
     },
@@ -187,9 +227,18 @@ async function createWindow() {
     }
   });
 
+  mainWindow.webContents.on('will-navigate', (event, navUrl) => {
+    if (!isTrustedNavigationUrl(navUrl)) {
+      event.preventDefault();
+    }
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const parsed = new URL(url);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { action: 'deny' };
+      }
       const host = parsed.hostname.toLowerCase();
       const isAuthOrInternal =
         host === '127.0.0.1' ||
@@ -212,15 +261,16 @@ async function createWindow() {
             webPreferences: {
               contextIsolation: true,
               nodeIntegration: false,
+              sandbox: true,
               spellcheck: false,
             },
           },
         };
       }
+      shell.openExternal(url);
     } catch {
-      // ignore invalid URL and open externally
+      // ignore invalid URL
     }
-    shell.openExternal(url);
     return { action: 'deny' };
   });
 
@@ -230,17 +280,27 @@ async function createWindow() {
   });
 }
 
-ipcMain.handle('bizu:getTxtDbPath', () => TXT_DB_PATH);
-ipcMain.handle('bizu:readTxtDb', () => {
+ipcMain.handle('bizu:getTxtDbPath', (evt) => {
+  assertTrustedIpcSender(evt);
+  return TXT_DB_PATH;
+});
+ipcMain.handle('bizu:readTxtDb', (evt) => {
+  assertTrustedIpcSender(evt);
   ensureTxtDatabaseFile();
   return fs.readFileSync(TXT_DB_PATH, 'utf8');
 });
-ipcMain.handle('bizu:writeTxtDb', (_evt, content) => {
+ipcMain.handle('bizu:writeTxtDb', (evt, content) => {
+  assertTrustedIpcSender(evt);
+  const text = String(content || '');
+  if (Buffer.byteLength(text, 'utf8') > 10 * 1024 * 1024) {
+    throw new Error('El respaldo TXT excede el límite seguro de 10 MB.');
+  }
   ensureTxtDatabaseFile();
-  fs.writeFileSync(TXT_DB_PATH, String(content || ''), 'utf8');
+  fs.writeFileSync(TXT_DB_PATH, text, 'utf8');
   return true;
 });
-ipcMain.handle('bizu:openTxtInNotepad', async () => {
+ipcMain.handle('bizu:openTxtInNotepad', async (evt) => {
+  assertTrustedIpcSender(evt);
   ensureTxtDatabaseFile();
   await shell.openPath(TXT_DB_PATH);
 });
@@ -361,6 +421,10 @@ function sendRawBytesToLocalPrinter(deviceName, buffer) {
     }
 
     const cleanDevice = typeof deviceName === 'string' ? deviceName.trim() : '';
+    if (cleanDevice && (/[\x00-\x1f\x7f]/.test(cleanDevice) || cleanDevice.length > 160)) {
+      resolve({ ok: false, error: 'Nombre de impresora inválido.' });
+      return;
+    }
     const token = crypto.randomBytes(6).toString('hex');
     const tmpDataPath = path.join(os.tmpdir(), `posdata-raw-${token}.bin`);
     const tmpScriptPath = path.join(os.tmpdir(), `posdata-spool-${token}.ps1`);
@@ -420,7 +484,8 @@ function sendRawBytesToLocalPrinter(deviceName, buffer) {
   });
 }
 
-ipcMain.handle('bizu:listPrinters', async () => {
+ipcMain.handle('bizu:listPrinters', async (evt) => {
+  assertTrustedIpcSender(evt);
   if (!mainWindow || mainWindow.isDestroyed()) return [];
   try {
     const printers = await mainWindow.webContents.getPrintersAsync();
@@ -434,7 +499,8 @@ ipcMain.handle('bizu:listPrinters', async () => {
   }
 });
 
-ipcMain.handle('bizu:silentPrint', async (_evt, deviceName) => {
+ipcMain.handle('bizu:silentPrint', async (evt, deviceName) => {
+  assertTrustedIpcSender(evt);
   if (!mainWindow) return false;
   return new Promise((resolve) => {
     const printOpts = {
@@ -449,7 +515,8 @@ ipcMain.handle('bizu:silentPrint', async (_evt, deviceName) => {
   });
 });
 
-ipcMain.handle('bizu:printEscPosTcp', async (_evt, params) => {
+ipcMain.handle('bizu:printEscPosTcp', async (evt, params) => {
+  assertTrustedIpcSender(evt);
   const host = params?.host || '';
   const port = params?.port || 9100;
   const b64 = typeof params?.bytesBase64 === 'string' ? params.bytesBase64 : '';
@@ -458,7 +525,8 @@ ipcMain.handle('bizu:printEscPosTcp', async (_evt, params) => {
   return sendTcpEscPos(host, port, buf);
 });
 
-ipcMain.handle('bizu:printEscPosRaw', async (_evt, params) => {
+ipcMain.handle('bizu:printEscPosRaw', async (evt, params) => {
+  assertTrustedIpcSender(evt);
   const deviceName = typeof params?.deviceName === 'string' ? params.deviceName.trim() : '';
   const b64 = typeof params?.bytesBase64 === 'string' ? params.bytesBase64 : '';
   // True RAW ESC/POS spooling when bytes are provided and a target printer is named
@@ -482,7 +550,8 @@ ipcMain.handle('bizu:printEscPosRaw', async (_evt, params) => {
   });
 });
 
-ipcMain.handle('bizu:openCashDrawer', async (_evt, params) => {
+ipcMain.handle('bizu:openCashDrawer', async (evt, params) => {
+  assertTrustedIpcSender(evt);
   const kickBuf = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]);
   if (params?.host) {
     return sendTcpEscPos(params.host, params.port || 9100, kickBuf);
@@ -493,9 +562,16 @@ ipcMain.handle('bizu:openCashDrawer', async (_evt, params) => {
   return { ok: false, error: 'Configura la IP LAN o el nombre de impresora USB ESC/POS para abrir el cajón RJ11.' };
 });
 
-ipcMain.handle('bizu:getAppVersion', () => app.getVersion());
-ipcMain.handle('bizu:getLiveUrl', () => LIVE_APP_URL);
-ipcMain.handle('bizu:reloadClean', async () => {
+ipcMain.handle('bizu:getAppVersion', (evt) => {
+  assertTrustedIpcSender(evt);
+  return app.getVersion();
+});
+ipcMain.handle('bizu:getLiveUrl', (evt) => {
+  assertTrustedIpcSender(evt);
+  return LIVE_APP_URL;
+});
+ipcMain.handle('bizu:reloadClean', async (evt) => {
+  assertTrustedIpcSender(evt);
   if (!mainWindow || mainWindow.isDestroyed()) return false;
   try {
     await mainWindow.webContents.session.clearCache();

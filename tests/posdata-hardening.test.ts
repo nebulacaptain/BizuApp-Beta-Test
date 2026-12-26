@@ -41,8 +41,15 @@ import {
   loadAppPreferences,
   saveAppPreferences,
 } from '../src/utils/appPreferences';
+import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+} from '../src/utils/crypto';
+import { escapeCsvCell, serializeCsv } from '../src/utils/printHtmlFrame';
 import app, {
   computeAutofacturaHmac,
+  resetRateLimitersForTest,
   timingSafeEqualStr,
 } from '../server/production-bridge.mjs';
 import type {
@@ -591,4 +598,178 @@ test('receivePurchaseOrderIntoStock rejects already received or cancelled POs', 
       }),
     /ya fue recibida o cancelada/,
   );
+});
+
+test('production-bridge serves security headers, enforces rate limits, and blocks autofactura replay', async () => {
+  const prevPublicLimit = process.env.POSDATA_PUBLIC_RATE_LIMIT;
+  const prevWebhook = process.env.DELIVERY_WEBHOOK_SECRET;
+  const prevAuto = process.env.AUTOFACTURA_HMAC_SECRET;
+  const prevPac = process.env.FACTURAPI_SECRET_KEY;
+  const prevAdminEmails = process.env.POSDATA_ALLOWED_ADMIN_EMAILS;
+  const origFetch = globalThis.fetch;
+
+  resetRateLimitersForTest();
+  process.env.POSDATA_PUBLIC_RATE_LIMIT = '5';
+  process.env.DELIVERY_WEBHOOK_SECRET = 'wh-rate-secret';
+  process.env.AUTOFACTURA_HMAC_SECRET = 'auto-hmac-secret';
+  process.env.FACTURAPI_SECRET_KEY = 'sk_test_facturapi_dummy';
+  process.env.POSDATA_ALLOWED_ADMIN_EMAILS = 'admin@posdata.test';
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const healthRes = await origFetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(healthRes.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+    assert.ok(healthRes.headers.get('content-security-policy')?.includes("frame-ancestors 'none'"));
+    assert.ok(healthRes.headers.get('permissions-policy')?.includes('camera=(self)'));
+    const healthData = (await healthRes.json()) as { capabilities: { adminAllowlistConfigured: boolean } };
+    assert.equal(healthData.capabilities.adminAllowlistConfigured, true);
+
+    // Stub Facturapi upstream call so autofactura stamp succeeds and gets recorded for anti-replay
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = String(input);
+      if (urlStr.includes('facturapi.io')) {
+        return new Response(JSON.stringify({ id: 'inv_replay_1', uuid: 'UUID-REPLAY-001' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const validCode = computeAutofacturaHmac('auto-hmac-secret', 'POS-777', '2026-12-26', 350);
+    const baseAutoBody = {
+      ticketFolio: 'POS-777',
+      date: '2026-12-26',
+      total: 350,
+      verificationCode: validCode,
+      receiver: {
+        rfc: 'XAXX010101000',
+        razonSocial: 'PUBLICO EN GENERAL',
+        codigoPostal: '06600',
+        regimenFiscal: '616',
+        usoCfdi: 'S01',
+      },
+      payment: { formaPago: '01', metodoPago: 'PUE' },
+    };
+
+    const badDateRes = await origFetch(`${baseUrl}/api/autofactura/stamp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...baseAutoBody, date: '26/12/2026' }),
+    });
+    assert.equal(badDateRes.status, 400);
+
+    const badCodeRes = await origFetch(`${baseUrl}/api/autofactura/stamp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...baseAutoBody, verificationCode: 'AF-WRONG00001' }),
+    });
+    assert.equal(badCodeRes.status, 403);
+
+    const firstStamp = await origFetch(`${baseUrl}/api/autofactura/stamp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(baseAutoBody),
+    });
+    assert.equal(firstStamp.status, 200);
+
+    const replayStamp = await origFetch(`${baseUrl}/api/autofactura/stamp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(baseAutoBody),
+    });
+    assert.equal(replayStamp.status, 409);
+
+    // 5th public call (badDate, badCode, first, replay = 4 + 1 webhook = 5), then 6th triggers 429
+    const body5 = JSON.stringify({ externalFolio: 'RL-1', total: 10 });
+    const sig5 = crypto.createHmac('sha256', 'wh-rate-secret').update(body5).digest('hex');
+    const wh5 = await origFetch(`${baseUrl}/api/webhooks/delivery/uber_eats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-posdata-signature': sig5 },
+      body: body5,
+    });
+    assert.equal(wh5.status, 200);
+
+    const wh6 = await origFetch(`${baseUrl}/api/webhooks/delivery/uber_eats`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-posdata-signature': sig5 },
+      body: body5,
+    });
+    assert.equal(wh6.status, 429);
+    assert.ok(Number(wh6.headers.get('retry-after')) >= 1);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetRateLimitersForTest();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.POSDATA_PUBLIC_RATE_LIMIT = prevPublicLimit;
+    process.env.DELIVERY_WEBHOOK_SECRET = prevWebhook;
+    process.env.AUTOFACTURA_HMAC_SECRET = prevAuto;
+    process.env.FACTURAPI_SECRET_KEY = prevPac;
+    process.env.POSDATA_ALLOWED_ADMIN_EMAILS = prevAdminEmails;
+  }
+});
+
+test('passcode lockout blocks after 5 failed attempts and resets on clear', () => {
+  const scope = 'test_pin_scope';
+  clearPasscodeFailures(scope);
+  const t0 = 1_000_000;
+  for (let i = 1; i <= 4; i += 1) {
+    const r = recordPasscodeFailure(scope, t0 + i * 100);
+    assert.equal(r.lockedMs, 0);
+    assert.equal(r.remainingBeforeLock, 5 - i);
+  }
+  const locked = recordPasscodeFailure(scope, t0 + 500);
+  assert.equal(locked.lockedMs, 60_000);
+  assert.ok(getPasscodeLockoutRemainingMs(scope, t0 + 1000) > 50_000);
+  clearPasscodeFailures(scope);
+  assert.equal(getPasscodeLockoutRemainingMs(scope, t0 + 1000), 0);
+});
+
+test('CSV and daily-cut exports neutralize formula injection while keeping negative numbers', () => {
+  assert.equal(escapeCsvCell('=CMD("calc")'), `"'=CMD(""calc"")"`);
+  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
+  assert.equal(escapeCsvCell('@SUM(A1:A2)'), "'@SUM(A1:A2)");
+  assert.equal(escapeCsvCell('-12.50'), '-12.50');
+  assert.equal(escapeCsvCell(-45), '-45');
+  assert.equal(escapeCsvCell('-A1'), "'-A1");
+
+  const csv = serializeCsv(['Concepto', 'Monto'], [['=HYPERLINK("http://evil")', '-19.90']]);
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"")"`));
+  assert.ok(csv.includes('-19.90'));
+
+  const day = computeDaySummary(mockCut, [], [], []);
+  const cutCsv = buildDailyCutCsv(
+    mockCut,
+    day,
+    [
+      {
+        id: 'o-evil',
+        ownerId: 'u1',
+        cutId: 'cut-1',
+        folio: 'CMD-999',
+        shift: '1',
+        time: '12:00',
+        description: '=1+1',
+        paymentMethod: 'efectivo',
+        amount: 50,
+      },
+    ],
+    [],
+  );
+  assert.ok(cutCsv.includes("'=1+1"));
+});
+
+test('native-desktop Electron main process preserves sandbox, IPC sender check, and URL allowlist', () => {
+  const mainPath = path.resolve(process.cwd(), 'native-desktop/main.cjs');
+  const content = fs.readFileSync(mainPath, 'utf8');
+  assert.ok(content.includes('sandbox: true'));
+  assert.ok(content.includes('isTrustedIpcSender'));
+  assert.ok(content.includes("mainWindow.webContents.on('will-navigate'"));
+  assert.ok(content.includes("parsed.protocol !== 'https:' && parsed.protocol !== 'http:'"));
 });

@@ -54,6 +54,81 @@ const ALLOWED_ORIGINS = new Set(
 const MAX_DELIVERY_EVENTS = 200;
 const deliveryEventsBuffer = [];
 
+const MAX_STAMPED_CACHE = 2000;
+const STAMPED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const autofacturaStampedCache = new Map();
+const rateLimiterStores = [];
+
+function parseCsvSet(raw, lowercase = false) {
+  return new Set(
+    String(raw || '')
+      .split(',')
+      .map((item) => {
+        const clean = item.trim();
+        return lowercase ? clean.toLowerCase() : clean;
+      })
+      .filter(Boolean),
+  );
+}
+
+function createRateLimiter({ windowMs, maxOrGetter, maxKeys = 5000 }) {
+  const hits = new Map();
+  rateLimiterStores.push(hits);
+
+  return (req, res, next) => {
+    const rawLimit = typeof maxOrGetter === 'function' ? maxOrGetter() : maxOrGetter;
+    const limit = Number.isFinite(Number(rawLimit)) && Number(rawLimit) > 0 ? Number(rawLimit) : 60;
+    const now = Date.now();
+    const key = String(req.ip || req.socket?.remoteAddress || 'unknown');
+
+    const current = hits.get(key);
+    if (!current || now >= current.resetAt) {
+      if (hits.size >= maxKeys) {
+        for (const [k, entry] of hits.entries()) {
+          if (now >= entry.resetAt) hits.delete(k);
+        }
+        while (hits.size >= maxKeys) {
+          const oldestKey = hits.keys().next().value;
+          if (oldestKey === undefined) break;
+          hits.delete(oldestKey);
+        }
+      }
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+
+    current.count += 1;
+    if (current.count > limit) {
+      const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: 'Demasiadas solicitudes. Intenta nuevamente en unos momentos.',
+      });
+      return;
+    }
+    next();
+  };
+}
+
+export function resetRateLimitersForTest() {
+  for (const store of rateLimiterStores) {
+    store.clear();
+  }
+  autofacturaStampedCache.clear();
+}
+
+const publicSensitiveLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxOrGetter: () => Number(process.env.POSDATA_PUBLIC_RATE_LIMIT || 25),
+});
+
+const apiMutationLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxOrGetter: () => Number(process.env.POSDATA_API_RATE_LIMIT || 60),
+});
+
 let cachedCerts = null;
 let cachedCertsExpiryMs = 0;
 
@@ -71,7 +146,14 @@ function isOriginAllowed(origin, reqHost) {
 
   try {
     const parsed = new URL(cleanOrigin);
-    if (reqHost && parsed.host.toLowerCase() === String(reqHost).toLowerCase()) {
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    if (
+      reqHost &&
+      /^[a-z0-9.-]+(:\d{1,5})?$/i.test(String(reqHost).trim()) &&
+      parsed.host.toLowerCase() === String(reqHost).trim().toLowerCase()
+    ) {
       return true;
     }
     if (
@@ -292,15 +374,37 @@ export async function requireAuthorizedCaller(req, res, next) {
       next();
       return;
     }
+    let firebaseUser = null;
     try {
-      const firebaseUser = await verifyFirebaseIdToken(bearer);
-      if (firebaseUser) {
-        req.authCaller = { mode: 'firebase', user: firebaseUser };
-        next();
-        return;
-      }
+      firebaseUser = await verifyFirebaseIdToken(bearer);
     } catch {
       res.status(503).json({ ok: false, error: 'No se pudo validar el token de sesión.' });
+      return;
+    }
+    if (firebaseUser) {
+      const allowedEmails = parseCsvSet(process.env.POSDATA_ALLOWED_ADMIN_EMAILS, true);
+      const allowedUids = parseCsvSet(process.env.POSDATA_ALLOWED_UIDS, false);
+      if (allowedEmails.size > 0 || allowedUids.size > 0) {
+        const emailMatch = allowedEmails.has(String(firebaseUser.email || '').toLowerCase());
+        const uidMatch = allowedUids.has(firebaseUser.uid);
+        if (!emailMatch && !uidMatch) {
+          res.status(403).json({
+            ok: false,
+            error: 'Tu cuenta Google no está autorizada como administradora en este servidor POS & Data.',
+          });
+          return;
+        }
+      } else if (HOST !== '127.0.0.1' && !ALLOW_UNAUTH_LOCAL) {
+        res.status(403).json({
+          ok: false,
+          error:
+            'Configura POSDATA_ALLOWED_ADMIN_EMAILS o POSDATA_ALLOWED_UIDS en el servidor para habilitar llamadas privilegiadas con sesión Google.',
+        });
+        return;
+      }
+
+      req.authCaller = { mode: 'firebase', user: firebaseUser };
+      next();
       return;
     }
   }
@@ -320,6 +424,7 @@ export async function requireAuthorizedCaller(req, res, next) {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 app.use(
   express.json({
@@ -339,10 +444,33 @@ app.use((err, _req, res, next) => {
   next(err);
 });
 
-// Basic security headers + strict CORS (no wildcard '*')
+const CSP_HEADER_VALUE = [
+  "default-src 'self'",
+  "script-src 'self' https://apis.google.com https://accounts.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com http://127.0.0.1:* http://localhost:*",
+  `frame-src 'self' https://${FIREBASE_PROJECT_ID}.firebaseapp.com https://accounts.google.com`,
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
+// HTTP security headers + strict CORS (no wildcard '*')
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Content-Security-Policy', CSP_HEADER_VALUE);
+
+  if (req.secure || String(req.header('x-forwarded-proto') || '').toLowerCase() === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
 
   const origin = req.header('origin');
   if (origin && isOriginAllowed(origin, req.header('host'))) {
@@ -368,6 +496,9 @@ app.use((req, res, next) => {
 app.get('/api/health', (_req, res) => {
   const mpConfigured = Boolean((process.env.MP_ACCESS_TOKEN || '').trim());
   const clipConfigured = Boolean((process.env.CLIP_API_KEY || '').trim());
+  const allowlistConfigured = Boolean(
+    (process.env.POSDATA_ALLOWED_ADMIN_EMAILS || process.env.POSDATA_ALLOWED_UIDS || '').trim(),
+  );
   res.json({
     ok: true,
     service: 'POS & Data Production Server',
@@ -382,12 +513,13 @@ app.get('/api/health', (_req, res) => {
       terminalProxyConfigured: mpConfigured || clipConfigured,
       deliveryWebhookSecretConfigured: Boolean((process.env.DELIVERY_WEBHOOK_SECRET || '').trim()),
       autofacturaHmacConfigured: Boolean((process.env.AUTOFACTURA_HMAC_SECRET || '').trim()),
+      adminAllowlistConfigured: allowlistConfigured,
     },
     timestamp: new Date().toISOString(),
   });
 });
 
-app.post('/api/bridge/print-escpos', requireAuthorizedCaller, async (req, res) => {
+app.post('/api/bridge/print-escpos', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const { host, port = 9100, bytesBase64 } = req.body || {};
   if (typeof bytesBase64 !== 'string' || bytesBase64.length === 0 || bytesBase64.length > 512000) {
     res.status(400).json({ ok: false, error: 'Payload ESC/POS inválido o vacío.' });
@@ -398,14 +530,14 @@ app.post('/api/bridge/print-escpos', requireAuthorizedCaller, async (req, res) =
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/bridge/open-drawer', requireAuthorizedCaller, async (req, res) => {
+app.post('/api/bridge/open-drawer', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const { host, port = 9100 } = req.body || {};
   const kickCommand = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]);
   const result = await sendTcpBuffer(host, port, kickCommand);
   res.status(result.ok ? 200 : 400).json(result);
 });
 
-app.post('/api/sat/stamp-cfdi', requireAuthorizedCaller, async (req, res) => {
+app.post('/api/sat/stamp-cfdi', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     res.status(400).json({ ok: false, error: 'Falta el cuerpo de la factura CFDI.' });
@@ -422,7 +554,7 @@ app.post('/api/sat/stamp-cfdi', requireAuthorizedCaller, async (req, res) => {
   }
 });
 
-app.post('/api/autofactura/code', requireAuthorizedCaller, (req, res) => {
+app.post('/api/autofactura/code', apiMutationLimiter, requireAuthorizedCaller, (req, res) => {
   const secret = (process.env.AUTOFACTURA_HMAC_SECRET || '').trim();
   if (!secret) {
     res.status(503).json({
@@ -432,7 +564,12 @@ app.post('/api/autofactura/code', requireAuthorizedCaller, (req, res) => {
     return;
   }
   const { folio, date, total } = req.body || {};
-  if (!String(folio || '').trim() || !Number.isFinite(Number(total)) || Number(total) <= 0) {
+  if (
+    !String(folio || '').trim() ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(date || '').trim()) ||
+    !Number.isFinite(Number(total)) ||
+    Number(total) <= 0
+  ) {
     res.status(400).json({ ok: false, error: 'Datos de ticket inválidos.' });
     return;
   }
@@ -440,7 +577,7 @@ app.post('/api/autofactura/code', requireAuthorizedCaller, (req, res) => {
   res.json({ ok: true, code });
 });
 
-app.post('/api/autofactura/stamp', async (req, res) => {
+app.post('/api/autofactura/stamp', publicSensitiveLimiter, async (req, res) => {
   const hmacSecret = (process.env.AUTOFACTURA_HMAC_SECRET || '').trim();
   if (!hmacSecret) {
     res.status(503).json({
@@ -466,11 +603,13 @@ app.post('/api/autofactura/stamp', async (req, res) => {
     verificationCode,
     receiver,
     payment,
-    productKeySat = '90101501',
-    unitKeySat = 'E48',
-    taxRatePercent = 16,
-    description,
   } = req.body || {};
+
+  const cleanDate = String(date || '').trim();
+  if (!String(ticketFolio || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    res.status(400).json({ ok: false, error: 'Folio o fecha de ticket inválidos (usa YYYY-MM-DD).' });
+    return;
+  }
 
   const validationError = validateCfdiInputServer({
     rfcReceptor: receiver?.rfc,
@@ -483,7 +622,7 @@ app.post('/api/autofactura/stamp', async (req, res) => {
     return;
   }
 
-  const expectedCode = computeAutofacturaHmac(hmacSecret, ticketFolio, date, total);
+  const expectedCode = computeAutofacturaHmac(hmacSecret, ticketFolio, cleanDate, total);
   if (!timingSafeEqualStr(String(verificationCode || '').trim().toUpperCase(), expectedCode)) {
     res.status(403).json({
       ok: false,
@@ -491,6 +630,44 @@ app.post('/api/autofactura/stamp', async (req, res) => {
     });
     return;
   }
+
+  const cleanFolio = String(ticketFolio).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const cents = Math.round(Math.max(0, Number(total) || 0) * 100);
+  const ticketKey = `${cleanFolio}|${cleanDate}|${cents}`;
+  const now = Date.now();
+  const existingStamp = autofacturaStampedCache.get(ticketKey);
+  if (existingStamp && (existingStamp.state === 'in_flight' || now - existingStamp.ts < STAMPED_TTL_MS)) {
+    res.status(409).json({
+      ok: false,
+      error: 'Este ticket ya fue facturado o está siendo procesado.',
+    });
+    return;
+  }
+
+  if (autofacturaStampedCache.size >= MAX_STAMPED_CACHE) {
+    for (const [k, entry] of autofacturaStampedCache.entries()) {
+      if (entry.state !== 'in_flight' && now - entry.ts >= STAMPED_TTL_MS) {
+        autofacturaStampedCache.delete(k);
+      }
+    }
+    while (autofacturaStampedCache.size >= MAX_STAMPED_CACHE) {
+      const oldestKey = autofacturaStampedCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      autofacturaStampedCache.delete(oldestKey);
+    }
+  }
+  autofacturaStampedCache.set(ticketKey, { state: 'in_flight', ts: now });
+
+  const serverProductKey =
+    String(process.env.FACTURAPI_DEFAULT_PRODUCT_KEY || '90101501').replace(/[^0-9]/g, '') || '90101501';
+  const serverUnitKey =
+    String(process.env.FACTURAPI_DEFAULT_UNIT_KEY || 'E48').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'E48';
+  const serverTaxRate = Math.max(
+    0,
+    Math.min(0.5, (Number(process.env.FACTURAPI_DEFAULT_TAX_RATE ?? 16) || 16) / 100),
+  );
+  const rawPaymentForm = String(payment?.formaPago || '01').trim();
+  const safePaymentForm = /^(01|02|03|04|28|99)$/.test(rawPaymentForm) ? rawPaymentForm : '01';
 
   const facturapiPayload = {
     type: 'I',
@@ -502,23 +679,21 @@ app.post('/api/autofactura/stamp', async (req, res) => {
       ...(receiver.email ? { email: String(receiver.email).trim() } : {}),
     },
     use: String(receiver.usoCfdi || 'G03'),
-    payment_form: String(payment?.formaPago || '01'),
+    payment_form: safePaymentForm,
     payment_method: payment?.metodoPago === 'PPD' ? 'PPD' : 'PUE',
     items: [
       {
         quantity: 1,
         product: {
-          description:
-            String(description || '').trim() ||
-            `Consumo en restaurante · Ticket ${String(ticketFolio).trim()}`,
-          product_key: String(productKeySat).replace(/[^0-9]/g, '') || '90101501',
-          unit_key: String(unitKeySat).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'E48',
+          description: `Consumo en establecimiento · Ticket ${cleanFolio}`,
+          product_key: serverProductKey,
+          unit_key: serverUnitKey,
           price: Math.round(Number(total) * 100) / 100,
           tax_included: true,
           taxes: [
             {
               type: 'IVA',
-              rate: Math.max(0, Math.min(0.5, (Number(taxRatePercent) || 16) / 100)),
+              rate: serverTaxRate,
             },
           ],
         },
@@ -528,8 +703,14 @@ app.post('/api/autofactura/stamp', async (req, res) => {
 
   try {
     const result = await stampWithFacturapiServer(facturapiPayload);
+    if (result.status >= 200 && result.status < 300 && result.body?.ok) {
+      autofacturaStampedCache.set(ticketKey, { state: 'stamped', ts: Date.now() });
+    } else {
+      autofacturaStampedCache.delete(ticketKey);
+    }
     res.status(result.status).json(result.body);
   } catch (err) {
+    autofacturaStampedCache.delete(ticketKey);
     res.status(502).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Error de conexión con Facturapi.',
@@ -537,7 +718,7 @@ app.post('/api/autofactura/stamp', async (req, res) => {
   }
 });
 
-app.post('/api/webhooks/delivery/:platform', (req, res) => {
+app.post('/api/webhooks/delivery/:platform', publicSensitiveLimiter, (req, res) => {
   const platform = String(req.params.platform || '').toLowerCase();
   if (!['uber_eats', 'rappi', 'didi_food'].includes(platform)) {
     res.status(400).json({ ok: false, error: 'Plataforma de delivery no soportada.' });
@@ -589,7 +770,7 @@ app.get('/api/webhooks/delivery/events', requireAuthorizedCaller, (_req, res) =>
   });
 });
 
-app.post('/api/terminals/payment-intent', requireAuthorizedCaller, async (req, res) => {
+app.post('/api/terminals/payment-intent', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const provider = String(req.body?.provider || '').trim();
   const amount = Math.round(Number(req.body?.amount || 0) * 100) / 100;
   const folio = String(req.body?.folio || '').trim().slice(0, 40);

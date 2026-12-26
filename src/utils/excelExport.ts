@@ -125,6 +125,24 @@ function sanitizeFileSegment(text: string): string {
   );
 }
 
+function sanitizeAoaForExcel(rows: (string | number)[][]): (string | number)[][] {
+  return rows.map((row) =>
+    row.map((cell) => {
+      if (typeof cell !== 'string') return cell;
+      const trimmed = cell.trim();
+      const ltrimmed = cell.trimStart();
+      if (
+        ltrimmed &&
+        /^[=+\-@\t\r]/.test(ltrimmed) &&
+        !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+      ) {
+        return `'${cell}`;
+      }
+      return cell;
+    }),
+  );
+}
+
 /**
  * Generates and downloads a multi-sheet Microsoft Excel (.xlsx) workbook
  * with business KPIs (gross/net sales, discounts, COGS/margin, hourly sales,
@@ -295,6 +313,8 @@ export async function exportCutDatasetsToExcel(params: {
   const avgDailySales = ordered.length > 0 ? roundMoney(totalNetSales / ordered.length) : 0;
 
   const wb = XLSX.utils.book_new();
+  const aoaToSanitizedSheet = (rows: (string | number)[][]) =>
+    XLSX.utils.aoa_to_sheet(sanitizeAoaForExcel(rows));
 
   // --- SHEET 1: RESUMEN EJECUTIVO ---
   const summaryRows: (string | number)[][] = [
@@ -351,7 +371,7 @@ export async function exportCutDatasetsToExcel(params: {
       .map(([cat, info]) => [cat, info.count, info.total]),
   ];
 
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+  const wsSummary = aoaToSanitizedSheet(summaryRows);
   wsSummary['!cols'] = autoSizeSheet(summaryRows, 14, 48);
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen');
 
@@ -439,7 +459,7 @@ export async function exportCutDatasetsToExcel(params: {
     ],
   ];
 
-  const wsCuts = XLSX.utils.aoa_to_sheet(cutsRows);
+  const wsCuts = aoaToSanitizedSheet(cutsRows);
   wsCuts['!cols'] = autoSizeSheet(cutsRows, 11, 36);
   XLSX.utils.book_append_sheet(wb, wsCuts, 'Cortes por Día');
 
@@ -474,7 +494,7 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsOrders = XLSX.utils.aoa_to_sheet(ordersRows);
+  const wsOrders = aoaToSanitizedSheet(ordersRows);
   wsOrders['!cols'] = autoSizeSheet(ordersRows, 10, 40);
   XLSX.utils.book_append_sheet(wb, wsOrders, 'Comandas');
 
@@ -509,7 +529,7 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsExpenses = XLSX.utils.aoa_to_sheet(expensesRows);
+  const wsExpenses = aoaToSanitizedSheet(expensesRows);
   wsExpenses['!cols'] = autoSizeSheet(expensesRows, 10, 40);
   XLSX.utils.book_append_sheet(wb, wsExpenses, 'Compras y Gastos');
 
@@ -530,7 +550,7 @@ export async function exportCutDatasetsToExcel(params: {
       ]);
     }
   }
-  const wsMovs = XLSX.utils.aoa_to_sheet(movementsRows);
+  const wsMovs = aoaToSanitizedSheet(movementsRows);
   wsMovs['!cols'] = autoSizeSheet(movementsRows, 10, 40);
   XLSX.utils.book_append_sheet(wb, wsMovs, 'Movimientos Caja');
 
@@ -574,7 +594,7 @@ export async function exportCutDatasetsToExcel(params: {
           posRevenueSum > 0 ? `${Math.round((v.revenue / posRevenueSum) * 100)}%` : '0%',
         ]),
     ];
-    const wsProds = XLSX.utils.aoa_to_sheet(prodRows);
+    const wsProds = aoaToSanitizedSheet(prodRows);
     wsProds['!cols'] = autoSizeSheet(prodRows, 12, 36);
     XLSX.utils.book_append_sheet(wb, wsProds, 'Productos POS');
   }

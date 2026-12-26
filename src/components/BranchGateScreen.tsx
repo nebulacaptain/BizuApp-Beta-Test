@@ -11,7 +11,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { LIMITS, type Branch } from '../types/bizu';
-import { validateBranchPasscode, verifyBranchPasscode } from '../utils/crypto';
+import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+  validateBranchPasscode,
+  verifyBranchPasscode,
+} from '../utils/crypto';
 import type { FullResetResult } from '../services/bizuService';
 import { BizuBrandMark } from './BizuMinimalIcons';
 
@@ -140,15 +146,33 @@ export function BranchGateScreen({
         await onSetLegacyBranchPasscode(selectedBranch, passcodeInput.trim());
         onUnlockBranch(selectedBranch.id);
       } else {
+        const lockScope = `branch_unlock_${selectedBranch.id}`;
+        const lockoutMs = getPasscodeLockoutRemainingMs(lockScope);
+        if (lockoutMs > 0) {
+          setError(
+            `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockoutMs / 1000))}s para volver a intentar.`,
+          );
+          return;
+        }
         const ok = await verifyBranchPasscode(
           passcodeInput,
           selectedBranch.passcodeSalt ?? '',
           selectedBranch.passcodeHash ?? '',
         );
         if (!ok) {
-          setError('Contraseña incorrecta para esta sucursal.');
+          const failRes = recordPasscodeFailure(lockScope);
+          if (failRes.lockedMs > 0) {
+            setError(
+              `Demasiados intentos fallidos. Sucursal bloqueada por ${Math.ceil(failRes.lockedMs / 1000)}s.`,
+            );
+          } else {
+            setError(
+              `Contraseña incorrecta (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+            );
+          }
           return;
         }
+        clearPasscodeFailures(lockScope);
         onUnlockBranch(selectedBranch.id);
       }
     } catch (err) {

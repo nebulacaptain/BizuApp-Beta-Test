@@ -1,4 +1,4 @@
-name: Compilar POSData (.exe Windows + .apk Android en .zip)
+name: Compilar POS & Data (.exe Windows + .apk Android en .zip)
 
 on:
   workflow_dispatch:
@@ -8,8 +8,29 @@ on:
       - master
 
 jobs:
+  quality-gate:
+    name: Quality Gate (TSC + Reglas + Tests + Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias y validar proyecto
+        run: |
+          npm ci
+          npm run lint
+          npm run lint:rules
+          npm test
+          npm run build
+
   build-windows-exe:
-    name: Windows (.exe) — POSData Setup y Portable
+    name: Windows (.exe) — POS & Data Setup y Portable
+    needs: [quality-gate]
     runs-on: windows-latest
     steps:
       - name: Descargar codigo fuente
@@ -20,10 +41,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Instalar dependencias y compilar POSData Web (Firebase vinculado)
+      - name: Instalar dependencias y compilar POS & Data Web (Firebase vinculado)
         shell: pwsh
         run: |
-          npm install
+          npm ci
           npm run build
 
       - name: Preparar recursos para Electron Windows
@@ -56,7 +77,8 @@ jobs:
           if-no-files-found: error
 
   build-android-apk:
-    name: Android (.apk) — POSData vinculado a la misma base de datos
+    name: Android (.apk) — POS & Data vinculado a la misma base de datos
+    needs: [quality-gate]
     runs-on: ubuntu-latest
     steps:
       - name: Descargar codigo fuente
@@ -73,12 +95,19 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar dependencias y compilar POSData Web (Firebase vinculado)
+      - name: Verificar Android SDK y aceptar licencias
         run: |
-          npm install
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMGR="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Instalar dependencias y compilar POS & Data Web (Firebase vinculado)
+        run: |
+          npm ci
           npm run build
 
       - name: Preparar proyecto nativo Capacitor Android
@@ -133,7 +162,7 @@ jobs:
           <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>Instalar POSData v1.2.0 en iPhone y iPad (iOS)</title>
+            <title>Instalar POS &amp; Data v1.2.0 en iPhone y iPad (iOS)</title>
             <style>
               body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #141415; color: #f5f5f7; margin: 0; padding: 28px 18px; display: flex; justify-content: center; }
               .card { max-width: 560px; width: 100%; background: #1e1e22; border: 1px solid #32323a; border-radius: 18px; padding: 26px; box-sizing: border-box; }
@@ -145,14 +174,14 @@ jobs:
           </head>
           <body>
             <div class="card">
-              <h1>Instalar POSData v1.2.0 en iPhone / iPad (Gratis)</h1>
+              <h1>Instalar POS &amp; Data v1.2.0 en iPhone / iPad (Gratis)</h1>
               <p>Sin App Store y sincronizado en vivo con Windows y Android:</p>
               <ol>
                 <li>Abre el enlace de abajo en <strong>Safari</strong>.</li>
                 <li>Toca <strong>Compartir</strong> (cuadro con flecha hacia arriba abajo).</li>
                 <li>Elige <strong>Agregar a pantalla de inicio</strong> &rarr; <strong>Agregar</strong>.</li>
               </ol>
-              <a class="btn" href="https://posdata-bizu.cloud.run">Abrir POSData v1.2.0 en Safari</a>
+              <a class="btn" href="https://posdata-bizu.cloud.run">Abrir POS &amp; Data v1.2.0 en Safari</a>
               <p style="margin-top:14px;font-size:12px;">URL: <code>https://posdata-bizu.cloud.run</code></p>
             </div>
           </body>
@@ -160,7 +189,7 @@ jobs:
           EOF
           cat << 'EOF' > release-bundle/LEEME-INSTALACION.txt
           ========================================================================
-            POSDATA v1.2.0 — PAQUETE COMPILADO WINDOWS (.EXE) + ANDROID (.APK) + iOS
+            POS & DATA v1.2.0 — PAQUETE COMPILADO WINDOWS (.EXE) + ANDROID (.APK) + iOS
           ========================================================================
 
           Contenido del paquete:

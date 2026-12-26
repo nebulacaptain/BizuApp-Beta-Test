@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -1739,66 +1740,95 @@ export async function decrementProductsStockBatch(
     qtyByProduct.set(it.productId, (qtyByProduct.get(it.productId) ?? 0) + it.qty);
   }
 
-  const MAX_PRODUCTS_PER_BATCH = 8;
-  let currentBatch = writeBatch(db);
-  let batchProducts = 0;
+  const entries: { prod: Product; cleanDelta: number }[] = [];
+  for (const [productId, soldQty] of qtyByProduct.entries()) {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod || !prod.trackStock) continue;
+    const cleanDelta = roundMoney(-soldQty);
+    if (Math.abs(cleanDelta) < 0.01) continue;
+    entries.push({ prod, cleanDelta });
+  }
+
+  const MAX_PRODUCTS_PER_TX = 8;
   const lowStockAlerts: { name: string; stock: number; minStock: number }[] = [];
 
   try {
-    for (const [productId, soldQty] of qtyByProduct.entries()) {
-      const prod = products.find((p) => p.id === productId);
-      if (!prod || !prod.trackStock) continue;
-      const cleanDelta = roundMoney(-soldQty);
-      if (Math.abs(cleanDelta) < 0.01) continue;
-      if (batchProducts >= MAX_PRODUCTS_PER_BATCH) {
-        await currentBatch.commit();
-        currentBatch = writeBatch(db);
-        batchProducts = 0;
-      }
-      const currentStock =
-        typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? roundMoney(prod.stock) : 0;
-      const nextStock = Math.max(-100000, Math.min(LIMITS.MAX_STOCK, roundMoney(currentStock + cleanDelta)));
-      currentBatch.update(doc(db, 'products', prod.id), {
-        stock: nextStock,
-        updatedAt: serverTimestamp(),
-      });
-      if (kardexContext && kardexContext.uid) {
-        const movId = generateSafeId('kdx');
-        const unitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(prod.cost ?? 0)));
-        const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(kardexContext.branchId)
-          ? kardexContext.branchId
-          : 'all';
-        const cleanDate = sanitizeIsoDate(kardexContext.date);
-        const cleanTime = sanitizeHHMM(kardexContext.time);
-        currentBatch.set(doc(db, 'inventoryMovements', movId), {
-          ownerId: kardexContext.uid,
-          branchId: cleanBranchId,
-          productId: prod.id,
-          productName: sanitizeText(prod.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
-          type: 'venta',
-          quantityDelta: cleanDelta,
-          previousStock: currentStock,
-          newStock: nextStock,
-          unitCost,
-          totalCost: Math.min(100000000, roundMoney(unitCost * Math.abs(cleanDelta))),
-          supplierId: '',
-          supplierName: '',
-          reason: sanitizeText(`Venta POS ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
-          operatorName: sanitizeText(kardexContext.operatorName || 'Caja POS', LIMITS.NAME_MAX),
-          date: cleanDate,
-          time: cleanTime,
-          createdAt: serverTimestamp(),
-        });
-      }
-      batchProducts += 1;
-      const minStock = typeof prod.minStock === 'number' && Number.isFinite(prod.minStock) ? prod.minStock : 0;
-      if (nextStock <= minStock) {
-        lowStockAlerts.push({ name: prod.name, stock: nextStock, minStock });
-      }
-    }
+    for (let i = 0; i < entries.length; i += MAX_PRODUCTS_PER_TX) {
+      const chunk = entries.slice(i, i + MAX_PRODUCTS_PER_TX);
+      const chunkAlerts = await runTransaction(db, async (tx) => {
+        // Firestore rule: all tx.get() reads must complete before any writes
+        const snaps = await Promise.all(
+          chunk.map(({ prod }) => tx.get(doc(db, 'products', prod.id))),
+        );
+        const pendingAlerts: { name: string; stock: number; minStock: number }[] = [];
 
-    if (batchProducts > 0) {
-      await currentBatch.commit();
+        chunk.forEach(({ prod, cleanDelta }, idx) => {
+          const snap = snaps[idx];
+          if (!snap.exists()) return;
+          const liveData = snap.data() as Partial<Product> | undefined;
+          const liveStock =
+            typeof liveData?.stock === 'number' && Number.isFinite(liveData.stock)
+              ? roundMoney(liveData.stock)
+              : typeof prod.stock === 'number' && Number.isFinite(prod.stock)
+                ? roundMoney(prod.stock)
+                : 0;
+          const nextStock = Math.max(
+            -100000,
+            Math.min(LIMITS.MAX_STOCK, roundMoney(liveStock + cleanDelta)),
+          );
+          const prodRef = doc(db, 'products', prod.id);
+          tx.update(prodRef, {
+            stock: nextStock,
+            updatedAt: serverTimestamp(),
+          });
+
+          if (kardexContext && kardexContext.uid) {
+            const movId = generateSafeId('kdx');
+            const rawCost =
+              typeof liveData?.cost === 'number' && Number.isFinite(liveData.cost)
+                ? liveData.cost
+                : prod.cost ?? 0;
+            const unitCost = Math.max(0, Math.min(LIMITS.MAX_PRODUCT_PRICE, roundMoney(rawCost)));
+            const cleanBranchId = /^[a-zA-Z0-9_-]{1,128}$/.test(kardexContext.branchId)
+              ? kardexContext.branchId
+              : 'all';
+            const cleanDate = sanitizeIsoDate(kardexContext.date);
+            const cleanTime = sanitizeHHMM(kardexContext.time);
+            tx.set(doc(db, 'inventoryMovements', movId), {
+              ownerId: kardexContext.uid,
+              branchId: cleanBranchId,
+              productId: prod.id,
+              productName: sanitizeText(prod.name, LIMITS.PRODUCT_NAME_MAX) || 'Producto',
+              type: 'venta',
+              quantityDelta: cleanDelta,
+              previousStock: liveStock,
+              newStock: nextStock,
+              unitCost,
+              totalCost: Math.min(100000000, roundMoney(unitCost * Math.abs(cleanDelta))),
+              supplierId: '',
+              supplierName: '',
+              reason: sanitizeText(`Venta POS ${kardexContext.reference}`, LIMITS.CONCEPT_MAX),
+              operatorName: sanitizeText(kardexContext.operatorName || 'Caja POS', LIMITS.NAME_MAX),
+              date: cleanDate,
+              time: cleanTime,
+              createdAt: serverTimestamp(),
+            });
+          }
+
+          const minStock =
+            typeof liveData?.minStock === 'number' && Number.isFinite(liveData.minStock)
+              ? liveData.minStock
+              : typeof prod.minStock === 'number' && Number.isFinite(prod.minStock)
+                ? prod.minStock
+                : 0;
+          if (nextStock <= minStock) {
+            pendingAlerts.push({ name: prod.name, stock: nextStock, minStock });
+          }
+        });
+
+        return pendingAlerts;
+      });
+      lowStockAlerts.push(...chunkAlerts);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, 'products');

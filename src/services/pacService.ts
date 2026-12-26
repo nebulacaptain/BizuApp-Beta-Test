@@ -166,7 +166,7 @@ export function buildSelfInvoicePortalUrl(params: {
     (params.baseUrl || '').trim().replace(/\/+$/, '') ||
     (typeof window !== 'undefined' && window.location.origin.startsWith('http')
       ? window.location.origin
-      : 'https://bizuapp.local');
+      : 'https://posdata-bizu.cloud.run');
 
   const query = new URLSearchParams();
   query.set('folio', params.folio.trim());

@@ -115,7 +115,12 @@ export function SelfInvoicePortalView({ pacConfig, defaultIssuer, onExitPortal }
       setError('Ingresa el total exacto que aparece en tu ticket.');
       return;
     }
-    if (verificationCode.trim() && !codeMatches) {
+    const cleanCode = verificationCode.trim().toUpperCase();
+    if (!effectivePac.sandboxMode && !cleanCode) {
+      setError('Ingresa el código de verificación impreso en tu ticket.');
+      return;
+    }
+    if (effectivePac.sandboxMode && cleanCode && !codeMatches) {
       setError(
         'El código de autofactura no coincide con el folio y total del ticket. Verifica los datos impresos.',
       );

@@ -367,10 +367,15 @@ function parseSoftRestaurantXmlText(text: string, fileName: string): ParsedSprea
  * from SoftRestaurant 9, 10, 11, or 12 into headers + rows.
  * Supports picking a specific sheet by name for multi-sheet workbooks.
  */
+export const MAX_SPREADSHEET_IMPORT_BYTES = 10 * 1024 * 1024;
+
 export async function parseSoftRestaurantFile(
   file: File,
   requestedSheetName?: string,
 ): Promise<ParsedSpreadsheetTable> {
+  if (file.size > MAX_SPREADSHEET_IMPORT_BYTES) {
+    throw new Error('El archivo excede el límite seguro de 10 MB para importación.');
+  }
   const lowerName = file.name.toLowerCase();
   const buffer = await file.arrayBuffer();
 
@@ -389,9 +394,16 @@ export async function parseSoftRestaurantFile(
     const text = decodeTextBufferSafely(buffer);
     rawMatrix = parseDelimitedTextToMatrix(text);
   } else {
-    // 3. Excel (.xlsx / .xls)
+    // 3. Excel (.xlsx / .xls) con opciones endurecidas (sin fórmulas/HTML/estilos y límite de filas)
     const XLSX = await import('xlsx');
-    const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+    const workbook = XLSX.read(buffer, {
+      type: 'array',
+      cellDates: false,
+      cellFormula: false,
+      cellHTML: false,
+      cellStyles: false,
+      sheetRows: 10000,
+    });
     sheetNames = workbook.SheetNames ?? [];
     const chosen =
       requestedSheetName && sheetNames.includes(requestedSheetName)
