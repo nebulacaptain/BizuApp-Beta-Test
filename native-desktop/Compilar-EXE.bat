@@ -35,7 +35,7 @@ if exist "..\package.json" (
   if exist "web-dist" rmdir /s /q "web-dist"
   xcopy /E /I /Y "..\dist" "web-dist" >nul
   if not exist "build" mkdir "build"
-  if exist "..\public\pwa-512x512.png" copy /Y "..\public\pwa-512x512.png" "build\icon.png" >nul
+  if not exist "build\icon.png" if exist "..\public\pwa-512x512.png" copy /Y "..\public\pwa-512x512.png" "build\icon.png" >nul
 )
 
 echo [2/4] Instalando Electron y Electron Builder...

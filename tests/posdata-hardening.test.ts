@@ -1080,3 +1080,53 @@ test('production-bridge reports securityPosture and injects deterministic idempo
     process.env.MP_ACCESS_TOKEN = prevMp;
   }
 });
+
+test('Windows NSIS traditional wizard config, build assets, local-first Electron main.cjs, and Android icons are valid', () => {
+  const pkgPath = path.resolve(process.cwd(), 'native-desktop/package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+    build: {
+      compression?: string;
+      nsis: Record<string, unknown>;
+    };
+  };
+  assert.equal(pkg.build.compression, 'maximum');
+  assert.equal(pkg.build.nsis.oneClick, false);
+  assert.equal(pkg.build.nsis.perMachine, true);
+  assert.equal(pkg.build.nsis.allowElevation, true);
+  assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
+  assert.equal(pkg.build.nsis.language, '1034');
+  assert.equal(pkg.build.nsis.license, 'build/LICENCIA-ES.txt');
+  assert.equal(pkg.build.nsis.include, 'build/installer.nsh');
+  assert.equal(pkg.build.nsis.installerSidebar, 'build/installerSidebar.bmp');
+  assert.equal(pkg.build.nsis.installerHeader, 'build/installerHeader.bmp');
+
+  const icoBuf = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/build/icon.ico'));
+  assert.equal(icoBuf.subarray(0, 4).toString('hex'), '00000100');
+
+  for (const bmpRel of ['native-desktop/build/installerSidebar.bmp', 'native-desktop/build/installerHeader.bmp']) {
+    const bmp = fs.readFileSync(path.resolve(process.cwd(), bmpRel));
+    assert.equal(bmp.subarray(0, 2).toString('ascii'), 'BM');
+    assert.equal(bmp.readUInt32LE(14), 40, `${bmpRel} must use 40-byte BITMAPINFOHEADER`);
+    assert.equal(bmp.readUInt16LE(28), 24, `${bmpRel} must be 24-bit RGB BMP`);
+  }
+
+  const licBuf = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/build/LICENCIA-ES.txt'));
+  assert.equal(licBuf[0], 0xef);
+  assert.equal(licBuf[1], 0xbb);
+  assert.equal(licBuf[2], 0xbf);
+
+  const nsh = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/build/installer.nsh'), 'utf8');
+  assert.ok(nsh.includes('MUI_PAGE_WELCOME'));
+
+  const mainCjs = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes("app.setAppUserModelId('com.posdata.app')"));
+  assert.ok(mainCjs.includes('proxyApiRequest'));
+  assert.ok(mainCjs.includes('await startBundledWebServer()'));
+  assert.ok(mainCjs.includes('sandbox: true'));
+  assert.ok(mainCjs.includes('isTrustedIpcSender'));
+
+  assert.ok(
+    fs.existsSync(path.resolve(process.cwd(), 'native-android/icons/mipmap-xxxhdpi/ic_launcher.png')),
+    'Android xxxhdpi launcher icon must exist',
+  );
+});

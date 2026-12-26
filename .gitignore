@@ -1,8 +1,15 @@
 node_modules/
-build/
+/build/
 dist/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+native-desktop/dist-win/
+native-desktop/web-dist/
+native-desktop/node_modules/
+native-android/www/
+native-android/android/
+native-android/node_modules/
+native-android/POSData-Android.apk

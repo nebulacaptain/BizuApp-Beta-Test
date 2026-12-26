@@ -6,6 +6,8 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - 'Instaladores/**'
 
 jobs:
   quality-gate:
@@ -54,7 +56,7 @@ jobs:
           Copy-Item -Recurse -Force dist native-desktop\web-dist
           Get-ChildItem -Path native-desktop\web-dist -Filter "*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
           New-Item -ItemType Directory -Force -Path native-desktop\build | Out-Null
-          if (Test-Path public\pwa-512x512.png) {
+          if (-not (Test-Path native-desktop\build\icon.png) -and (Test-Path public\pwa-512x512.png)) {
             Copy-Item -Force public\pwa-512x512.png native-desktop\build\icon.png
           }
 
@@ -66,6 +68,9 @@ jobs:
         run: |
           npm install
           npm run dist:win
+          Get-ChildItem -Path dist-win -Filter "*.exe" | ForEach-Object {
+            Write-Host ("{0}: {1} bytes ({2:N2} MB)" -f $_.Name, $_.Length, ($_.Length / 1MB))
+          }
 
       - name: Subir instaladores Windows (.exe)
         uses: actions/upload-artifact@v4
@@ -121,6 +126,16 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          if [ -d "icons" ]; then
+            for dir in icons/mipmap-*; do
+              base="$(basename "$dir")"
+              mkdir -p "android/app/src/main/res/$base"
+              cp -f "$dir/"* "android/app/src/main/res/$base/"
+            done
+            if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
+              sed -i 's/#[0-9A-Fa-f]\{6,8\}/#141415/g' android/app/src/main/res/values/ic_launcher_background.xml
+            fi
+          fi
 
       - name: Compilar POSData-Android.apk con Gradle
         working-directory: native-android/android

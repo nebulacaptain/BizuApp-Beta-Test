@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
 const http = require('http');
+const https = require('https');
 const net = require('net');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.posdata.app');
+}
 
 // Optimización para PCs de 2–4 GB de RAM: límites estrictos de heap V8, caché de disco y procesos Chromium
 const TOTAL_RAM_BYTES = os.totalmem();
@@ -54,8 +59,16 @@ const MIME_TYPES = {
 
 let mainWindow = null;
 let staticServer = null;
-let offlineFallbackUrl = null;
+let localAppUrl = null;
 let usingOfflineFallback = false;
+
+function resolveWindowIconPath() {
+  const icoPath = path.join(__dirname, 'build', 'icon.ico');
+  if (fs.existsSync(icoPath)) return icoPath;
+  const pngPath = path.join(__dirname, 'build', 'icon.png');
+  if (fs.existsSync(pngPath)) return pngPath;
+  return undefined;
+}
 
 function ensureTxtDatabaseFile() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -92,10 +105,78 @@ function ensureTxtDatabaseFile() {
   }
 }
 
+function proxyApiRequest(req, res) {
+  const targetUrl = new URL(req.url || '/api/health', LIVE_APP_URL);
+  const transport = targetUrl.protocol === 'https:' ? https : http;
+  const maxBodyBytes = 2 * 1024 * 1024;
+  const chunks = [];
+  let totalBytes = 0;
+  let aborted = false;
+
+  req.on('data', (chunk) => {
+    totalBytes += chunk.length;
+    if (totalBytes > maxBodyBytes) {
+      aborted = true;
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'Solicitud API excede el límite seguro de 2 MB.' }));
+      req.destroy();
+      return;
+    }
+    chunks.push(chunk);
+  });
+
+  req.on('end', () => {
+    if (aborted) return;
+    const bodyBuf = Buffer.concat(chunks);
+    const forwardHeaders = {};
+    for (const hName of ['content-type', 'authorization', 'x-posdata-token', 'accept']) {
+      if (req.headers[hName]) forwardHeaders[hName] = req.headers[hName];
+    }
+    if (bodyBuf.length > 0) {
+      forwardHeaders['content-length'] = String(bodyBuf.length);
+    }
+
+    const upstreamReq = transport.request(
+      targetUrl,
+      {
+        method: req.method || 'GET',
+        headers: forwardHeaders,
+        timeout: 15000,
+      },
+      (upstreamRes) => {
+        const resHeaders = {};
+        if (upstreamRes.headers['content-type']) {
+          resHeaders['Content-Type'] = upstreamRes.headers['content-type'];
+        }
+        res.writeHead(upstreamRes.statusCode || 502, resHeaders);
+        upstreamRes.pipe(res);
+      },
+    );
+
+    upstreamReq.on('timeout', () => {
+      upstreamReq.destroy();
+      if (!res.headersSent) {
+        res.writeHead(504, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, offline: true, error: 'Tiempo agotado al contactar el servidor POS & Data.' }));
+      }
+    });
+
+    upstreamReq.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, offline: true, error: 'Sin conexión con el servidor POS & Data.' }));
+      }
+    });
+
+    if (bodyBuf.length > 0) upstreamReq.write(bodyBuf);
+    upstreamReq.end();
+  });
+}
+
 function startBundledWebServer() {
   return new Promise((resolve) => {
-    if (offlineFallbackUrl) {
-      resolve(offlineFallbackUrl);
+    if (localAppUrl) {
+      resolve(localAppUrl);
       return;
     }
     const indexPath = path.join(WEB_DIST_DIR, 'index.html');
@@ -106,6 +187,11 @@ function startBundledWebServer() {
 
     const server = http.createServer((req, res) => {
       const reqUrl = (req.url || '/').split('?')[0];
+      if (reqUrl.startsWith('/api/')) {
+        proxyApiRequest(req, res);
+        return;
+      }
+
       let decoded = '/';
       try {
         decoded = decodeURIComponent(reqUrl);
@@ -135,15 +221,15 @@ function startBundledWebServer() {
       server.listen(0, '127.0.0.1', () => {
         const addr = server.address();
         staticServer = server;
-        offlineFallbackUrl = `http://127.0.0.1:${addr.port}`;
-        resolve(offlineFallbackUrl);
+        localAppUrl = `http://localhost:${addr.port}`;
+        resolve(localAppUrl);
       });
     });
 
     server.listen(PREFERRED_PORT, '127.0.0.1', () => {
       staticServer = server;
-      offlineFallbackUrl = `http://127.0.0.1:${PREFERRED_PORT}`;
-      resolve(offlineFallbackUrl);
+      localAppUrl = `http://localhost:${PREFERRED_PORT}`;
+      resolve(localAppUrl);
     });
   });
 }
@@ -174,7 +260,17 @@ function isTrustedIpcSender(evt) {
     const parsed = new URL(senderUrl);
     const liveOrigin = new URL(LIVE_APP_URL).origin;
     if (parsed.origin === liveOrigin) return true;
-    if (offlineFallbackUrl && parsed.origin === new URL(offlineFallbackUrl).origin) return true;
+    if (localAppUrl) {
+      const localOrigin = new URL(localAppUrl);
+      if (parsed.origin === localOrigin.origin) return true;
+      if (
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+        parsed.port === localOrigin.port
+      ) {
+        return true;
+      }
+    }
     return false;
   } catch {
     return false;
@@ -187,9 +283,80 @@ function assertTrustedIpcSender(evt) {
   }
 }
 
+function buildSpanishAppMenu() {
+  return Menu.buildFromTemplate([
+    {
+      label: 'Archivo',
+      submenu: [
+        {
+          label: 'Abrir respaldo editable (.txt)',
+          click: () => {
+            ensureTxtDatabaseFile();
+            void shell.openPath(TXT_DB_PATH);
+          },
+        },
+        {
+          label: 'Recargar aplicación',
+          accelerator: 'CmdOrCtrl+R',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.reloadIgnoringCache();
+            }
+          },
+        },
+        { type: 'separator' },
+        { label: 'Salir', role: 'quit' },
+      ],
+    },
+    {
+      label: 'Ver',
+      submenu: [
+        { label: 'Pantalla completa', accelerator: 'F11', role: 'togglefullscreen' },
+        { label: 'Acercar', role: 'zoomIn' },
+        { label: 'Alejar', role: 'zoomOut' },
+        { label: 'Tamaño real', role: 'resetZoom' },
+      ],
+    },
+    {
+      label: 'Ayuda',
+      submenu: [
+        {
+          label: 'Abrir versión web en navegador',
+          click: () => void shell.openExternal(LIVE_APP_URL),
+        },
+        {
+          label: 'Acerca de POS & Data v1.2.0',
+          click: () => {
+            const installDir = path.dirname(app.getPath('exe'));
+            void dialog.showMessageBox(mainWindow ?? undefined, {
+              type: 'info',
+              title: 'POS & Data v1.2.0',
+              message: 'POS & Data v1.2.0 — Edición Nativa Windows',
+              detail: [
+                `Carpeta instalada: ${installDir}`,
+                `Respaldo editable: ${TXT_DB_PATH}`,
+                `Nube sincronizada: ${LIVE_APP_URL}`,
+              ].join('\n'),
+              buttons: ['Aceptar'],
+            });
+          },
+        },
+      ],
+    },
+  ]);
+}
+
 async function createWindow() {
   ensureTxtDatabaseFile();
   usingOfflineFallback = false;
+  const iconPath = resolveWindowIconPath();
+
+  try {
+    const cleanUa = session.defaultSession.getUserAgent().replace(/\s*Electron\/[^\s]+/gi, '');
+    session.defaultSession.setUserAgent(cleanUa);
+  } catch {
+    // ignore UA adjustment error
+  }
 
   mainWindow = new BrowserWindow({
     width: 1360,
@@ -200,6 +367,7 @@ async function createWindow() {
     title: 'POS & Data v1.2.0 · POS y Control Operativo',
     autoHideMenuBar: true,
     backgroundColor: '#141415',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -216,10 +384,12 @@ async function createWindow() {
     }
   });
 
-  // Si la PC arranca sin internet, cambia automaticamente a la copia local empaquetada
+  // Si alguna carga remota falla, respalda con el servidor local empaquetado
   mainWindow.webContents.on('did-fail-load', async (_event, errorCode, _desc, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3 || usingOfflineFallback) return;
-    if (validatedURL && validatedURL.startsWith('http://127.0.0.1')) return;
+    if (validatedURL && (validatedURL.startsWith('http://127.0.0.1') || validatedURL.startsWith('http://localhost'))) {
+      return;
+    }
     const localUrl = await startBundledWebServer();
     if (localUrl && mainWindow && !mainWindow.isDestroyed()) {
       usingOfflineFallback = true;
@@ -258,6 +428,7 @@ async function createWindow() {
             width: 520,
             height: 680,
             backgroundColor: '#141415',
+            ...(iconPath ? { icon: iconPath } : {}),
             webPreferences: {
               contextIsolation: true,
               nodeIntegration: false,
@@ -274,7 +445,15 @@ async function createWindow() {
     return { action: 'deny' };
   });
 
-  mainWindow.loadURL(LIVE_APP_URL);
+  // Arranque nativo local-first desde archivos instalados en C:\ (y sincronización en la nube)
+  const bundledUrl = await startBundledWebServer();
+  if (bundledUrl) {
+    usingOfflineFallback = true;
+    mainWindow.loadURL(bundledUrl);
+  } else {
+    mainWindow.loadURL(LIVE_APP_URL);
+  }
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -573,10 +752,11 @@ ipcMain.handle('bizu:getLiveUrl', (evt) => {
 ipcMain.handle('bizu:reloadClean', async (evt) => {
   assertTrustedIpcSender(evt);
   if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const targetUrl = localAppUrl || (await startBundledWebServer()) || LIVE_APP_URL;
   try {
     await mainWindow.webContents.session.clearCache();
-    usingOfflineFallback = false;
-    await mainWindow.loadURL(LIVE_APP_URL);
+    usingOfflineFallback = targetUrl !== LIVE_APP_URL;
+    await mainWindow.loadURL(targetUrl);
     return true;
   } catch {
     mainWindow.webContents.reloadIgnoringCache();
@@ -595,7 +775,10 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(buildSpanishAppMenu());
+    void createWindow();
+  });
   app.on('window-all-closed', () => {
     if (staticServer) {
       staticServer.close();

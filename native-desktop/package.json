@@ -14,6 +14,12 @@
   "build": {
     "appId": "com.posdata.app",
     "productName": "POS & Data",
+    "compression": "maximum",
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ],
     "directories": {
       "output": "dist-win",
       "buildResources": "build"
@@ -21,21 +27,52 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "web-dist/**/*"
+      "web-dist/**/*",
+      "build/icon.ico",
+      "build/icon.png"
     ],
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "1034",
+      "displayLanguageSelector": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "menuCategory": "POS & Data",
       "shortcutName": "POS & Data",
+      "uninstallDisplayName": "POS & Data 1.2.0",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "license": "build/LICENCIA-ES.txt",
+      "include": "build/installer.nsh",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
       "artifactName": "POSData-Setup.exe"
     },
     "portable": {

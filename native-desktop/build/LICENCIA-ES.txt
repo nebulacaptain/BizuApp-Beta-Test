@@ -1,0 +1,23 @@
+﻿ACUERDO DE LICENCIA Y USO — POS & DATA v1.2.0 PARA WINDOWS
+============================================================
+
+1. USO AUTORIZADO
+Este instalador instala POS & Data v1.2.0 de forma nativa en tu equipo Windows
+(por defecto en C:\Program Files\POS & Data o en la carpeta que elijas).
+Puedes instalarlo y utilizarlo en tus cajas, mostradores, cocina y administracion.
+
+2. DATOS LOCALES Y SINCRONIZACION EN LA NUBE
+- Tu catalogo, ventas, cortes, inventario y respaldo local funcionan directamente
+  desde tu computadora e incluyen respaldo editable en Documentos\POSData.
+- Cuando el equipo cuenta con internet, los cambios se sincronizan con tu cuenta
+  de Firebase / Cloud Run y con tus dispositivos Android vinculados.
+
+3. IMPRESION TERMICA Y HARDWARE DE CAJA
+Incluye soporte nativo para impresion termica ESC/POS por USB (cola RAW de
+Windows) o red local LAN (TCP 9100), asi como apertura automatica de cajon RJ11.
+
+4. RESPONSABILIDAD
+El software se proporciona tal cual, para operacion comercial de punto de venta.
+Conserva tus respaldos periodicos antes de cambios mayores en tu equipo.
+
+Haz clic en "Acepto" para continuar con la eleccion de carpeta e instalacion.
