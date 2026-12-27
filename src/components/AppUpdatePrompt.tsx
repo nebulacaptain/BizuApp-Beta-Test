@@ -71,7 +71,14 @@ export const AppUpdatePrompt: React.FC<AppUpdatePromptProps> = ({
           className="bizu-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${updating ? 'animate-spin' : ''}`} />
-          <span>{updating ? 'Actualizando...' : 'Actualizar ahora'}</span>
+          <span>
+            {updating
+              ? 'Actualizando...'
+              : (platform === 'Windows .exe' || platform === 'Android APK') &&
+                  (updateInfo.source === 'github-release' || updateInfo.source === 'github-manifest')
+                ? 'Descargar actualización'
+                : 'Actualizar ahora'}
+          </span>
         </button>
         <button
           type="button"

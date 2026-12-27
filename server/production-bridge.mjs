@@ -1,5 +1,5 @@
 /**
- * POSData v1.2.0 — Servidor Unificado de Producción y Puente Nativo Local
+ * POS & Data v1.0.0 — Servidor Unificado de Producción y Puente Nativo Local
  *
  * Modos de ejecución:
  *  - Puente local en sucursal : node server/production-bridge.mjs (127.0.0.1:41736)
@@ -502,7 +502,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'POS & Data Production Server',
-    version: '1.2.0',
+    version: '1.0.0',
     authRequired: !ALLOW_UNAUTH_LOCAL,
     capabilities: {
       escPosLanPrint: true,
@@ -937,7 +937,7 @@ if (fs.existsSync(DIST_INDEX)) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   app.listen(PORT, HOST, () => {
-    console.log(`[POS & Data Server v1.2.0] Escuchando en http://${HOST}:${PORT}`);
+    console.log(`[POS & Data Server v1.0.0] Escuchando en http://${HOST}:${PORT}`);
   });
 }
 

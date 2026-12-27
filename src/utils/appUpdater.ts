@@ -2,15 +2,27 @@ import { APP_VERSION } from './appPreferences';
 
 declare const __BIZU_BUILD_ID__: string | undefined;
 declare const __BIZU_APP_VERSION__: string | undefined;
+declare const __BIZU_GITHUB_REPO__: string | undefined;
 
 export type RuntimePlatform = 'Windows .exe' | 'Android APK' | 'Web';
+
+export type UpdateSource =
+  | 'github-release'
+  | 'github-manifest'
+  | 'version-manifest'
+  | 'service-worker'
+  | 'none';
 
 export interface AppUpdateInfo {
   available: boolean;
   remoteVersion: string;
   remoteBuildId: string;
   releasedAt?: string;
-  source: 'version-manifest' | 'service-worker' | 'none';
+  downloadUrl?: string;
+  releaseUrl?: string;
+  repo?: string;
+  repoPrivateOrUnreachable?: boolean;
+  source: UpdateSource;
 }
 
 export const CURRENT_APP_VERSION: string =
@@ -22,6 +34,72 @@ export const CURRENT_BUILD_ID: string =
   typeof __BIZU_BUILD_ID__ === 'string' && __BIZU_BUILD_ID__.trim()
     ? __BIZU_BUILD_ID__
     : 'dev';
+
+export const GITHUB_REPO: string =
+  typeof __BIZU_GITHUB_REPO__ === 'string' && __BIZU_GITHUB_REPO__.trim()
+    ? __BIZU_GITHUB_REPO__.trim()
+    : 'nebulacaptain/BizuApp-Beta-Test';
+
+export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
+
+/**
+ * Compares two semantic version strings (e.g. "1.0.1" vs "1.0.0").
+ * Returns > 0 if `remote` is newer, < 0 if older, 0 if equal.
+ */
+export function compareSemver(remote: string, current: string): number {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((part) => {
+        const n = Number.parseInt(part, 10);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+      });
+  const a = parse(remote);
+  const b = parse(current);
+  const len = Math.max(a.length, b.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+const IGNORED_BUILD_IDS = new Set(['', 'dev', '1.0.0-initial']);
+
+/**
+ * Determines whether a remote release/manifest represents a newer build than the running client.
+ * Never suggests a downgrade when remote semver is older than current semver.
+ */
+export function isRemoteUpdateNewer(params: {
+  currentVersion: string;
+  currentBuildId: string;
+  remoteVersion: string;
+  remoteBuildId?: string;
+}): boolean {
+  const remoteVer = params.remoteVersion.trim().replace(/^v/i, '');
+  const currentVer = params.currentVersion.trim().replace(/^v/i, '');
+  if (!remoteVer) return false;
+
+  const cmp = compareSemver(remoteVer, currentVer);
+  if (cmp > 0) return true;
+  if (cmp < 0) return false;
+
+  const curBuild = (params.currentBuildId || '').trim();
+  const remBuild = (params.remoteBuildId || '').trim();
+  if (
+    !IGNORED_BUILD_IDS.has(curBuild) &&
+    !IGNORED_BUILD_IDS.has(remBuild) &&
+    remBuild !== curBuild &&
+    remBuild !== remoteVer &&
+    remBuild !== `v${remoteVer}`
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function detectRuntimePlatform(): RuntimePlatform {
   if (typeof window === 'undefined') return 'Web';
@@ -45,91 +123,274 @@ export function getRuntimeDeviceLabel(): string {
   return 'Navegador';
 }
 
-export async function checkForAppUpdate(): Promise<AppUpdateInfo> {
-  if (typeof window === 'undefined') {
-    return {
-      available: false,
-      remoteVersion: CURRENT_APP_VERSION,
-      remoteBuildId: CURRENT_BUILD_ID,
-      source: 'none',
-    };
-  }
+interface GithubReleaseAsset {
+  name?: string;
+  browser_download_url?: string;
+}
 
-  // 1. Check Service Worker waiting state (works offline-first on PWA/Web/Android WebView)
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        await reg.update().catch(() => {
-          // ignore offline SW update error
-        });
-        if (reg.waiting) {
-          return {
-            available: true,
-            remoteVersion: CURRENT_APP_VERSION,
-            remoteBuildId: `sw-${Date.now()}`,
-            source: 'service-worker',
-          };
-        }
-      }
-    }
-  } catch {
-    // ignore SW check errors
-  }
+interface GithubReleasePayload {
+  tag_name?: string;
+  published_at?: string;
+  html_url?: string;
+  assets?: GithubReleaseAsset[];
+}
 
-  // 2. Fetch live /version.json directly from network (universal across Web, Android APK & Windows EXE)
+async function checkGithubFromBrowser(platform: RuntimePlatform): Promise<AppUpdateInfo> {
+  let repoPrivateOrUnreachable = false;
+
+  // A. Check GitHub Releases API (contains compiled .exe, .apk and latest-version.json)
   try {
-    const res = await fetch(`/version.json?t=${Date.now()}`, {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
       cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' },
+      headers: { Accept: 'application/vnd.github+json' },
     });
-    if (!res.ok) {
+    if (res.ok) {
+      const rel = (await res.json()) as GithubReleasePayload;
+      const tag = String(rel.tag_name || '').trim();
+      const remoteVersion = tag.replace(/^v/i, '').trim() || CURRENT_APP_VERSION;
+      const remoteBuildId = tag || remoteVersion;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const setupAsset = assets.find((a) => /POSData-Setup\.exe$/i.test(String(a?.name || '')));
+      const apkAsset = assets.find((a) => /POSData-Android\.apk$/i.test(String(a?.name || '')));
+      const releaseUrl = rel.html_url || GITHUB_RELEASES_URL;
+      const downloadUrl =
+        platform === 'Windows .exe'
+          ? setupAsset?.browser_download_url || releaseUrl
+          : platform === 'Android APK'
+            ? apkAsset?.browser_download_url || releaseUrl
+            : releaseUrl;
+
+      const available = isRemoteUpdateNewer({
+        currentVersion: CURRENT_APP_VERSION,
+        currentBuildId: CURRENT_BUILD_ID,
+        remoteVersion,
+        remoteBuildId,
+      });
+
       return {
-        available: false,
-        remoteVersion: CURRENT_APP_VERSION,
-        remoteBuildId: CURRENT_BUILD_ID,
-        source: 'none',
+        available,
+        remoteVersion,
+        remoteBuildId,
+        releasedAt: rel.published_at,
+        downloadUrl,
+        releaseUrl,
+        repo: GITHUB_REPO,
+        source: available ? 'github-release' : 'none',
       };
     }
-    const data = (await res.json()) as {
-      version?: string;
-      buildId?: string;
-      releasedAt?: string;
-    };
-    const remoteVersion = String(data.version || CURRENT_APP_VERSION).trim();
-    const remoteBuildId = String(data.buildId || '').trim();
+    if (res.status === 404 || res.status === 403) {
+      repoPrivateOrUnreachable = true;
+    }
+  } catch {
+    // Offline or blocked — try raw fallback below
+  }
 
-    const versionChanged = remoteVersion !== '' && remoteVersion !== CURRENT_APP_VERSION;
-    const buildChanged =
-      CURRENT_BUILD_ID !== 'dev' &&
-      remoteBuildId !== '' &&
-      remoteBuildId !== 'dev' &&
-      remoteBuildId !== CURRENT_BUILD_ID;
-
-    if (versionChanged || buildChanged) {
+  // B. Fallback to raw public/version.json in main branch
+  try {
+    const rawRes = await fetch(
+      `https://raw.githubusercontent.com/${GITHUB_REPO}/main/public/version.json?t=${Date.now()}`,
+      { cache: 'no-store' },
+    );
+    if (rawRes.ok) {
+      const data = (await rawRes.json()) as {
+        version?: string;
+        buildId?: string;
+        releasedAt?: string;
+      };
+      const remoteVersion = String(data.version || CURRENT_APP_VERSION).trim();
+      const remoteBuildId = String(data.buildId || '').trim();
+      const available = isRemoteUpdateNewer({
+        currentVersion: CURRENT_APP_VERSION,
+        currentBuildId: CURRENT_BUILD_ID,
+        remoteVersion,
+        remoteBuildId,
+      });
       return {
-        available: true,
+        available,
         remoteVersion,
         remoteBuildId: remoteBuildId || remoteVersion,
         releasedAt: data.releasedAt,
-        source: 'version-manifest',
+        releaseUrl: GITHUB_RELEASES_URL,
+        downloadUrl: GITHUB_RELEASES_URL,
+        repo: GITHUB_REPO,
+        source: available ? 'github-manifest' : 'none',
       };
     }
+    if (rawRes.status === 404 || rawRes.status === 403) {
+      repoPrivateOrUnreachable = true;
+    }
   } catch {
-    // Offline or network unreachable — silently skip
+    // Offline
   }
 
   return {
     available: false,
     remoteVersion: CURRENT_APP_VERSION,
     remoteBuildId: CURRENT_BUILD_ID,
+    releaseUrl: GITHUB_RELEASES_URL,
+    repo: GITHUB_REPO,
+    repoPrivateOrUnreachable,
     source: 'none',
   };
 }
 
-export async function applyAppUpdate(): Promise<void> {
+export async function checkForAppUpdate(): Promise<AppUpdateInfo> {
+  if (typeof window === 'undefined') {
+    return {
+      available: false,
+      remoteVersion: CURRENT_APP_VERSION,
+      remoteBuildId: CURRENT_BUILD_ID,
+      repo: GITHUB_REPO,
+      source: 'none',
+    };
+  }
+
+  const platform = detectRuntimePlatform();
+  const isLocalBundledDesktop =
+    platform === 'Windows .exe' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  // 1. Check Service Worker waiting state (Web / PWA / hosted WebView)
+  if (!isLocalBundledDesktop) {
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update().catch(() => {
+            // ignore offline SW update error
+          });
+          if (reg.waiting) {
+            return {
+              available: true,
+              remoteVersion: CURRENT_APP_VERSION,
+              remoteBuildId: `sw-${Date.now()}`,
+              repo: GITHUB_REPO,
+              source: 'service-worker',
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore SW check errors
+    }
+
+    // 2. Fetch live /version.json directly from deployed web host
+    try {
+      const res = await fetch(`/version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          version?: string;
+          buildId?: string;
+          releasedAt?: string;
+        };
+        const remoteVersion = String(data.version || CURRENT_APP_VERSION).trim();
+        const remoteBuildId = String(data.buildId || '').trim();
+        if (
+          isRemoteUpdateNewer({
+            currentVersion: CURRENT_APP_VERSION,
+            currentBuildId: CURRENT_BUILD_ID,
+            remoteVersion,
+            remoteBuildId,
+          })
+        ) {
+          return {
+            available: true,
+            remoteVersion,
+            remoteBuildId: remoteBuildId || remoteVersion,
+            releasedAt: data.releasedAt,
+            repo: GITHUB_REPO,
+            source: 'version-manifest',
+          };
+        }
+      }
+    } catch {
+      // Offline or unreachable — proceed to GitHub check
+    }
+  }
+
+  // 3. Windows Electron (.exe): check GitHub Releases via trusted Node IPC (no CORS limits)
+  if (platform === 'Windows .exe' && window.bizuDesktop?.checkGithubUpdate) {
+    try {
+      const gh = await window.bizuDesktop.checkGithubUpdate();
+      if (gh && gh.ok && gh.version) {
+        const remoteVersion = String(gh.version).trim();
+        const remoteBuildId = String(gh.buildId || remoteVersion).trim();
+        const available = isRemoteUpdateNewer({
+          currentVersion: CURRENT_APP_VERSION,
+          currentBuildId: CURRENT_BUILD_ID,
+          remoteVersion,
+          remoteBuildId,
+        });
+        const releaseUrl = gh.releaseUrl || GITHUB_RELEASES_URL;
+        const downloadUrl = gh.windowsSetupUrl || releaseUrl;
+        return {
+          available,
+          remoteVersion,
+          remoteBuildId,
+          releasedAt: gh.releasedAt,
+          downloadUrl,
+          releaseUrl,
+          repo: gh.repo || GITHUB_REPO,
+          source: available ? (gh.source || 'github-release') : 'none',
+        };
+      }
+      return {
+        available: false,
+        remoteVersion: CURRENT_APP_VERSION,
+        remoteBuildId: CURRENT_BUILD_ID,
+        releaseUrl: GITHUB_RELEASES_URL,
+        repo: gh?.repo || GITHUB_REPO,
+        repoPrivateOrUnreachable: Boolean(gh?.repoPrivateOrUnreachable),
+        source: 'none',
+      };
+    } catch {
+      // fall through to browser check
+    }
+  }
+
+  // 4. Web & Android APK: check GitHub Releases / raw version.json directly
+  return checkGithubFromBrowser(platform);
+}
+
+function triggerExternalDownloadLink(url: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export async function applyAppUpdate(info?: AppUpdateInfo | null): Promise<void> {
   if (typeof window === 'undefined') return;
 
+  const platform = detectRuntimePlatform();
+  const isGithubNativeUpdate =
+    info?.source === 'github-release' || info?.source === 'github-manifest';
+
+  // Windows (.exe): open direct installer download from GitHub Releases safely via Electron IPC
+  if (platform === 'Windows .exe' && isGithubNativeUpdate) {
+    const targetUrl = info?.downloadUrl || info?.releaseUrl || GITHUB_RELEASES_URL;
+    if (window.bizuDesktop?.openUpdateDownload) {
+      await window.bizuDesktop.openUpdateDownload(targetUrl);
+      return;
+    }
+    triggerExternalDownloadLink(targetUrl);
+    return;
+  }
+
+  // Android (.apk): open direct APK installer download from GitHub Releases
+  if (platform === 'Android APK' && isGithubNativeUpdate) {
+    const targetUrl = info?.downloadUrl || info?.releaseUrl || GITHUB_RELEASES_URL;
+    triggerExternalDownloadLink(targetUrl);
+    return;
+  }
+
+  // Web / PWA: if update came only from GitHub while web host hasn't rebuilt yet, open release or reload
   // Activate any waiting Service Worker first
   try {
     if ('serviceWorker' in navigator) {
@@ -152,7 +413,7 @@ export async function applyAppUpdate(): Promise<void> {
     // ignore cache clear error
   }
 
-  // Windows Electron (.exe): clear Electron HTTP session cache and reload LIVE_APP_URL
+  // Windows Electron (.exe): clear Electron HTTP session cache and reload
   if (window.bizuDesktop?.reloadClean) {
     try {
       await window.bizuDesktop.reloadClean();

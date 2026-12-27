@@ -14,6 +14,8 @@ const desktopApi = {
   getAppVersion: () => ipcRenderer.invoke('bizu:getAppVersion'),
   getLiveUrl: () => ipcRenderer.invoke('bizu:getLiveUrl'),
   reloadClean: () => ipcRenderer.invoke('bizu:reloadClean'),
+  checkGithubUpdate: () => ipcRenderer.invoke('bizu:checkGithubUpdate'),
+  openUpdateDownload: (url) => ipcRenderer.invoke('bizu:openUpdateDownload', url),
 };
 
 contextBridge.exposeInMainWorld('posdataDesktop', desktopApi);

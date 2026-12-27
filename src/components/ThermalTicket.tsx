@@ -235,12 +235,14 @@ export function ThermalTicket({
           {expenses.map((exp) => (
             <div key={exp.id} className="space-y-0">
               <div className="flex justify-between gap-1">
-                <span className="truncate">
-                  {exp.folio} T{exp.shift} {exp.time}
+                <span className="truncate font-semibold">
+                  {exp.concept.trim() || 'Compra / Gasto'}
                 </span>
                 <span className="shrink-0">{formatCurrency(exp.amount)}</span>
               </div>
-              <div className="truncate opacity-80">{exp.concept}</div>
+              <div className="truncate opacity-80">
+                {exp.folio} · T{exp.shift} · {exp.time}
+              </div>
             </div>
           ))}
         </div>
@@ -444,8 +446,15 @@ export function buildPlainTextTicket(
   if (includeExpensesDetail && expenses.length > 0) {
     out.push(`DETALLE DE COMPRAS (${expenses.length})`);
     for (const exp of expenses) {
-      out.push(row(`${exp.folio} T${exp.shift} ${exp.time}`, formatCurrency(exp.amount)));
-      out.push(`  ${exp.concept}`);
+      const conceptLabel = (exp.concept || 'Compra / Gasto').trim();
+      const amtStr = formatCurrency(exp.amount);
+      const maxConceptWidth = Math.max(12, 42 - amtStr.length - 1);
+      const shortConcept =
+        conceptLabel.length > maxConceptWidth
+          ? `${conceptLabel.slice(0, Math.max(1, maxConceptWidth - 1))}…`
+          : conceptLabel;
+      out.push(row(shortConcept, amtStr));
+      out.push(`  ${exp.folio} T${exp.shift} ${exp.time}`);
     }
     out.push(line);
   }

@@ -11,7 +11,11 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { fetchCutDatasets, type CutDataset } from '../services/bizuService';
+import {
+  fetchCutDatasets,
+  mergeLiveCutDataset,
+  type CutDataset,
+} from '../services/bizuService';
 import {
   parsePosOrderMetadata,
   type AuditLogRecord,
@@ -40,6 +44,7 @@ interface Props {
   uid: string;
   activeBranch: Branch;
   cuts: DailyCut[];
+  liveActiveCutDataset?: CutDataset | null;
   products?: Product[];
   posAccounts?: PosAccount[];
   auditLogs?: AuditLogRecord[];
@@ -127,6 +132,7 @@ export function StatisticsView({
   uid,
   activeBranch,
   cuts,
+  liveActiveCutDataset = null,
   products = [],
   posAccounts = [],
   auditLogs = [],
@@ -180,10 +186,20 @@ export function StatisticsView({
     setExportMsg(null);
   }, [granularity]);
 
+  const effectiveDatasets = useMemo(
+    () =>
+      mergeLiveCutDataset(
+        datasets,
+        liveActiveCutDataset,
+        (ds) => ds.cut.branchId === activeBranch.id,
+      ),
+    [datasets, liveActiveCutDataset, activeBranch.id],
+  );
+
   const allBuckets = useMemo<PeriodBucket[]>(() => {
     const map = new Map<string, PeriodBucket>();
 
-    for (const ds of datasets) {
+    for (const ds of effectiveDatasets) {
       const meta = getBucketMeta(ds.cut.date, granularity);
       let b = map.get(meta.key);
       if (!b) {
@@ -232,13 +248,13 @@ export function StatisticsView({
     }
 
     return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
-  }, [datasets, granularity]);
+  }, [effectiveDatasets, granularity]);
 
   const scopedDatasets = useMemo(() => {
-    if (selectedPeriodKey === 'all') return datasets;
+    if (selectedPeriodKey === 'all') return effectiveDatasets;
     const found = allBuckets.find((b) => b.key === selectedPeriodKey);
-    return found ? found.datasets : datasets;
-  }, [allBuckets, datasets, selectedPeriodKey]);
+    return found ? found.datasets : effectiveDatasets;
+  }, [allBuckets, effectiveDatasets, selectedPeriodKey]);
 
   // Period-over-period comparison: if specific bucket is selected, compare with previous bucket.
   // If 'all' is selected and we have >= 2 buckets, compare latest bucket vs previous bucket.
@@ -321,6 +337,8 @@ export function StatisticsView({
     let totalOrders = 0;
     let totalExpenses = 0;
     let totalExpenseCount = 0;
+    let totalCashEntries = 0;
+    let totalCashExits = 0;
     let totalDiff = 0;
     let countedShifts = 0;
     let balancedShifts = 0;
@@ -355,6 +373,8 @@ export function StatisticsView({
       totalOrders += s.totalOrderCount;
       totalExpenses = roundMoney(totalExpenses + s.totalExpenses);
       totalExpenseCount += s.totalExpenseCount;
+      totalCashEntries = roundMoney(totalCashEntries + s.totalCashEntries);
+      totalCashExits = roundMoney(totalCashExits + s.totalWithdrawals + s.totalDeposits);
       totalDiff = roundMoney(totalDiff + s.totalDifference);
 
       s1Sales = roundMoney(s1Sales + s.shift1.totalSales);
@@ -561,6 +581,8 @@ export function StatisticsView({
       totalOrders,
       totalExpenses,
       totalExpenseCount,
+      totalCashEntries,
+      totalCashExits,
       netFlow,
       expenseRatioPct,
       avgTicket,
@@ -870,6 +892,11 @@ export function StatisticsView({
               </div>
               <div className="text-[11px] text-[var(--text-muted)]">
                 Gastos {formatCurrency(insights.totalExpenses)} ({insights.expenseRatioPct}% de ventas)
+                {(insights.totalCashEntries > 0 || insights.totalCashExits > 0) && (
+                  <>
+                    {' '}· Mov. caja +{formatCurrency(insights.totalCashEntries)} / -{formatCurrency(insights.totalCashExits)}
+                  </>
+                )}
               </div>
             </div>
 

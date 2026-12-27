@@ -9,6 +9,11 @@ import {
   Unlock,
 } from 'lucide-react';
 import { LIMITS, type Branch, type DailyCut, type Employee } from '../types/bizu';
+import {
+  fetchCutDatasets,
+  mergeLiveCutDataset,
+  type CutDataset,
+} from '../services/bizuService';
 import type { ExportPeriodKind } from '../utils/excelExport';
 import {
   formatCurrency,
@@ -16,11 +21,14 @@ import {
   formatDateShortEs,
   getTodayIsoDate,
   getWeekdayEs,
+  roundMoney,
 } from '../utils/calculations';
 
 interface Props {
+  uid: string;
   cuts: DailyCut[];
   selectedCutId: string | null;
+  liveActiveCutDataset?: CutDataset | null;
   activeBranch: Branch | null;
   branches: Branch[];
   employees: Employee[];
@@ -53,8 +61,10 @@ interface Props {
 }
 
 export function HistoryAndNewCutView({
+  uid,
   cuts,
   selectedCutId,
+  liveActiveCutDataset = null,
   activeBranch,
   branches,
   employees,
@@ -107,6 +117,45 @@ export function HistoryAndNewCutView({
   const [confirmDeleteCutId, setConfirmDeleteCutId] = useState<string | null>(null);
   const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
   const [reopeningCutId, setReopeningCutId] = useState<string | null>(null);
+  const [fetchedDatasets, setFetchedDatasets] = useState<CutDataset[]>([]);
+
+  const historyCutsSignature = useMemo(
+    () =>
+      cuts
+        .slice(0, 30)
+        .map((c) => `${c.id}:${c.status}:${c.shift1ActualCash}:${c.shift2ActualCash}`)
+        .join('|'),
+    [cuts],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const recentCuts = cuts.slice(0, 30);
+    if (!uid || recentCuts.length === 0) {
+      setFetchedDatasets([]);
+      return;
+    }
+    void fetchCutDatasets(uid, recentCuts)
+      .then((loaded) => {
+        if (!cancelled) setFetchedDatasets(loaded);
+      })
+      .catch(() => {
+        // Non-blocking history summary enrichment
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, historyCutsSignature]);
+
+  const datasetByCutId = useMemo(() => {
+    const merged = mergeLiveCutDataset(fetchedDatasets, liveActiveCutDataset);
+    const map = new Map<string, CutDataset>();
+    for (const ds of merged) {
+      map.set(ds.cut.id, ds);
+    }
+    return map;
+  }, [fetchedDatasets, liveActiveCutDataset]);
 
   useEffect(() => {
     setOpeningFund1(String(defaultOpeningFund1));
@@ -769,6 +818,7 @@ export function HistoryAndNewCutView({
                   <th className="py-3 px-6">Sucursal</th>
                   <th className="py-3 px-6">Turno 1 · Inicio</th>
                   <th className="py-3 px-6">Turno 2 · Inicio</th>
+                  <th className="py-3 px-6">Entradas / Salidas</th>
                   <th className="py-3 px-6">Estado</th>
                   <th className="py-3 px-6 text-right">Acciones</th>
                 </tr>
@@ -776,6 +826,22 @@ export function HistoryAndNewCutView({
               <tbody className="divide-y divide-[var(--border-subtle)] text-sm">
                 {filteredCuts.map((c) => {
                   const isCurrent = c.id === selectedCutId;
+                  const ds = datasetByCutId.get(c.id);
+                  const totalEntries = ds
+                    ? roundMoney(ds.summary.totalSales + ds.summary.totalCashEntries)
+                    : 0;
+                  const totalExits = ds
+                    ? roundMoney(
+                        ds.summary.totalExpenses +
+                          ds.summary.totalWithdrawals +
+                          ds.summary.totalDeposits,
+                      )
+                    : 0;
+                  const totalMovCount = ds
+                    ? ds.summary.totalOrderCount +
+                      ds.summary.totalExpenseCount +
+                      ds.movements.length
+                    : 0;
                   return (
                     <tr
                       key={c.id}
@@ -810,6 +876,26 @@ export function HistoryAndNewCutView({
                         <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
                           {formatCurrency(c.shift2OpeningFund)}
                         </div>
+                      </td>
+                      <td className="py-3.5 px-6 text-xs whitespace-nowrap">
+                        {ds ? (
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2 font-mono-num text-[11px]">
+                              <span className="font-semibold text-[var(--status-ok)]">
+                                +{formatCurrency(totalEntries)}
+                              </span>
+                              <span className="text-[var(--text-muted)]">/</span>
+                              <span className="font-semibold text-[var(--status-danger)]">
+                                -{formatCurrency(totalExits)}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--text-muted)] font-mono-num">
+                              Caja {formatCurrency(ds.summary.totalExpectedCash)} · {totalMovCount} mov.
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[var(--text-muted)]">Cargando...</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-6 text-xs font-semibold whitespace-nowrap">
                         <span

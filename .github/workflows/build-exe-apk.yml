@@ -152,10 +152,28 @@ jobs:
           if-no-files-found: error
 
   package-combined-zip:
-    name: Empaquetar .zip conjunto (.exe Windows + .apk Android)
+    name: Empaquetar .zip conjunto y publicar GitHub Release (.exe + .apk + iOS)
     needs: [build-windows-exe, build-android-apk]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - name: Descargar codigo fuente (leer version de package.json)
+        uses: actions/checkout@v4
+
+      - name: Leer version y metadatos de compilacion
+        id: meta
+        run: |
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-8)"
+          BUILD_ID="${APP_VERSION}-r${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          RELEASED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_id=${BUILD_ID}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "released_at=${RELEASED_AT}" >> "$GITHUB_OUTPUT"
+
       - name: Descargar instaladores Windows (.exe)
         uses: actions/download-artifact@v4
         with:
@@ -168,16 +186,22 @@ jobs:
           name: POSData-Android-APK
           path: release-bundle/Android-APK
 
-      - name: Crear guia, lanzador iOS y archivo .zip conjunto v1.2.0
+      - name: Crear guia, lanzador iOS, manifiesto latest-version.json y archivo .zip conjunto
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_ID: ${{ steps.meta.outputs.build_id }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          RELEASED_AT: ${{ steps.meta.outputs.released_at }}
         run: |
           mkdir -p release-bundle/iOS-iPhone-iPad
-          cat << 'EOF' > release-bundle/iOS-iPhone-iPad/Instalar-en-iPhone-iPad.html
+          cat << EOF > release-bundle/iOS-iPhone-iPad/Instalar-en-iPhone-iPad.html
           <!doctype html>
           <html lang="es">
           <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>Instalar POS &amp; Data v1.2.0 en iPhone y iPad (iOS)</title>
+            <title>Instalar POS &amp; Data v${APP_VERSION} en iPhone y iPad (iOS)</title>
             <style>
               body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #141415; color: #f5f5f7; margin: 0; padding: 28px 18px; display: flex; justify-content: center; }
               .card { max-width: 560px; width: 100%; background: #1e1e22; border: 1px solid #32323a; border-radius: 18px; padding: 26px; box-sizing: border-box; }
@@ -189,22 +213,22 @@ jobs:
           </head>
           <body>
             <div class="card">
-              <h1>Instalar POS &amp; Data v1.2.0 en iPhone / iPad (Gratis)</h1>
+              <h1>Instalar POS &amp; Data v${APP_VERSION} en iPhone / iPad (Gratis)</h1>
               <p>Sin App Store y sincronizado en vivo con Windows y Android:</p>
               <ol>
                 <li>Abre el enlace de abajo en <strong>Safari</strong>.</li>
                 <li>Toca <strong>Compartir</strong> (cuadro con flecha hacia arriba abajo).</li>
                 <li>Elige <strong>Agregar a pantalla de inicio</strong> &rarr; <strong>Agregar</strong>.</li>
               </ol>
-              <a class="btn" href="https://posdata-bizu.cloud.run">Abrir POS &amp; Data v1.2.0 en Safari</a>
+              <a class="btn" href="https://posdata-bizu.cloud.run">Abrir POS &amp; Data v${APP_VERSION} en Safari</a>
               <p style="margin-top:14px;font-size:12px;">URL: <code>https://posdata-bizu.cloud.run</code></p>
             </div>
           </body>
           </html>
           EOF
-          cat << 'EOF' > release-bundle/LEEME-INSTALACION.txt
+          cat << EOF > release-bundle/LEEME-INSTALACION.txt
           ========================================================================
-            POS & DATA v1.2.0 — PAQUETE COMPILADO WINDOWS (.EXE) + ANDROID (.APK) + iOS
+            POS & DATA v${APP_VERSION} — PAQUETE COMPILADO WINDOWS (.EXE) + ANDROID (.APK) + iOS
           ========================================================================
 
           Contenido del paquete:
@@ -214,13 +238,63 @@ jobs:
             4) iOS-iPhone-iPad/Instalar-en-iPhone-iPad.html (Instalacion gratis en iPhone/iPad via Safari)
 
           Impresion termica USB RAW ESC/POS y LAN TCP 9100 incluidos en Windows (.exe).
+          Actualizaciones vinculadas automaticamente a GitHub Releases (${GITHUB_REPOSITORY}).
+          EOF
+          cat << EOF > latest-version.json
+          {
+            "version": "${APP_VERSION}",
+            "buildId": "${BUILD_ID}",
+            "commitSha": "${SHORT_SHA}",
+            "releasedAt": "${RELEASED_AT}",
+            "repo": "${GITHUB_REPOSITORY}",
+            "releaseTag": "${RELEASE_TAG}",
+            "releaseUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}",
+            "downloads": {
+              "windowsSetup": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/POSData-Setup.exe",
+              "windowsPortable": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/POSData-Portable.exe",
+              "androidApk": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/POSData-Android.apk",
+              "bundleZip": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/POSData-v${APP_VERSION}-Windows-Android-iOS.zip"
+            }
+          }
           EOF
           cd release-bundle
-          zip -r ../POSData-v1.2.0-Windows-Android-iOS.zip .
+          zip -r "../POSData-v${APP_VERSION}-Windows-Android-iOS.zip" .
 
-      - name: Subir paquete .zip conjunto v1.2.0 (.exe + .apk + iOS)
+      - name: Subir paquete .zip conjunto (.exe + .apk + iOS)
         uses: actions/upload-artifact@v4
         with:
-          name: POSData-v1.2.0-Windows-Android-iOS-ZIP
-          path: POSData-v1.2.0-Windows-Android-iOS.zip
+          name: POSData-v${{ steps.meta.outputs.version }}-Windows-Android-iOS-ZIP
+          path: |
+            POSData-v${{ steps.meta.outputs.version }}-Windows-Android-iOS.zip
+            latest-version.json
           if-no-files-found: error
+
+      - name: Publicar o actualizar GitHub Release automatico para dispositivos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_ID: ${{ steps.meta.outputs.build_id }}
+          RELEASED_AT: ${{ steps.meta.outputs.released_at }}
+        run: |
+          NOTES="POS & Data v${APP_VERSION} (compilación ${BUILD_ID} · ${RELEASED_AT}). Incluye instalador Windows (.exe), versión portable, APK Android y paquete combinado."
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" --title "POS & Data ${RELEASE_TAG}" --notes "${NOTES}" --latest
+            gh release upload "${RELEASE_TAG}" \
+              "release-bundle/Windows-EXE/POSData-Setup.exe" \
+              "release-bundle/Windows-EXE/POSData-Portable.exe" \
+              "release-bundle/Android-APK/POSData-Android.apk" \
+              "POSData-v${APP_VERSION}-Windows-Android-iOS.zip" \
+              "latest-version.json" \
+              --clobber
+          else
+            gh release create "${RELEASE_TAG}" \
+              "release-bundle/Windows-EXE/POSData-Setup.exe" \
+              "release-bundle/Windows-EXE/POSData-Portable.exe" \
+              "release-bundle/Android-APK/POSData-Android.apk" \
+              "POSData-v${APP_VERSION}-Windows-Android-iOS.zip" \
+              "latest-version.json" \
+              --title "POS & Data ${RELEASE_TAG}" \
+              --notes "${NOTES}" \
+              --latest
+          fi

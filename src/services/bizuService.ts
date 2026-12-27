@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   serverTimestamp,
@@ -1494,6 +1495,42 @@ export interface CutDataset {
   summary: DaySummary;
 }
 
+async function getDocsPreferServer(q: ReturnType<typeof query>) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return getDocs(q);
+  }
+  try {
+    return await getDocsFromServer(q);
+  } catch {
+    return getDocs(q);
+  }
+}
+
+/**
+ * Merges a live in-memory CutDataset (from onSnapshot listeners on the active cut)
+ * into a list of fetched historical CutDatasets so views reflect entries & exits immediately.
+ */
+export function mergeLiveCutDataset(
+  datasets: CutDataset[],
+  liveDataset?: CutDataset | null,
+  shouldIncludeLive?: (ds: CutDataset) => boolean,
+): CutDataset[] {
+  if (!liveDataset) return datasets;
+  if (shouldIncludeLive && !shouldIncludeLive(liveDataset)) return datasets;
+  let replaced = false;
+  const merged = datasets.map((ds) => {
+    if (ds.cut.id === liveDataset.cut.id) {
+      replaced = true;
+      return liveDataset;
+    }
+    return ds;
+  });
+  if (!replaced) {
+    merged.push(liveDataset);
+  }
+  return merged.sort((a, b) => b.cut.date.localeCompare(a.cut.date));
+}
+
 /**
  * Fetches subcollections (orders, expenses, cashMovements) for a list of cuts
  * owned by the authenticated user in controlled batches, returning full computed summaries.
@@ -1510,13 +1547,13 @@ export async function fetchCutDatasets(uid: string, cuts: DailyCut[]): Promise<C
       slice.map(async (cut) => {
         try {
           const [ordersSnap, expensesSnap, movementsSnap] = await Promise.all([
-            getDocs(
+            getDocsPreferServer(
               query(collection(db, 'dailyCuts', cut.id, 'orders'), where('ownerId', '==', uid)),
             ),
-            getDocs(
+            getDocsPreferServer(
               query(collection(db, 'dailyCuts', cut.id, 'expenses'), where('ownerId', '==', uid)),
             ),
-            getDocs(
+            getDocsPreferServer(
               query(
                 collection(db, 'dailyCuts', cut.id, 'cashMovements'),
                 where('ownerId', '==', uid),

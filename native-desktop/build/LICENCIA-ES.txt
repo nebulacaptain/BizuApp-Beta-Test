@@ -1,8 +1,8 @@
-﻿ACUERDO DE LICENCIA Y USO — POS & DATA v1.2.0 PARA WINDOWS
+ACUERDO DE LICENCIA Y USO — POS & DATA v1.0.0 PARA WINDOWS
 ============================================================
 
 1. USO AUTORIZADO
-Este instalador instala POS & Data v1.2.0 de forma nativa en tu equipo Windows
+Este instalador instala POS & Data v1.0.0 de forma nativa en tu equipo Windows
 (por defecto en C:\Program Files\POS & Data o en la carpeta que elijas).
 Puedes instalarlo y utilizarlo en tus cajas, mostradores, cocina y administracion.
 

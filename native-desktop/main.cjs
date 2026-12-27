@@ -32,6 +32,9 @@ const TXT_DB_PATH = path.join(DATA_DIR, 'POSData-BaseDeDatos.txt');
 const LEGACY_TXT_DB_PATH = path.join(app.getPath('documents'), 'BizuApp', 'BizuApp-BaseDeDatos.txt');
 const WEB_DIST_DIR = path.resolve(__dirname, 'web-dist');
 const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
+const APP_VERSION = app.getVersion() || '1.0.0';
+const GITHUB_REPO = (process.env.POSDATA_GITHUB_REPO || 'nebulacaptain/BizuApp-Beta-Test').trim();
+const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 // URL de producción (se actualiza tras desplegar Cloud Run; sobreescribible vía POSDATA_APP_URL)
 const LIVE_APP_URL =
   process.env.POSDATA_APP_URL ||
@@ -84,7 +87,7 @@ function ensureTxtDatabaseFile() {
       TXT_DB_PATH,
       [
         '========================================================================',
-        '  POS & DATA v1.2.0 · BASE DE DATOS EDITABLE (.TXT)',
+        `  POS & DATA v${APP_VERSION} · BASE DE DATOS EDITABLE (.TXT)`,
         '========================================================================',
         '# Archivo creado automaticamente al instalar POS & Data en Windows.',
         '# Conectado a la misma base de datos en vivo que tu app Android (.apk).',
@@ -213,7 +216,11 @@ function startBundledWebServer() {
 
       const ext = path.extname(filePath).toLowerCase();
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': contentType });
+      const headers = { 'Content-Type': contentType };
+      if (ext === '.html' || ext === '.json') {
+        headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+      }
+      res.writeHead(200, headers);
       fs.createReadStream(filePath).pipe(res);
     });
 
@@ -325,17 +332,21 @@ function buildSpanishAppMenu() {
           click: () => void shell.openExternal(LIVE_APP_URL),
         },
         {
-          label: 'Acerca de POS & Data v1.2.0',
+          label: 'Buscar actualizaciones en GitHub',
+          click: () => void shell.openExternal(GITHUB_RELEASES_URL),
+        },
+        {
+          label: `Acerca de POS & Data v${APP_VERSION}`,
           click: () => {
             const installDir = path.dirname(app.getPath('exe'));
             void dialog.showMessageBox(mainWindow ?? undefined, {
               type: 'info',
-              title: 'POS & Data v1.2.0',
-              message: 'POS & Data v1.2.0 — Edición Nativa Windows',
+              title: `POS & Data v${APP_VERSION}`,
+              message: `POS & Data v${APP_VERSION} — Edición Nativa Windows`,
               detail: [
                 `Carpeta instalada: ${installDir}`,
                 `Respaldo editable: ${TXT_DB_PATH}`,
-                `Nube sincronizada: ${LIVE_APP_URL}`,
+                `Actualizaciones GitHub: ${GITHUB_REPO}`,
               ].join('\n'),
               buttons: ['Aceptar'],
             });
@@ -364,7 +375,7 @@ async function createWindow() {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'POS & Data v1.2.0 · POS y Control Operativo',
+    title: `POS & Data v${APP_VERSION} · POS y Control Operativo`,
     autoHideMenuBar: true,
     backgroundColor: '#141415',
     ...(iconPath ? { icon: iconPath } : {}),
@@ -749,6 +760,164 @@ ipcMain.handle('bizu:getLiveUrl', (evt) => {
   assertTrustedIpcSender(evt);
   return LIVE_APP_URL;
 });
+function fetchHttpsJson(urlStr, redirectsLeft = 3) {
+  return new Promise((resolve) => {
+    try {
+      const parsed = new URL(urlStr);
+      if (parsed.protocol !== 'https:') {
+        resolve({ ok: false, status: 0, data: null });
+        return;
+      }
+      const req = https.get(
+        parsed,
+        {
+          headers: {
+            'User-Agent': `POSData-Desktop/${APP_VERSION}`,
+            Accept: 'application/vnd.github+json, application/json',
+            'Cache-Control': 'no-cache',
+          },
+          timeout: 10000,
+        },
+        (res) => {
+          const status = res.statusCode || 0;
+          if ((status === 301 || status === 302 || status === 307 || status === 308) && res.headers.location && redirectsLeft > 0) {
+            res.resume();
+            const nextUrl = new URL(res.headers.location, parsed).toString();
+            resolve(fetchHttpsJson(nextUrl, redirectsLeft - 1));
+            return;
+          }
+          const chunks = [];
+          let bytes = 0;
+          res.on('data', (chunk) => {
+            bytes += chunk.length;
+            if (bytes <= 512 * 1024) chunks.push(chunk);
+          });
+          res.on('end', () => {
+            if (status < 200 || status >= 300) {
+              resolve({ ok: false, status, data: null });
+              return;
+            }
+            try {
+              const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              resolve({ ok: true, status, data });
+            } catch {
+              resolve({ ok: false, status, data: null });
+            }
+          });
+        },
+      );
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ ok: false, status: 0, data: null });
+      });
+      req.on('error', () => {
+        resolve({ ok: false, status: 0, data: null });
+      });
+    } catch {
+      resolve({ ok: false, status: 0, data: null });
+    }
+  });
+}
+
+function isAllowedGithubUpdateUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'github.com') {
+      return parsed.pathname.toLowerCase().startsWith(`/${GITHUB_REPO.toLowerCase()}/`);
+    }
+    if (host === 'objects.githubusercontent.com' || host === 'release-assets.githubusercontent.com') {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.handle('bizu:checkGithubUpdate', async (evt) => {
+  assertTrustedIpcSender(evt);
+  // 1. Check latest published GitHub Release (carries POSData-Setup.exe & latest-version.json)
+  const relRes = await fetchHttpsJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`);
+  if (relRes.ok && relRes.data && typeof relRes.data === 'object') {
+    const rel = relRes.data;
+    const tag = String(rel.tag_name || '').trim();
+    let version = tag.replace(/^v/i, '').trim() || APP_VERSION;
+    let buildId = tag || version;
+    let releasedAt = typeof rel.published_at === 'string' ? rel.published_at : undefined;
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const setupAsset = assets.find((a) => /POSData-Setup\.exe$/i.test(String(a?.name || '')));
+    const apkAsset = assets.find((a) => /POSData-Android\.apk$/i.test(String(a?.name || '')));
+    const manifestAsset = assets.find((a) => /latest-version\.json$/i.test(String(a?.name || '')));
+
+    if (manifestAsset?.browser_download_url) {
+      const mRes = await fetchHttpsJson(String(manifestAsset.browser_download_url));
+      if (mRes.ok && mRes.data && typeof mRes.data === 'object') {
+        if (typeof mRes.data.version === 'string' && mRes.data.version.trim()) {
+          version = mRes.data.version.trim();
+        }
+        if (typeof mRes.data.buildId === 'string' && mRes.data.buildId.trim()) {
+          buildId = mRes.data.buildId.trim();
+        }
+        if (typeof mRes.data.releasedAt === 'string' && mRes.data.releasedAt.trim()) {
+          releasedAt = mRes.data.releasedAt.trim();
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      source: 'github-release',
+      repo: GITHUB_REPO,
+      version,
+      buildId,
+      releasedAt,
+      releaseUrl: typeof rel.html_url === 'string' ? rel.html_url : GITHUB_RELEASES_URL,
+      windowsSetupUrl: setupAsset?.browser_download_url || '',
+      androidApkUrl: apkAsset?.browser_download_url || '',
+    };
+  }
+
+  // 2. Fallback to raw public/version.json on main / master branch
+  for (const branch of ['main', 'master']) {
+    const rawRes = await fetchHttpsJson(
+      `https://raw.githubusercontent.com/${GITHUB_REPO}/${branch}/public/version.json`,
+    );
+    if (rawRes.ok && rawRes.data && typeof rawRes.data === 'object') {
+      return {
+        ok: true,
+        source: 'github-manifest',
+        repo: GITHUB_REPO,
+        version: String(rawRes.data.version || APP_VERSION).trim(),
+        buildId: String(rawRes.data.buildId || '').trim(),
+        releasedAt: typeof rawRes.data.releasedAt === 'string' ? rawRes.data.releasedAt : undefined,
+        releaseUrl: GITHUB_RELEASES_URL,
+        windowsSetupUrl: '',
+        androidApkUrl: '',
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    source: 'none',
+    repo: GITHUB_REPO,
+    status: relRes.status || 0,
+    repoPrivateOrUnreachable: relRes.status === 404 || relRes.status === 403,
+  };
+});
+
+ipcMain.handle('bizu:openUpdateDownload', async (evt, targetUrl) => {
+  assertTrustedIpcSender(evt);
+  const candidate = targetUrl || GITHUB_RELEASES_URL;
+  if (!isAllowedGithubUpdateUrl(candidate)) {
+    throw new Error('URL de descarga de actualización fuera del repositorio oficial.');
+  }
+  await shell.openExternal(candidate);
+  return true;
+});
+
 ipcMain.handle('bizu:reloadClean', async (evt) => {
   assertTrustedIpcSender(evt);
   if (!mainWindow || mainWindow.isDestroyed()) return false;

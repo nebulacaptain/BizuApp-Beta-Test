@@ -19,6 +19,7 @@ interface MultiBranchDashboardViewProps {
   branches: Branch[];
   activeBranchId: string;
   dailyCuts: DailyCut[];
+  liveActiveCutDataset?: CutDataset | null;
   products: Product[];
   receivables: ReceivableRecord[];
   onSwitchToBranch: (branch: Branch) => void;
@@ -29,6 +30,7 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
   branches,
   activeBranchId,
   dailyCuts,
+  liveActiveCutDataset = null,
   products,
   receivables,
   onSwitchToBranch,
@@ -69,9 +71,19 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
     void loadExecutiveSummary();
   }, [loadExecutiveSummary]);
 
+  const effectiveDatasets = useMemo(
+    () =>
+      bizuService.mergeLiveCutDataset(
+        datasets,
+        liveActiveCutDataset,
+        (ds) => ds.cut.date === selectedDate,
+      ),
+    [datasets, liveActiveCutDataset, selectedDate],
+  );
+
   const branchRows = useMemo(() => {
     const datasetsByBranch = new Map<string, CutDataset[]>();
-    for (const ds of datasets) {
+    for (const ds of effectiveDatasets) {
       const list = datasetsByBranch.get(ds.cut.branchId) ?? [];
       list.push(ds);
       datasetsByBranch.set(ds.cut.branchId, list);
@@ -114,7 +126,7 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
         pendingReceivables: roundMoney(pendingReceivables),
       };
     });
-  }, [activeBranches, datasets, products, receivables]);
+  }, [activeBranches, effectiveDatasets, products, receivables]);
 
   const globalTotals = useMemo(() => {
     let sales = 0;

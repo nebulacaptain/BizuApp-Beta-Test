@@ -32,7 +32,10 @@ import {
   generateCollisionFreeFolio,
   isLikelyNetworkError,
 } from '../src/services/offlineSyncQueue';
-import { serializePosMetadataCompact } from '../src/services/bizuService';
+import {
+  mergeLiveCutDataset,
+  serializePosMetadataCompact,
+} from '../src/services/bizuService';
 import { receivePurchaseOrderIntoStock } from '../src/services/bizuExtendedService';
 import {
   buildCfdi40Xml,
@@ -40,11 +43,14 @@ import {
   validateRfcMx,
 } from '../src/services/pacService';
 import {
+  APP_VERSION,
   DEFAULT_APP_PREFERENCES,
   DEFAULT_PAC_CONFIG,
   loadAppPreferences,
   saveAppPreferences,
 } from '../src/utils/appPreferences';
+import { compareSemver, isRemoteUpdateNewer } from '../src/utils/appUpdater';
+import { buildPlainTextTicket } from '../src/components/ThermalTicket';
 import {
   clearPasscodeFailures,
   getPasscodeLockoutRemainingMs,
@@ -1129,4 +1135,185 @@ test('Windows NSIS traditional wizard config, build assets, local-first Electron
     fs.existsSync(path.resolve(process.cwd(), 'native-android/icons/mipmap-xxxhdpi/ic_launcher.png')),
     'Android xxxhdpi launcher icon must exist',
   );
+});
+
+test('buildPlainTextTicket displays expense concept before GTO folio code', () => {
+  const expenses: ExpenseRecord[] = [
+    {
+      id: 'exp-1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'GTO-20261226-001',
+      shift: '1',
+      managerName: 'Ana',
+      time: '10:30',
+      concept: 'Leche deslactosada 12L',
+      category: 'Insumos',
+      amount: 285.5,
+      receiptType: 'nota',
+      receiptNote: '',
+      receiptFileName: '',
+      receiptMimeType: '',
+      hasAttachment: false,
+    },
+  ];
+  const day = computeDaySummary(mockCut, [], expenses, []);
+  const txt = buildPlainTextTicket(mockCut, day, expenses, true);
+  const conceptIdx = txt.indexOf('Leche deslactosada 12L');
+  const folioIdx = txt.indexOf('GTO-20261226-001');
+  assert.ok(conceptIdx > 0, 'Expected expense concept in plain-text ticket');
+  assert.ok(folioIdx > 0, 'Expected GTO folio in plain-text ticket');
+  assert.ok(conceptIdx < folioIdx, 'Expense concept must appear before GTO folio code');
+});
+
+test('mergeLiveCutDataset immediately updates entries and exits across summary datasets', () => {
+  const staleSummary = computeDaySummary(mockCut, [], [], []);
+  const staleDatasets = [
+    { cut: mockCut, orders: [], expenses: [], movements: [], summary: staleSummary },
+  ];
+
+  const liveOrders: OrderRecord[] = [
+    {
+      id: 'ord-live',
+      ownerId: 'u1',
+      cutId: mockCut.id,
+      folio: 'CMD-001',
+      shift: '1',
+      time: '09:15',
+      description: 'Venta en efectivo',
+      paymentMethod: 'efectivo',
+      amount: 450,
+    },
+  ];
+  const liveExpenses: ExpenseRecord[] = [
+    {
+      id: 'exp-live',
+      ownerId: 'u1',
+      cutId: mockCut.id,
+      folio: 'GTO-20261226-001',
+      shift: '1',
+      managerName: 'Ana',
+      time: '09:40',
+      concept: 'Hielo purificado',
+      category: 'Insumos',
+      amount: 75,
+      receiptType: 'ninguno',
+      receiptNote: '',
+      receiptFileName: '',
+      receiptMimeType: '',
+      hasAttachment: false,
+    },
+  ];
+  const liveMovements: CashMovementRecord[] = [
+    {
+      id: 'mov-live-in',
+      ownerId: 'u1',
+      cutId: mockCut.id,
+      shift: '1',
+      type: 'entrada',
+      time: '09:50',
+      concept: 'Cambio en monedas',
+      amount: 200,
+    },
+  ];
+  const liveSummary = computeDaySummary(mockCut, liveOrders, liveExpenses, liveMovements);
+  const liveDataset = {
+    cut: mockCut,
+    orders: liveOrders,
+    expenses: liveExpenses,
+    movements: liveMovements,
+    summary: liveSummary,
+  };
+
+  const merged = mergeLiveCutDataset(staleDatasets, liveDataset);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].summary.totalSales, 450);
+  assert.equal(merged[0].summary.totalExpenses, 75);
+  assert.equal(merged[0].summary.totalCashEntries, 200);
+  assert.equal(merged[0].summary.totalExpectedCash, 2075);
+
+  const inserted = mergeLiveCutDataset([], liveDataset);
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].summary.totalSales, 450);
+});
+
+test('version is reset to 1.0.0 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.0');
+
+  const rootPkg = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
+  ) as { version: string };
+  const desktopPkg = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/package.json'), 'utf8'),
+  ) as { version: string };
+  const androidPkg = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'native-android/package.json'), 'utf8'),
+  ) as { version: string };
+  const versionManifest = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
+  ) as { version: string; repo?: string };
+
+  assert.equal(rootPkg.version, '1.0.0');
+  assert.equal(desktopPkg.version, '1.0.0');
+  assert.equal(androidPkg.version, '1.0.0');
+  assert.equal(versionManifest.version, '1.0.0');
+  assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
+
+  assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
+  assert.ok(compareSemver('1.1.0', '1.0.9') > 0);
+  assert.equal(compareSemver('v1.0.0', '1.0.0'), 0);
+  assert.ok(compareSemver('0.9.9', '1.0.0') < 0);
+
+  assert.equal(
+    isRemoteUpdateNewer({
+      currentVersion: '1.0.0',
+      currentBuildId: '1.0.0-r10-abc12345',
+      remoteVersion: '1.0.1',
+      remoteBuildId: '1.0.1-r11-def67890',
+    }),
+    true,
+  );
+  assert.equal(
+    isRemoteUpdateNewer({
+      currentVersion: '1.0.0',
+      currentBuildId: '1.0.0-r10-abc12345',
+      remoteVersion: '1.0.0',
+      remoteBuildId: '1.0.0-r11-def67890',
+    }),
+    true,
+  );
+  assert.equal(
+    isRemoteUpdateNewer({
+      currentVersion: '1.0.0',
+      currentBuildId: '1.0.0-r10-abc12345',
+      remoteVersion: '1.0.0',
+      remoteBuildId: '1.0.0-r10-abc12345',
+    }),
+    false,
+  );
+  assert.equal(
+    isRemoteUpdateNewer({
+      currentVersion: '1.0.0',
+      currentBuildId: '1.0.0-r10-abc12345',
+      remoteVersion: '0.9.9',
+      remoteBuildId: '0.9.9-r9',
+    }),
+    false,
+  );
+
+  const workflow = fs.readFileSync(
+    path.resolve(process.cwd(), '.github/workflows/build-exe-apk.yml'),
+    'utf8',
+  );
+  assert.ok(workflow.includes('contents: write'));
+  assert.ok(workflow.includes('gh release create'));
+  assert.ok(workflow.includes('latest-version.json'));
+
+  const mainCjs = fs.readFileSync(
+    path.resolve(process.cwd(), 'native-desktop/main.cjs'),
+    'utf8',
+  );
+  assert.ok(mainCjs.includes("ipcMain.handle('bizu:checkGithubUpdate'"));
+  assert.ok(mainCjs.includes("ipcMain.handle('bizu:openUpdateDownload'"));
+  assert.ok(mainCjs.includes('isAllowedGithubUpdateUrl'));
 });

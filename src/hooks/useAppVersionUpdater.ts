@@ -3,12 +3,13 @@ import {
   checkForAppUpdate,
   CURRENT_APP_VERSION,
   detectRuntimePlatform,
+  GITHUB_REPO,
   type AppUpdateInfo,
 } from '../utils/appUpdater';
 
 /**
- * Hook dedicado a detectar actualizaciones de POSData (Web, Android APK y Windows EXE)
- * al arranque, periódicamente y al volver el foco o la conexión.
+ * Hook dedicado a detectar actualizaciones de POS & Data (Web, Android APK y Windows EXE)
+ * vinculadas al repositorio de GitHub y al host en vivo, al arranque y periódicamente.
  */
 export function useAppVersionUpdater(appUpdatesEnabled: boolean) {
   const runtimePlatform = useMemo(() => detectRuntimePlatform(), []);
@@ -28,12 +29,24 @@ export function useAppVersionUpdater(appUpdatesEnabled: boolean) {
         setAppUpdateInfo(info);
         if (manual) {
           setDismissedUpdateBuildId(null);
+          const originLabel =
+            info.source === 'github-release' || info.source === 'github-manifest'
+              ? `en GitHub (${info.repo || GITHUB_REPO})`
+              : 'en el servidor';
           setUpdateCheckFeedback(
-            `Nueva versión v${info.remoteVersion} disponible. Puedes actualizar ahora o más tarde.`,
+            `Nueva versión v${info.remoteVersion} disponible ${originLabel}. Puedes actualizar ahora o más tarde.`,
           );
         }
       } else if (manual) {
-        setUpdateCheckFeedback(`Ya tienes la última versión instalada (v${CURRENT_APP_VERSION}).`);
+        if (info.repoPrivateOrUnreachable) {
+          setUpdateCheckFeedback(
+            `Versión instalada: v${CURRENT_APP_VERSION}. Aún no se detectó un Release público en GitHub (${info.repo || GITHUB_REPO}): asegúrate de que el repositorio sea público y que el workflow haya publicado el Release.`,
+          );
+        } else {
+          setUpdateCheckFeedback(
+            `Ya tienes la última versión instalada (v${CURRENT_APP_VERSION}) · Conectado a GitHub (${info.repo || GITHUB_REPO}).`,
+          );
+        }
       }
     } finally {
       if (manual) setCheckingUpdates(false);

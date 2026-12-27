@@ -1896,6 +1896,17 @@ export default function App() {
     return computeDaySummary(activeCut, orders, expenses, movements);
   }, [activeCut, orders, expenses, movements]);
 
+  const liveActiveCutDataset = useMemo<bizuService.CutDataset | null>(() => {
+    if (!activeCut || !daySummary) return null;
+    return {
+      cut: activeCut,
+      orders,
+      expenses,
+      movements,
+      summary: daySummary,
+    };
+  }, [activeCut, orders, expenses, movements, daySummary]);
+
   const branchPosAccounts = useMemo(() => {
     if (!activeBranch) return [];
     return posAccounts.filter((a) => a.branchId === activeBranch.id);
@@ -2529,7 +2540,7 @@ export default function App() {
     <AppUpdatePrompt
       updateInfo={appUpdateInfo}
       platform={runtimePlatform}
-      onConfirmUpdate={applyAppUpdate}
+      onConfirmUpdate={() => applyAppUpdate(appUpdateInfo)}
       onDismiss={() => {
         if (appUpdateInfo?.remoteBuildId) {
           setDismissedUpdateBuildId(appUpdateInfo.remoteBuildId);
@@ -4388,6 +4399,7 @@ export default function App() {
                 branches={branches}
                 activeBranchId={activeBranch.id}
                 dailyCuts={cuts}
+                liveActiveCutDataset={liveActiveCutDataset}
                 products={products}
                 receivables={receivables}
                 onSwitchToBranch={(branch) => handleUnlockBranch(branch.id)}
@@ -4432,7 +4444,7 @@ export default function App() {
                 checkingUpdates={checkingUpdates}
                 updateCheckFeedback={updateCheckFeedback}
                 onCheckForUpdates={() => void handleCheckForUpdates(true)}
-                onApplyAppUpdate={applyAppUpdate}
+                onApplyAppUpdate={() => applyAppUpdate(appUpdateInfo)}
                 onSendTestRemoteNotification={handleSendTestRemoteNotification}
                 activeOperatorSession={activeOperatorSession}
                 securitySettings={securitySettings}
@@ -4551,6 +4563,7 @@ export default function App() {
                 uid={uid}
                 activeBranch={activeBranch}
                 cuts={branchCuts}
+                liveActiveCutDataset={liveActiveCutDataset}
                 products={products}
                 posAccounts={branchPosAccounts}
                 auditLogs={branchAuditLogs}
@@ -4560,8 +4573,10 @@ export default function App() {
               />
             ) : effectiveTab === 'historial' || !activeCut || !daySummary ? (
               <HistoryAndNewCutView
+                uid={uid}
                 cuts={branchCuts}
                 selectedCutId={selectedCutId}
+                liveActiveCutDataset={liveActiveCutDataset}
                 activeBranch={activeBranch}
                 branches={branches}
                 employees={employees}

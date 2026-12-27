@@ -86,6 +86,20 @@ declare global {
       getAppVersion?: () => Promise<string>;
       getLiveUrl?: () => Promise<string>;
       reloadClean?: () => Promise<boolean>;
+      checkGithubUpdate?: () => Promise<{
+        ok: boolean;
+        source?: 'github-release' | 'github-manifest' | 'none';
+        repo?: string;
+        version?: string;
+        buildId?: string;
+        releasedAt?: string;
+        releaseUrl?: string;
+        windowsSetupUrl?: string;
+        androidApkUrl?: string;
+        status?: number;
+        repoPrivateOrUnreachable?: boolean;
+      }>;
+      openUpdateDownload?: (url?: string) => Promise<boolean>;
     };
   }
 }

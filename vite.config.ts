@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({command}) => {
-  let pkgVersion = '1.2.0';
+  let pkgVersion = '1.0.0';
   try {
     const pkgRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
     const parsed = JSON.parse(pkgRaw) as {version?: string};
@@ -14,13 +14,22 @@ export default defineConfig(({command}) => {
   } catch {
     // keep default
   }
-  const buildId = command === 'build' ? `${pkgVersion}-${Date.now()}` : 'dev';
+  const githubRepo = (process.env.VITE_GITHUB_REPO || 'nebulacaptain/BizuApp-Beta-Test').trim();
+  const commitSha = (process.env.GITHUB_SHA || '').slice(0, 8);
+  const runNum = (process.env.GITHUB_RUN_NUMBER || '').trim();
+  const buildId =
+    command === 'build'
+      ? runNum
+        ? `${pkgVersion}-r${runNum}${commitSha ? `-${commitSha}` : ''}`
+        : `${pkgVersion}-${Date.now()}`
+      : 'dev';
   const releasedAt = new Date().toISOString();
 
   return {
     define: {
       __BIZU_BUILD_ID__: JSON.stringify(buildId),
       __BIZU_APP_VERSION__: JSON.stringify(pkgVersion),
+      __BIZU_GITHUB_REPO__: JSON.stringify(githubRepo),
     },
     plugins: [
       react(),
@@ -115,7 +124,17 @@ export default defineConfig(({command}) => {
           if (fs.existsSync(distDir)) {
             fs.writeFileSync(
               path.resolve(distDir, 'version.json'),
-              JSON.stringify({version: pkgVersion, buildId, releasedAt}, null, 2),
+              JSON.stringify(
+                {
+                  version: pkgVersion,
+                  buildId,
+                  commitSha: commitSha || undefined,
+                  releasedAt,
+                  repo: githubRepo,
+                },
+                null,
+                2,
+              ),
               'utf8',
             );
           }

@@ -1,4 +1,4 @@
-# Instaladores Nativos — POS & Data v1.2.0
+# Instaladores Nativos — POS & Data v1.0.0
 
 Carpeta con los ejecutables compilados listos para descargar e instalar directamente en **Windows** y **Android**, sincronizados con la nube y con respaldo local editable.
 
@@ -35,10 +35,11 @@ Carpeta con los ejecutables compilados listos para descargar e instalar directam
 
 ## 3. Versión Portable y Paquete Completo (`.zip`)
 
-En los artefactos de la compilación oficial en GitHub Actions también están disponibles para descarga directa:
+En **GitHub Releases** y en los artefactos de GitHub Actions se publican automáticamente en cada actualización del repositorio:
 - `POSData-Setup.exe` (Instalador tradicional Windows)
 - `POSData-Portable.exe` (Ejecutable Windows portable sin instalación)
 - `POSData-Android.apk` (Instalador nativo Android)
-- `POSData-v1.2.0-Windows-Android-iOS.zip` (Paquete completo con guía iOS Safari)
+- `POSData-v1.0.0-Windows-Android-iOS.zip` (Paquete completo con guía iOS Safari)
+- `latest-version.json` (Manifiesto automático de actualizaciones para todos los dispositivos)
 
-👉 [Ver artefactos compilados en GitHub Actions (Run #52027962733)](https://github.com/nebulacaptain/BizuApp-Beta-Test/actions/runs/52027962733)
+👉 [Ver última versión publicada en GitHub Releases](https://github.com/nebulacaptain/BizuApp-Beta-Test/releases/latest)

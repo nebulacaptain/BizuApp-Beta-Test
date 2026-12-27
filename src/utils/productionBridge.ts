@@ -128,7 +128,7 @@ export async function checkProductionBridgeHealth(
     return {
       ok: true,
       mode: 'electron',
-      version: '1.2.0',
+      version: '1.0.0',
       capabilities: {
         escPosLanPrint: true,
         cashDrawerKick: true,

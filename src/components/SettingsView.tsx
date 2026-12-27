@@ -79,6 +79,8 @@ import {
 } from '../utils/appPreferences';
 import {
   CURRENT_APP_VERSION,
+  GITHUB_RELEASES_URL,
+  GITHUB_REPO,
   type AppUpdateInfo,
   type RuntimePlatform,
 } from '../utils/appUpdater';
@@ -1628,8 +1630,16 @@ export function SettingsView({
                   Actualizaciones de la aplicación
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Tanto el programa de Windows (.exe) como la app Android (.apk) y la versión Web se conectan a la
-                  versión en vivo y te avisan cuando existe una mejora para que elijas actualizar ahora o después.
+                  Vinculado automáticamente a GitHub Releases (
+                  <a
+                    href={GITHUB_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline text-[var(--accent-primary)] hover:opacity-80"
+                  >
+                    {GITHUB_REPO}
+                  </a>
+                  ) para Windows (.exe), Android (.apk) y versión Web.
                 </p>
               </div>
               <span className="text-[11px] font-mono-num px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
