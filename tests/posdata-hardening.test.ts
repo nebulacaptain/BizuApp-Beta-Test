@@ -1360,4 +1360,20 @@ test('BranchGateScreen does not snap selectedId back to preselectedBranchId and 
     settingsSrc.includes('id="settings-branch-selector"'),
     'SettingsView must provide an accessible branch selector control',
   );
+  assert.ok(
+    settingsSrc.includes('id="settings-branch-passcode"') &&
+      settingsSrc.includes('verifyBranchPasscode') &&
+      !settingsSrc.includes("activeOperatorSession?.type === 'employee' && target.passcodeHash"),
+    'SettingsView must always require branch PIN verification regardless of operator role',
+  );
+
+  const multiBranchSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MultiBranchDashboardView.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    multiBranchSrc.includes('verifyBranchPasscode') &&
+      multiBranchSrc.includes('id="multibranch-pin-input"'),
+    'MultiBranchDashboardView must require branch PIN verification before switching branches',
+  );
 });

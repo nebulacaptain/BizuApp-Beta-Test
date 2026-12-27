@@ -342,6 +342,7 @@ export function SettingsView({
   const [escPosErr, setEscPosErr] = useState<string | null>(null);
 
   // Branch switcher state (Negocio y Caja)
+  const branchPinInputRef = useRef<HTMLInputElement>(null);
   const activeBranches = useMemo(() => branches.filter((b) => b.active), [branches]);
   const [targetBranchId, setTargetBranchId] = useState<string>(activeBranch?.id ?? '');
   const [branchSwitchPasscode, setBranchSwitchPasscode] = useState('');
@@ -367,19 +368,18 @@ export function SettingsView({
     () => activeBranches.find((b) => b.id === targetBranchId) ?? null,
     [activeBranches, targetBranchId],
   );
-  const needsPasscodeToSwitch = Boolean(
-    activeOperatorSession?.type === 'employee' &&
-      selectedTargetBranch &&
-      selectedTargetBranch.id !== activeBranch?.id &&
-      selectedTargetBranch.passcodeHash &&
-      selectedTargetBranch.passcodeSalt,
+  const isDifferentTargetBranch = Boolean(
+    selectedTargetBranch && selectedTargetBranch.id !== activeBranch?.id,
   );
+  const targetBranchHasPasscode = Boolean(
+    selectedTargetBranch?.passcodeHash && selectedTargetBranch?.passcodeSalt,
+  );
+  const needsPasscodeToSwitch = isDifferentTargetBranch && targetBranchHasPasscode;
 
-  async function handleDirectBranchSwitch(branchOverrideId?: string) {
+  async function handleDirectBranchSwitch() {
     setBranchSwitchError(null);
     setBranchSwitchMsg(null);
-    const chosenId = branchOverrideId ?? targetBranchId;
-    const target = activeBranches.find((b) => b.id === chosenId);
+    const target = activeBranches.find((b) => b.id === targetBranchId);
     if (!target) {
       setBranchSwitchError('Selecciona una sucursal válida.');
       return;
@@ -393,42 +393,47 @@ export function SettingsView({
       return;
     }
 
-    const requiresPass = Boolean(
-      activeOperatorSession?.type === 'employee' && target.passcodeHash && target.passcodeSalt,
-    );
-    if (requiresPass) {
-      const lockScope = `branch_unlock_${target.id}`;
-      const lockoutMs = getPasscodeLockoutRemainingMs(lockScope);
-      if (lockoutMs > 0) {
+    const hasPasscode = Boolean(target.passcodeHash && target.passcodeSalt);
+    if (!hasPasscode) {
+      setBranchSwitchError(
+        `${target.name} aún no tiene PIN configurado. Abre "Pantalla de sucursales / Crear nueva" para asignarle su PIN primero.`,
+      );
+      return;
+    }
+
+    const lockScope = `branch_unlock_${target.id}`;
+    const lockoutMs = getPasscodeLockoutRemainingMs(lockScope);
+    if (lockoutMs > 0) {
+      setBranchSwitchError(
+        `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockoutMs / 1000))}s para volver a intentar.`,
+      );
+      return;
+    }
+    if (!branchSwitchPasscode.trim()) {
+      setBranchSwitchError(`Digita el PIN o contraseña de ${target.name} para cambiar.`);
+      branchPinInputRef.current?.focus();
+      return;
+    }
+
+    setBranchSwitchBusy(true);
+    try {
+      const ok = await verifyBranchPasscode(
+        branchSwitchPasscode,
+        target.passcodeSalt ?? '',
+        target.passcodeHash ?? '',
+      );
+      if (!ok) {
+        const failRes = recordPasscodeFailure(lockScope);
         setBranchSwitchError(
-          `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockoutMs / 1000))}s para volver a intentar.`,
+          failRes.lockedMs > 0
+            ? `Demasiados intentos fallidos. Sucursal bloqueada por ${Math.ceil(failRes.lockedMs / 1000)}s.`
+            : `PIN incorrecto (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
         );
         return;
       }
-      if (!branchSwitchPasscode.trim()) {
-        setBranchSwitchError(`Ingresa la contraseña de ${target.name} para cambiar.`);
-        return;
-      }
-      setBranchSwitchBusy(true);
-      try {
-        const ok = await verifyBranchPasscode(
-          branchSwitchPasscode,
-          target.passcodeSalt ?? '',
-          target.passcodeHash ?? '',
-        );
-        if (!ok) {
-          const failRes = recordPasscodeFailure(lockScope);
-          setBranchSwitchError(
-            failRes.lockedMs > 0
-              ? `Demasiados intentos fallidos. Sucursal bloqueada por ${Math.ceil(failRes.lockedMs / 1000)}s.`
-              : `Contraseña incorrecta (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
-          );
-          return;
-        }
-        clearPasscodeFailures(lockScope);
-      } finally {
-        setBranchSwitchBusy(false);
-      }
+      clearPasscodeFailures(lockScope);
+    } finally {
+      setBranchSwitchBusy(false);
     }
 
     onSelectBranch(target.id);
@@ -1038,7 +1043,13 @@ export function SettingsView({
             </div>
 
             {activeBranches.length > 1 ? (
-              <div className="space-y-3.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleDirectBranchSwitch();
+                }}
+                className="space-y-3.5"
+              >
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                   <div className={needsPasscodeToSwitch ? 'md:col-span-5' : 'md:col-span-8'}>
                     <label
@@ -1051,10 +1062,14 @@ export function SettingsView({
                       id="settings-branch-selector"
                       value={targetBranchId}
                       onChange={(e) => {
-                        setTargetBranchId(e.target.value);
+                        const nextId = e.target.value;
+                        setTargetBranchId(nextId);
                         setBranchSwitchPasscode('');
                         setBranchSwitchError(null);
                         setBranchSwitchMsg(null);
+                        if (nextId !== activeBranch?.id) {
+                          window.setTimeout(() => branchPinInputRef.current?.focus(), 0);
+                        }
                       }}
                       className="bizu-input w-full px-3.5 py-2.5 text-sm rounded-lg cursor-pointer"
                     >
@@ -1074,10 +1089,11 @@ export function SettingsView({
                         htmlFor="settings-branch-passcode"
                         className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5"
                       >
-                        Contraseña de {selectedTargetBranch?.name}
+                        PIN de {selectedTargetBranch?.name}
                       </label>
                       <div className="flex items-center bizu-input rounded-lg overflow-hidden focus-within:border-[var(--accent-primary)]">
                         <input
+                          ref={branchPinInputRef}
                           id="settings-branch-passcode"
                           type={showBranchSwitchPass ? 'text' : 'password'}
                           value={branchSwitchPasscode}
@@ -1085,14 +1101,15 @@ export function SettingsView({
                             setBranchSwitchPasscode(e.target.value);
                             setBranchSwitchError(null);
                           }}
-                          placeholder="PIN o contraseña"
+                          placeholder="Digita el PIN de la sucursal"
+                          autoComplete="off"
                           className="flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-[var(--text-primary)] outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowBranchSwitchPass((v) => !v)}
                           className="px-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                          aria-label="Mostrar u ocultar contraseña"
+                          aria-label="Mostrar u ocultar PIN"
                         >
                           {showBranchSwitchPass ? (
                             <EyeOff className="w-4 h-4" />
@@ -1106,22 +1123,25 @@ export function SettingsView({
 
                   <div className={needsPasscodeToSwitch ? 'md:col-span-3' : 'md:col-span-4'}>
                     <button
-                      type="button"
-                      disabled={branchSwitchBusy || !selectedTargetBranch || selectedTargetBranch.id === activeBranch?.id}
-                      onClick={() => void handleDirectBranchSwitch()}
+                      type="submit"
+                      disabled={
+                        branchSwitchBusy ||
+                        !selectedTargetBranch ||
+                        selectedTargetBranch.id === activeBranch?.id
+                      }
                       className="bizu-btn-primary w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5" />
                       {branchSwitchBusy
-                        ? 'Cambiando...'
+                        ? 'Verificando PIN...'
                         : selectedTargetBranch?.id === activeBranch?.id
                           ? 'Sucursal actual'
-                          : 'Cambiar de sucursal'}
+                          : 'Desbloquear y cambiar'}
                     </button>
                   </div>
                 </div>
 
-                {/* Acceso rápido con 1 clic cuando hay hasta 8 sucursales */}
+                {/* Selección rápida de sucursal (siempre solicita PIN arriba antes de cambiar) */}
                 {activeBranches.length <= 8 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
                     {activeBranches.map((br) => {
@@ -1134,13 +1154,11 @@ export function SettingsView({
                           disabled={branchSwitchBusy}
                           onClick={() => {
                             setTargetBranchId(br.id);
+                            setBranchSwitchPasscode('');
                             setBranchSwitchError(null);
                             setBranchSwitchMsg(null);
-                            if (
-                              !isCurrent &&
-                              activeOperatorSession?.type !== 'employee'
-                            ) {
-                              void handleDirectBranchSwitch(br.id);
+                            if (!isCurrent) {
+                              window.setTimeout(() => branchPinInputRef.current?.focus(), 0);
                             }
                           }}
                           className={`text-left p-3 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
@@ -1165,8 +1183,9 @@ export function SettingsView({
                               Activa
                             </span>
                           ) : (
-                            <span className="text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
-                              Cambiar
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
+                              <Lock className="w-3 h-3" />
+                              {isPicked ? 'Digita PIN' : 'Seleccionar'}
                             </span>
                           )}
                         </button>
@@ -1185,7 +1204,7 @@ export function SettingsView({
                     {branchSwitchMsg}
                   </p>
                 )}
-              </div>
+              </form>
             ) : (
               <p className="text-xs text-[var(--text-muted)]">
                 Solo tienes 1 sucursal activa registrada. Usa el botón{' '}

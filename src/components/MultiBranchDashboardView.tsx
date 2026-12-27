@@ -2,7 +2,12 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import type {
   Branch,
@@ -13,6 +18,12 @@ import type {
 import * as bizuService from '../services/bizuService';
 import type { CutDataset } from '../services/bizuService';
 import { formatCurrency, getTodayIsoDate, roundMoney } from '../utils/calculations';
+import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+  verifyBranchPasscode,
+} from '../utils/crypto';
 
 interface MultiBranchDashboardViewProps {
   uid: string;
@@ -39,6 +50,67 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
   const [datasets, setDatasets] = useState<CutDataset[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingSwitchBranch, setPendingSwitchBranch] = useState<Branch | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+
+  async function handleConfirmBranchPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pendingSwitchBranch) return;
+    setPinError(null);
+
+    const hasPasscode = Boolean(
+      pendingSwitchBranch.passcodeHash && pendingSwitchBranch.passcodeSalt,
+    );
+    if (!hasPasscode) {
+      setPinError(
+        `${pendingSwitchBranch.name} aún no tiene PIN configurado. Asigna su PIN en Base de Datos → Sucursales o en la pantalla de sucursales.`,
+      );
+      return;
+    }
+
+    const lockScope = `branch_unlock_${pendingSwitchBranch.id}`;
+    const lockoutMs = getPasscodeLockoutRemainingMs(lockScope);
+    if (lockoutMs > 0) {
+      setPinError(
+        `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockoutMs / 1000))}s para volver a intentar.`,
+      );
+      return;
+    }
+
+    if (!pinInput.trim()) {
+      setPinError(`Digita el PIN de ${pendingSwitchBranch.name}.`);
+      return;
+    }
+
+    setVerifyingPin(true);
+    try {
+      const ok = await verifyBranchPasscode(
+        pinInput,
+        pendingSwitchBranch.passcodeSalt ?? '',
+        pendingSwitchBranch.passcodeHash ?? '',
+      );
+      if (!ok) {
+        const failRes = recordPasscodeFailure(lockScope);
+        setPinError(
+          failRes.lockedMs > 0
+            ? `Demasiados intentos fallidos. Sucursal bloqueada por ${Math.ceil(failRes.lockedMs / 1000)}s.`
+            : `PIN incorrecto (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+        );
+        return;
+      }
+      clearPasscodeFailures(lockScope);
+      const target = pendingSwitchBranch;
+      setPendingSwitchBranch(null);
+      setPinInput('');
+      setShowPin(false);
+      onSwitchToBranch(target);
+    } finally {
+      setVerifyingPin(false);
+    }
+  }
 
   const activeBranches = useMemo(
     () => branches.filter((b) => b.active).sort((a, b) => a.name.localeCompare(b.name, 'es')),
@@ -325,9 +397,15 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => onSwitchToBranch(r.branch)}
+                      onClick={() => {
+                        setPendingSwitchBranch(r.branch);
+                        setPinInput('');
+                        setShowPin(false);
+                        setPinError(null);
+                      }}
                       className="bizu-btn-secondary px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
+                      <Lock className="w-3 h-3" />
                       <span>Entrar</span>
                     </button>
                   )}
@@ -337,6 +415,103 @@ export const MultiBranchDashboardView = memo(function MultiBranchDashboardView({
           </tbody>
         </table>
       </div>
+
+      {pendingSwitchBranch && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`PIN de ${pendingSwitchBranch.name}`}
+        >
+          <form
+            onSubmit={(e) => void handleConfirmBranchPin(e)}
+            className="w-full max-w-md bizu-card rounded-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-primary)]">
+                  <KeyRound className="w-4 h-4" />
+                  <span>Verificación de sucursal</span>
+                </div>
+                <h3 className="font-display text-lg font-bold text-[var(--text-primary)] truncate">
+                  {pendingSwitchBranch.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingSwitchBranch(null);
+                  setPinInput('');
+                  setPinError(null);
+                }}
+                className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="multibranch-pin-input"
+                className="block text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Digita el PIN o contraseña de esta sucursal
+              </label>
+              <div className="flex items-center bizu-input rounded-xl overflow-hidden focus-within:border-[var(--accent-primary)]">
+                <input
+                  id="multibranch-pin-input"
+                  type={showPin ? 'text' : 'password'}
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinInput(e.target.value);
+                    setPinError(null);
+                  }}
+                  placeholder="PIN o contraseña"
+                  autoComplete="off"
+                  autoFocus
+                  className="flex-1 min-w-0 bg-transparent px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  className="px-3 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  aria-label="Mostrar u ocultar PIN"
+                >
+                  {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {pinError && (
+              <p role="alert" className="text-xs text-[var(--status-danger)]">
+                {pinError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingSwitchBranch(null);
+                  setPinInput('');
+                  setPinError(null);
+                }}
+                className="bizu-btn-secondary px-4 py-2 text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={verifyingPin}
+                className="bizu-btn-primary px-4 py-2 text-xs font-bold rounded-lg disabled:opacity-60 cursor-pointer"
+              >
+                {verifyingPin ? 'Verificando...' : 'Desbloquear y entrar'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 });
