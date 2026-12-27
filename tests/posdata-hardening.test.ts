@@ -1316,4 +1316,20 @@ test('version is reset to 1.0.0 and GitHub-linked update comparison & release pi
   assert.ok(mainCjs.includes("ipcMain.handle('bizu:checkGithubUpdate'"));
   assert.ok(mainCjs.includes("ipcMain.handle('bizu:openUpdateDownload'"));
   assert.ok(mainCjs.includes('isAllowedGithubUpdateUrl'));
+
+  const exeBat = fs.readFileSync(
+    path.resolve(process.cwd(), 'native-desktop/Compilar-EXE.bat'),
+    'utf8',
+  );
+  assert.ok(exeBat.includes('cd /d "%~dp0"'), 'Compilar-EXE.bat must anchor working directory');
+  assert.ok(
+    exeBat.includes('CSC_IDENTITY_AUTO_DISCOVERY=false'),
+    'Compilar-EXE.bat must disable unsigned code-signing auto-discovery',
+  );
+
+  const apkBat = fs.readFileSync(
+    path.resolve(process.cwd(), 'native-android/Compilar-APK.bat'),
+    'utf8',
+  );
+  assert.ok(apkBat.includes('cd /d "%~dp0"'), 'Compilar-APK.bat must anchor working directory');
 });

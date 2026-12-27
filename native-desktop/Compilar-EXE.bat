@@ -1,10 +1,20 @@
 @echo off
 chcp 65001 >nul
+cd /d "%~dp0"
 title Compilar POS ^& Data (.exe) para Windows
 echo ================================================================
 echo   COMPILADOR DE POS ^& DATA (.EXE) PARA WINDOWS
 echo ================================================================
+echo Carpeta de trabajo: %CD%
 echo.
+
+if not exist "package.json" (
+  echo [ERROR] No se encontro package.json en: %CD%
+  echo Asegurate de descomprimir el proyecto completo y ejecutar este archivo
+  echo dentro de la carpeta "native-desktop".
+  pause
+  exit /b 1
+)
 
 where node >nul 2>nul
 if errorlevel 1 (
@@ -47,6 +57,7 @@ if errorlevel 1 (
 )
 
 echo [3/4] Generando POSData-Setup.exe y POSData-Portable.exe...
+set "CSC_IDENTITY_AUTO_DISCOVERY=false"
 call npm run dist:win
 if errorlevel 1 (
   echo [ERROR] No se pudo compilar el .exe. Revisa los mensajes de arriba.

@@ -1,10 +1,20 @@
 @echo off
 chcp 65001 >nul
+cd /d "%~dp0"
 title Compilar POS ^& Data (.apk) para Android
 echo ================================================================
 echo   COMPILADOR DE POS ^& DATA (.APK) PARA ANDROID
 echo ================================================================
+echo Carpeta de trabajo: %CD%
 echo.
+
+if not exist "package.json" (
+  echo [ERROR] No se encontro package.json en: %CD%
+  echo Asegurate de descomprimir el proyecto completo y ejecutar este archivo
+  echo dentro de la carpeta "native-android".
+  pause
+  exit /b 1
+)
 
 where node >nul 2>nul
 if errorlevel 1 (

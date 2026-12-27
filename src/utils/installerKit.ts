@@ -253,7 +253,9 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
   const compileExeBat = [
     '@echo off',
     'chcp 65001 >nul',
+    'cd /d "%~dp0"',
     'title Compilar POSData-Setup.exe y POSData-Portable.exe',
+    'if not exist "package.json" (echo [ERROR] Descomprime el ZIP completo antes de ejecutar este archivo. & pause & exit /b 1)',
     'where node >nul 2>nul || (echo [ERROR] Instala Node.js desde https://nodejs.org & pause & exit /b 1)',
     'set "CSC_IDENTITY_AUTO_DISCOVERY=false"',
     'call npm install && call npm run dist:win',
@@ -330,7 +332,9 @@ contextBridge.exposeInMainWorld('bizuDesktop', desktopApi);
   const compileApkBat = [
     '@echo off',
     'chcp 65001 >nul',
+    'cd /d "%~dp0"',
     'title Compilar POSData-Android.apk',
+    'if not exist "package.json" (echo [ERROR] Descomprime el ZIP completo antes de ejecutar este archivo. & pause & exit /b 1)',
     'where node >nul 2>nul || (echo [ERROR] Instala Node.js desde https://nodejs.org & pause & exit /b 1)',
     'call npm install',
     'if not exist "android" call npx cap add android',
