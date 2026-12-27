@@ -35,10 +35,10 @@ Carpeta con los ejecutables compilados listos para descargar e instalar directam
 
 ## 3. Versión Portable y Paquete Completo (`.zip`)
 
-En el **GitHub Release `v1.2.0`** también están publicados para descarga directa:
+En los artefactos de la compilación oficial en GitHub Actions también están disponibles para descarga directa:
 - `POSData-Setup.exe` (Instalador tradicional Windows)
 - `POSData-Portable.exe` (Ejecutable Windows portable sin instalación)
 - `POSData-Android.apk` (Instalador nativo Android)
 - `POSData-v1.2.0-Windows-Android-iOS.zip` (Paquete completo con guía iOS Safari)
 
-👉 [Ver Releases en GitHub](https://github.com/nebulacaptain/BizuApp-Beta-Test/releases/tag/v1.2.0)
+👉 [Ver artefactos compilados en GitHub Actions (Run #52027962733)](https://github.com/nebulacaptain/BizuApp-Beta-Test/actions/runs/52027962733)
