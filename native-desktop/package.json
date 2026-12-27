@@ -1,11 +1,13 @@
 {
   "name": "posdata-windows",
   "version": "1.0.0",
+  "author": "POS & Data",
   "description": "POS & Data v1.0.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis portable"
+    "ensure:assets": "node ensure-build-assets.cjs",
+    "dist:win": "node ensure-build-assets.cjs && electron-builder --win nsis portable"
   },
   "devDependencies": {
     "electron": "^33.2.0",

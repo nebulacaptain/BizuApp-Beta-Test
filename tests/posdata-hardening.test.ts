@@ -1090,11 +1090,22 @@ test('production-bridge reports securityPosture and injects deterministic idempo
 test('Windows NSIS traditional wizard config, build assets, local-first Electron main.cjs, and Android icons are valid', () => {
   const pkgPath = path.resolve(process.cwd(), 'native-desktop/package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+    author?: string;
+    scripts?: Record<string, string>;
     build: {
       compression?: string;
       nsis: Record<string, unknown>;
     };
   };
+  assert.ok(pkg.author, 'native-desktop/package.json must declare author');
+  assert.ok(
+    pkg.scripts?.['dist:win']?.includes('ensure-build-assets.cjs'),
+    'dist:win must run ensure-build-assets.cjs before electron-builder',
+  );
+  assert.ok(
+    fs.existsSync(path.resolve(process.cwd(), 'native-desktop/ensure-build-assets.cjs')),
+    'native-desktop/ensure-build-assets.cjs must exist',
+  );
   assert.equal(pkg.build.compression, 'maximum');
   assert.equal(pkg.build.nsis.oneClick, false);
   assert.equal(pkg.build.nsis.perMachine, true);
