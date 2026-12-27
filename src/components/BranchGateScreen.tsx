@@ -98,21 +98,38 @@ export function BranchGateScreen({
   const [resetting, setResetting] = useState(false);
   const [resetResultMsg, setResetResultMsg] = useState<string | null>(null);
 
+  const lastAppliedPreselectionRef = React.useRef<string | null>(
+    preselectedBranchId && activeBranches.some((b) => b.id === preselectedBranchId)
+      ? preselectedBranchId
+      : null,
+  );
+
   useEffect(() => {
     if (activeBranches.length === 0) {
       setMode('create');
       setSelectedId('');
+      lastAppliedPreselectionRef.current = null;
       return;
     }
-    if (preselectedBranchId && activeBranches.some((b) => b.id === preselectedBranchId)) {
+
+    if (
+      preselectedBranchId &&
+      preselectedBranchId !== lastAppliedPreselectionRef.current &&
+      activeBranches.some((b) => b.id === preselectedBranchId)
+    ) {
+      lastAppliedPreselectionRef.current = preselectedBranchId;
       setSelectedId(preselectedBranchId);
       setMode('select');
       return;
     }
-    if (!selectedId || !activeBranches.some((b) => b.id === selectedId)) {
-      setSelectedId(activeBranches[0].id);
-    }
-  }, [activeBranches, preselectedBranchId, selectedId]);
+
+    setSelectedId((prev) => {
+      if (prev && activeBranches.some((b) => b.id === prev)) {
+        return prev;
+      }
+      return activeBranches[0].id;
+    });
+  }, [activeBranches, preselectedBranchId]);
 
   const selectedBranch = useMemo(
     () => activeBranches.find((b) => b.id === selectedId) ?? null,

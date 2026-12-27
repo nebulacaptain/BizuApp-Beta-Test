@@ -1333,3 +1333,31 @@ test('version is reset to 1.0.0 and GitHub-linked update comparison & release pi
   );
   assert.ok(apkBat.includes('cd /d "%~dp0"'), 'Compilar-APK.bat must anchor working directory');
 });
+
+test('BranchGateScreen does not snap selectedId back to preselectedBranchId and SettingsView has Negocio y Caja branch switcher', () => {
+  const gateSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/BranchGateScreen.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    gateSrc.includes('lastAppliedPreselectionRef'),
+    'BranchGateScreen must track applied preselection via ref so clicking another branch is not overridden',
+  );
+  assert.ok(
+    !gateSrc.includes('[activeBranches, preselectedBranchId, selectedId]'),
+    'BranchGateScreen preselection effect must not re-run on every selectedId change',
+  );
+
+  const settingsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    settingsSrc.includes('Sucursal Activa y Cambio de Sucursal'),
+    'SettingsView Negocio y Caja must expose the branch switcher section',
+  );
+  assert.ok(
+    settingsSrc.includes('id="settings-branch-selector"'),
+    'SettingsView must provide an accessible branch selector control',
+  );
+});

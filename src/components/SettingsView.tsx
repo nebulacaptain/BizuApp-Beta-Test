@@ -1,14 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   Bell,
   Briefcase,
+  Building2,
   Check,
   ChevronRight,
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileArchive,
   FileSpreadsheet,
   FileText,
@@ -105,6 +109,12 @@ import {
 } from '../utils/thermalEscPos';
 import type { OperatorRole } from '../types/bizu';
 import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+  verifyBranchPasscode,
+} from '../utils/crypto';
+import {
   createDefaultSecuritySettings,
   type ActiveOperatorSession,
   type SecuritySettingsRecord,
@@ -143,6 +153,8 @@ interface Props {
   preferences: AppPreferences;
   onPreferencesChange: (next: AppPreferences) => void;
   activeBranch: Branch | null;
+  branches?: Branch[];
+  onSelectBranch?: (branchId: string) => void;
   userEmail: string;
   uid?: string;
   userDisplayName: string;
@@ -200,7 +212,7 @@ const SECTION_TABS: {
   {
     id: 'general',
     label: 'Negocio y Caja',
-    hint: 'Nombre, logo, IVA y código de caja',
+    hint: 'Sucursal, nombre, logo, IVA y caja',
     icon: SlidersHorizontal,
   },
   {
@@ -267,6 +279,8 @@ export function SettingsView({
   preferences,
   onPreferencesChange,
   activeBranch,
+  branches = [],
+  onSelectBranch,
   userEmail,
   uid = '',
   userDisplayName,
@@ -326,6 +340,101 @@ export function SettingsView({
   const [escPosStatus, setEscPosStatus] = useState(() => getConnectedEscPosPrinterStatus());
   const [escPosMsg, setEscPosMsg] = useState<string | null>(null);
   const [escPosErr, setEscPosErr] = useState<string | null>(null);
+
+  // Branch switcher state (Negocio y Caja)
+  const activeBranches = useMemo(() => branches.filter((b) => b.active), [branches]);
+  const [targetBranchId, setTargetBranchId] = useState<string>(activeBranch?.id ?? '');
+  const [branchSwitchPasscode, setBranchSwitchPasscode] = useState('');
+  const [showBranchSwitchPass, setShowBranchSwitchPass] = useState(false);
+  const [branchSwitchBusy, setBranchSwitchBusy] = useState(false);
+  const [branchSwitchError, setBranchSwitchError] = useState<string | null>(null);
+  const [branchSwitchMsg, setBranchSwitchMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTargetBranchId(activeBranch?.id ?? '');
+    setBranchSwitchPasscode('');
+    setBranchSwitchError(null);
+  }, [activeBranch?.id]);
+
+  useEffect(() => {
+    setTargetBranchId((prev) => {
+      if (prev && activeBranches.some((b) => b.id === prev)) return prev;
+      return activeBranch?.id ?? activeBranches[0]?.id ?? '';
+    });
+  }, [activeBranches, activeBranch?.id]);
+
+  const selectedTargetBranch = useMemo(
+    () => activeBranches.find((b) => b.id === targetBranchId) ?? null,
+    [activeBranches, targetBranchId],
+  );
+  const needsPasscodeToSwitch = Boolean(
+    activeOperatorSession?.type === 'employee' &&
+      selectedTargetBranch &&
+      selectedTargetBranch.id !== activeBranch?.id &&
+      selectedTargetBranch.passcodeHash &&
+      selectedTargetBranch.passcodeSalt,
+  );
+
+  async function handleDirectBranchSwitch(branchOverrideId?: string) {
+    setBranchSwitchError(null);
+    setBranchSwitchMsg(null);
+    const chosenId = branchOverrideId ?? targetBranchId;
+    const target = activeBranches.find((b) => b.id === chosenId);
+    if (!target) {
+      setBranchSwitchError('Selecciona una sucursal válida.');
+      return;
+    }
+    if (target.id === activeBranch?.id) {
+      setBranchSwitchMsg(`Ya estás trabajando en ${target.name}.`);
+      return;
+    }
+    if (!onSelectBranch) {
+      onSwitchBranch();
+      return;
+    }
+
+    const requiresPass = Boolean(
+      activeOperatorSession?.type === 'employee' && target.passcodeHash && target.passcodeSalt,
+    );
+    if (requiresPass) {
+      const lockScope = `branch_unlock_${target.id}`;
+      const lockoutMs = getPasscodeLockoutRemainingMs(lockScope);
+      if (lockoutMs > 0) {
+        setBranchSwitchError(
+          `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockoutMs / 1000))}s para volver a intentar.`,
+        );
+        return;
+      }
+      if (!branchSwitchPasscode.trim()) {
+        setBranchSwitchError(`Ingresa la contraseña de ${target.name} para cambiar.`);
+        return;
+      }
+      setBranchSwitchBusy(true);
+      try {
+        const ok = await verifyBranchPasscode(
+          branchSwitchPasscode,
+          target.passcodeSalt ?? '',
+          target.passcodeHash ?? '',
+        );
+        if (!ok) {
+          const failRes = recordPasscodeFailure(lockScope);
+          setBranchSwitchError(
+            failRes.lockedMs > 0
+              ? `Demasiados intentos fallidos. Sucursal bloqueada por ${Math.ceil(failRes.lockedMs / 1000)}s.`
+              : `Contraseña incorrecta (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+          );
+          return;
+        }
+        clearPasscodeFailures(lockScope);
+      } finally {
+        setBranchSwitchBusy(false);
+      }
+    }
+
+    onSelectBranch(target.id);
+    setBranchSwitchPasscode('');
+    setBranchSwitchMsg(`Sucursal cambiada a ${target.name}.`);
+  }
 
   useEffect(() => {
     setNameInput(userDisplayName);
@@ -900,6 +1009,192 @@ export function SettingsView({
           {/* SECCIÓN 1: NEGOCIO MULTI-GIRO, MARCA BLANCA, CAJA Y PERFIL */}
           {section === 'general' && (
         <div className="space-y-6">
+          {/* Cambio rápido de Sucursal Activa */}
+          <section className="bizu-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+              <div className="flex items-start gap-3 min-w-0">
+                <Building2 className="w-5 h-5 text-[var(--accent-secondary)] mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                    Sucursal Activa y Cambio de Sucursal
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                    Cambia entre tus sucursales al instante sin perder tus ajustes. Actual:{' '}
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {activeBranch?.name || 'Sin sucursal'}
+                    </span>
+                    {activeBranch?.address ? ` · ${activeBranch.address}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onSwitchBranch}
+                className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
+                Pantalla de sucursales / Crear nueva
+              </button>
+            </div>
+
+            {activeBranches.length > 1 ? (
+              <div className="space-y-3.5">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className={needsPasscodeToSwitch ? 'md:col-span-5' : 'md:col-span-8'}>
+                    <label
+                      htmlFor="settings-branch-selector"
+                      className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5"
+                    >
+                      Elegir sucursal ({activeBranches.length} activas)
+                    </label>
+                    <select
+                      id="settings-branch-selector"
+                      value={targetBranchId}
+                      onChange={(e) => {
+                        setTargetBranchId(e.target.value);
+                        setBranchSwitchPasscode('');
+                        setBranchSwitchError(null);
+                        setBranchSwitchMsg(null);
+                      }}
+                      className="bizu-input w-full px-3.5 py-2.5 text-sm rounded-lg cursor-pointer"
+                    >
+                      {activeBranches.map((br) => (
+                        <option key={br.id} value={br.id}>
+                          {br.name}
+                          {br.id === activeBranch?.id ? ' (Sucursal actual)' : ''}
+                          {br.address ? ` — ${br.address}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {needsPasscodeToSwitch && (
+                    <div className="md:col-span-4">
+                      <label
+                        htmlFor="settings-branch-passcode"
+                        className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5"
+                      >
+                        Contraseña de {selectedTargetBranch?.name}
+                      </label>
+                      <div className="flex items-center bizu-input rounded-lg overflow-hidden focus-within:border-[var(--accent-primary)]">
+                        <input
+                          id="settings-branch-passcode"
+                          type={showBranchSwitchPass ? 'text' : 'password'}
+                          value={branchSwitchPasscode}
+                          onChange={(e) => {
+                            setBranchSwitchPasscode(e.target.value);
+                            setBranchSwitchError(null);
+                          }}
+                          placeholder="PIN o contraseña"
+                          className="flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-[var(--text-primary)] outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowBranchSwitchPass((v) => !v)}
+                          className="px-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          aria-label="Mostrar u ocultar contraseña"
+                        >
+                          {showBranchSwitchPass ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className={needsPasscodeToSwitch ? 'md:col-span-3' : 'md:col-span-4'}>
+                    <button
+                      type="button"
+                      disabled={branchSwitchBusy || !selectedTargetBranch || selectedTargetBranch.id === activeBranch?.id}
+                      onClick={() => void handleDirectBranchSwitch()}
+                      className="bizu-btn-primary w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      {branchSwitchBusy
+                        ? 'Cambiando...'
+                        : selectedTargetBranch?.id === activeBranch?.id
+                          ? 'Sucursal actual'
+                          : 'Cambiar de sucursal'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Acceso rápido con 1 clic cuando hay hasta 8 sucursales */}
+                {activeBranches.length <= 8 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+                    {activeBranches.map((br) => {
+                      const isCurrent = br.id === activeBranch?.id;
+                      const isPicked = br.id === targetBranchId;
+                      return (
+                        <button
+                          key={br.id}
+                          type="button"
+                          disabled={branchSwitchBusy}
+                          onClick={() => {
+                            setTargetBranchId(br.id);
+                            setBranchSwitchError(null);
+                            setBranchSwitchMsg(null);
+                            if (
+                              !isCurrent &&
+                              activeOperatorSession?.type !== 'employee'
+                            ) {
+                              void handleDirectBranchSwitch(br.id);
+                            }
+                          }}
+                          className={`text-left p-3 rounded-xl border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            isCurrent
+                              ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)]'
+                              : isPicked
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                              {br.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)] truncate">
+                              {br.address || 'Sin dirección'}
+                            </p>
+                          </div>
+                          {isCurrent ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-secondary)] shrink-0">
+                              <Check className="w-3.5 h-3.5" />
+                              Activa
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
+                              Cambiar
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {branchSwitchError && (
+                  <p role="alert" className="text-xs text-[var(--status-danger)]">
+                    {branchSwitchError}
+                  </p>
+                )}
+                {branchSwitchMsg && (
+                  <p role="status" className="text-xs font-medium text-[var(--status-ok)]">
+                    {branchSwitchMsg}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">
+                Solo tienes 1 sucursal activa registrada. Usa el botón{' '}
+                <strong className="text-[var(--text-secondary)]">Pantalla de sucursales / Crear nueva</strong>{' '}
+                o ve a <strong className="text-[var(--text-secondary)]">Base de Datos → Sucursales</strong> para agregar otra y alternar desde aquí.
+              </p>
+            )}
+          </section>
+
           {/* Multi-Giro, Marca Blanca, Moneda, IVA y Rol */}
           <section className="bizu-card rounded-2xl p-5 sm:p-6 space-y-5">
             <div className="flex items-start gap-3 pb-4 border-b border-[var(--border-subtle)]">

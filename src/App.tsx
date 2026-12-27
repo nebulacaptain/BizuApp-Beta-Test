@@ -323,7 +323,7 @@ export default function App() {
   const tokenRetryingRef = useRef(false);
 
   const [showLoginScreen, setShowLoginScreen] = useState(false);
-  const [linkedBranchId] = useState<string | null>(readInitialLinkedBranchId);
+  const [linkedBranchId, setLinkedBranchId] = useState<string | null>(readInitialLinkedBranchId);
   const [unlockedBranchId, setUnlockedBranchId] = useState<string | null>(null);
   const [returnableBranchId, setReturnableBranchId] = useState<string | null>(null);
 
@@ -2247,13 +2247,24 @@ export default function App() {
     triggerThermalPrint(() => setPrepTicketToPrint(null));
   }
 
-  function handleUnlockBranch(branchId: string) {
+  function handleUnlockBranch(branchId: string, options?: { stayOnCurrentTab?: boolean }) {
+    const isChangingBranch = branchId !== unlockedBranchId;
     setBranchLockNotice(null);
     setAutoLockSecondsLeft(null);
     setReturnableBranchId(null);
-    initialShiftGateHandledRef.current = null;
+    setLinkedBranchId(null);
+    pendingCreatedCutIdRef.current = null;
+    if (isChangingBranch) {
+      setSelectedCutId(null);
+      setOrders([]);
+      setExpenses([]);
+      setMovements([]);
+    }
+    initialShiftGateHandledRef.current = options?.stayOnCurrentTab ? branchId : null;
     setUnlockedBranchId(branchId);
-    setActiveTab('menu');
+    if (!options?.stayOnCurrentTab) {
+      setActiveTab('menu');
+    }
     if (uid) {
       try {
         sessionStorage.setItem(`${UNLOCKED_BRANCH_PREFIX}${uid}`, branchId);
@@ -2269,7 +2280,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    if (securitySettings.requireUserSelectOnUnlock) {
+    if (!options?.stayOnCurrentTab && securitySettings.requireUserSelectOnUnlock) {
       setOperatorModalState({ open: true, mandatory: true, defaultTarget: null });
     }
   }
@@ -2278,6 +2289,7 @@ export default function App() {
     setBranchLockNotice(null);
     setAutoLockSecondsLeft(null);
     setReturnableBranchId(unlockedBranchId);
+    setLinkedBranchId(null);
     initialShiftGateHandledRef.current = null;
     pendingCreatedCutIdRef.current = null;
     setUnlockedBranchId(null);
@@ -4419,6 +4431,22 @@ export default function App() {
                 preferences={preferences}
                 onPreferencesChange={setPreferences}
                 activeBranch={activeBranch}
+                branches={branches}
+                onSelectBranch={(branchId) => {
+                  if (resolvedPermissions.sucursal === false) {
+                    handleRestrictedAccess('sucursal', 'Cambiar Sucursal');
+                    return;
+                  }
+                  const target = branches.find((b) => b.id === branchId && b.active);
+                  if (!target) return;
+                  handleUnlockBranch(target.id, { stayOnCurrentTab: true });
+                  pushNotification(
+                    'info',
+                    'Sucursal cambiada',
+                    `Ahora estás operando en ${target.name}.`,
+                    { playSound: false },
+                  );
+                }}
                 userEmail={user.email ?? ''}
                 uid={uid}
                 userDisplayName={resolvedDisplayName}
@@ -4470,7 +4498,13 @@ export default function App() {
                 onBuildEditableTxt={handleBuildEditableTxt}
                 onImportEditableTxt={handleImportEditableTxt}
                 onDownloadInstallerZip={handleDownloadInstallerZip}
-                onSwitchBranch={handleLockBranch}
+                onSwitchBranch={() => {
+                  if (resolvedPermissions.sucursal === false) {
+                    handleRestrictedAccess('sucursal', 'Cambiar Sucursal');
+                    return;
+                  }
+                  handleLockBranch();
+                }}
                 onPrintSampleReceipt={handlePrintCustomerReceipt}
                 onOpenSelfInvoicePortal={() => setSelfInvoicePortalOpen(true)}
                 onPurgeAllNumericRecords={async () => {
