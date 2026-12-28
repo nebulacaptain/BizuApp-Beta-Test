@@ -494,7 +494,10 @@ export async function parseSoftRestaurantFile(
 
 function parseNumericValue(raw: string, allowNegative = false): number | null {
   if (!raw) return null;
-  let cleaned = raw.replace(/[$€£MXN\s]/gi, '');
+  let cleaned = raw
+    .replace(/\b(?:mxn|usd|eur|m\.?n\.?|pesos?|c\/u)\b/gi, '')
+    .replace(/[$€£\s]/g, '')
+    .replace(/\.+$/, '');
   if (cleaned.startsWith('(') && cleaned.endsWith(')')) {
     cleaned = '-' + cleaned.slice(1, -1);
   }
@@ -803,8 +806,13 @@ export function sanitizeFolioCode(raw: string, fallbackPrefix: string, fallbackI
 
 /**
  * Auto-detects typical SoftRestaurant Spanish/English product column names.
+ * When sampleRows is provided, verifies that the chosen selling price column
+ * actually contains non-zero numeric prices and avoids cost/purchase columns.
  */
-export function detectSoftRestaurantColumns(headers: string[]): SoftRestaurantColumnMapping {
+export function detectSoftRestaurantColumns(
+  headers: string[],
+  sampleRows?: string[][],
+): SoftRestaurantColumnMapping {
   const norm = headers.map(normalizeHeader);
 
   const skuCol = findColumnMatch(
@@ -840,35 +848,85 @@ export function detectSoftRestaurantColumns(headers: string[]): SoftRestaurantCo
 
   const usedWithCat = [...usedSoFar, categoryCol].filter((i) => i >= 0);
 
-  const priceCol = findColumnMatch(
-    norm,
-    [
-      'precio',
-      'precio 1',
-      'precio1',
-      'precioconimpuestos',
-      'precio con impuestos',
-      'preciosinimpuestos',
-      'precio sin impuestos',
-      'precioventa',
-      'precio venta',
-      'precio publico',
-      'precio con iva',
-      'precio sin iva',
-      'precio unitario',
-      'pv',
-      'price',
-      'importe',
-    ],
-    ['precio', 'price', 'tarifa', 'venta', 'pv'],
-    usedWithCat,
-  );
+  // Exclude purchase/cost columns from selling price matching so "Precio Compra" is never chosen as POS price
+  const costLikeCols = norm
+    .map((h, i) =>
+      /\b(compra|costo|cost)\b/.test(h) || h.includes('costo') || h.includes('compra') ? i : -1,
+    )
+    .filter((i) => i >= 0);
+
+  const priceExactPriority = [
+    'precio con impuestos',
+    'precioconimpuestos',
+    'precio con iva',
+    'precio venta',
+    'precioventa',
+    'precio publico',
+    'preciopublico',
+    'precio al publico',
+    'precio 1',
+    'precio1',
+    'precio unitario',
+    'precio',
+    'precio sin impuestos',
+    'preciosinimpuestos',
+    'precio sin iva',
+    'pv',
+    'price',
+    'importe',
+  ];
+  const pricePartialPriority = ['precio', 'price', 'tarifa', 'venta', 'pv'];
+
+  const priceExclude = [...usedWithCat, ...costLikeCols];
+  let priceCol = findColumnMatch(norm, priceExactPriority, pricePartialPriority, priceExclude);
+
+  if (sampleRows && sampleRows.length > 0) {
+    const countPositivePrices = (colIdx: number): number => {
+      if (colIdx < 0) return 0;
+      let count = 0;
+      const limitRows = Math.min(sampleRows.length, 60);
+      for (let r = 0; r < limitRows; r++) {
+        const val = parsePriceValue(sampleRows[r]?.[colIdx] ?? '');
+        if (val !== null && val > 0) count += 1;
+      }
+      return count;
+    };
+
+    if (priceCol < 0 || countPositivePrices(priceCol) === 0) {
+      // Collect all candidate selling-price columns in priority order and pick the first with positive prices
+      const candidates: number[] = [];
+      for (const exact of priceExactPriority) {
+        norm.forEach((h, i) => {
+          if (!priceExclude.includes(i) && h === exact && !candidates.includes(i)) {
+            candidates.push(i);
+          }
+        });
+      }
+      for (const part of pricePartialPriority) {
+        norm.forEach((h, i) => {
+          if (!priceExclude.includes(i) && h.includes(part) && !candidates.includes(i)) {
+            candidates.push(i);
+          }
+        });
+      }
+      let bestCol = priceCol;
+      let bestHits = priceCol >= 0 ? countPositivePrices(priceCol) : 0;
+      for (const cand of candidates) {
+        const hits = countPositivePrices(cand);
+        if (hits > bestHits) {
+          bestHits = hits;
+          bestCol = cand;
+        }
+      }
+      priceCol = bestCol;
+    }
+  }
 
   const usedWithPrice = [...usedWithCat, priceCol].filter((i) => i >= 0);
 
   const costCol = findColumnMatch(
     norm,
-    ['costo', 'costopromedio', 'costo promedio', 'ultimocosto', 'ultimo costo', 'costo unitario', 'cost', 'precio compra'],
+    ['costo', 'costopromedio', 'costo promedio', 'ultimocosto', 'ultimo costo', 'costo unitario', 'cost', 'precio compra', 'precio de compra'],
     ['costo', 'cost', 'compra'],
     usedWithPrice,
   );

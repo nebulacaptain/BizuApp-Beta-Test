@@ -32,7 +32,7 @@ const TXT_DB_PATH = path.join(DATA_DIR, 'POSData-BaseDeDatos.txt');
 const LEGACY_TXT_DB_PATH = path.join(app.getPath('documents'), 'BizuApp', 'BizuApp-BaseDeDatos.txt');
 const WEB_DIST_DIR = path.resolve(__dirname, 'web-dist');
 const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
-const APP_VERSION = app.getVersion() || '1.0.0';
+const APP_VERSION = app.getVersion() || '1.0.1';
 const GITHUB_REPO = (process.env.POSDATA_GITHUB_REPO || 'nebulacaptain/BizuApp-Beta-Test').trim();
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 // URL de producción (se actualiza tras desplegar Cloud Run; sobreescribible vía POSDATA_APP_URL)
@@ -109,7 +109,13 @@ function ensureTxtDatabaseFile() {
 }
 
 function proxyApiRequest(req, res) {
+  const liveOrigin = new URL(LIVE_APP_URL).origin;
   const targetUrl = new URL(req.url || '/api/health', LIVE_APP_URL);
+  if (targetUrl.origin !== liveOrigin) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'Origen API proxy no permitido.' }));
+    return;
+  }
   const transport = targetUrl.protocol === 'https:' ? https : http;
   const maxBodyBytes = 2 * 1024 * 1024;
   const chunks = [];
@@ -421,16 +427,16 @@ async function createWindow() {
         return { action: 'deny' };
       }
       const host = parsed.hostname.toLowerCase();
+      const liveOrigin = new URL(LIVE_APP_URL).origin;
       const isAuthOrInternal =
+        parsed.origin === liveOrigin ||
         host === '127.0.0.1' ||
         host === 'localhost' ||
         host === 'accounts.google.com' ||
         host.endsWith('.firebaseapp.com') ||
         host.endsWith('.google.com') ||
         host.endsWith('.googleapis.com') ||
-        host.endsWith('.gstatic.com') ||
-        host.endsWith('.run.app') ||
-        host.endsWith('.cloud.run');
+        host.endsWith('.gstatic.com');
       if (isAuthOrInternal) {
         return {
           action: 'allow',
@@ -508,6 +514,11 @@ function isValidLocalPrinterHost(host) {
   return false;
 }
 
+function isValidLocalPrinterPort(port) {
+  const num = Number(port);
+  return Number.isInteger(num) && num >= 9100 && num <= 9109;
+}
+
 function sendTcpEscPos(host, port, buffer) {
   return new Promise((resolve) => {
     if (!isValidLocalPrinterHost(host)) {
@@ -517,9 +528,15 @@ function sendTcpEscPos(host, port, buffer) {
       });
       return;
     }
-    const safePort = Number.isFinite(Number(port)) && Number(port) >= 1 && Number(port) <= 65535
-      ? Math.round(Number(port))
-      : 9100;
+    const requestedPort = port === undefined || port === null || port === '' ? 9100 : Number(port);
+    if (!isValidLocalPrinterPort(requestedPort)) {
+      resolve({
+        ok: false,
+        error: 'Puerto TCP rechazado: solo se permiten puertos estándar de impresora térmica ESC/POS (9100-9109).',
+      });
+      return;
+    }
+    const safePort = requestedPort;
     const socket = new net.Socket();
     let settled = false;
     const finish = (res) => {
@@ -611,7 +628,12 @@ function sendRawBytesToLocalPrinter(deviceName, buffer) {
     }
 
     const cleanDevice = typeof deviceName === 'string' ? deviceName.trim() : '';
-    if (cleanDevice && (/[\x00-\x1f\x7f]/.test(cleanDevice) || cleanDevice.length > 160)) {
+    if (
+      cleanDevice &&
+      (cleanDevice.startsWith('-') ||
+        /[\x00-\x1f\x7f`$|;&<>]/.test(cleanDevice) ||
+        cleanDevice.length > 160)
+    ) {
       resolve({ ok: false, error: 'Nombre de impresora inválido.' });
       return;
     }
@@ -662,7 +684,9 @@ function sendRawBytesToLocalPrinter(deviceName, buffer) {
     }
 
     // macOS / Linux RAW printing via CUPS lp
-    const args = cleanDevice ? ['-d', cleanDevice, '-o', 'raw', tmpDataPath] : ['-o', 'raw', tmpDataPath];
+    const args = cleanDevice
+      ? ['-d', cleanDevice, '-o', 'raw', '--', tmpDataPath]
+      : ['-o', 'raw', '--', tmpDataPath];
     execFile('lp', args, { timeout: 10000 }, (err, _stdout, stderr) => {
       cleanup();
       if (err) {
@@ -760,11 +784,23 @@ ipcMain.handle('bizu:getLiveUrl', (evt) => {
   assertTrustedIpcSender(evt);
   return LIVE_APP_URL;
 });
+const ALLOWED_UPDATE_FETCH_HOSTS = new Set([
+  'api.github.com',
+  'github.com',
+  'raw.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
+
+function isAllowedUpdateFetchHost(hostname) {
+  return ALLOWED_UPDATE_FETCH_HOSTS.has(String(hostname || '').toLowerCase());
+}
+
 function fetchHttpsJson(urlStr, redirectsLeft = 3) {
   return new Promise((resolve) => {
     try {
       const parsed = new URL(urlStr);
-      if (parsed.protocol !== 'https:') {
+      if (parsed.protocol !== 'https:' || !isAllowedUpdateFetchHost(parsed.hostname)) {
         resolve({ ok: false, status: 0, data: null });
         return;
       }
@@ -782,8 +818,12 @@ function fetchHttpsJson(urlStr, redirectsLeft = 3) {
           const status = res.statusCode || 0;
           if ((status === 301 || status === 302 || status === 307 || status === 308) && res.headers.location && redirectsLeft > 0) {
             res.resume();
-            const nextUrl = new URL(res.headers.location, parsed).toString();
-            resolve(fetchHttpsJson(nextUrl, redirectsLeft - 1));
+            const nextParsed = new URL(res.headers.location, parsed);
+            if (nextParsed.protocol !== 'https:' || !isAllowedUpdateFetchHost(nextParsed.hostname)) {
+              resolve({ ok: false, status: 0, data: null });
+              return;
+            }
+            resolve(fetchHttpsJson(nextParsed.toString(), redirectsLeft - 1));
             return;
           }
           const chunks = [];

@@ -103,7 +103,6 @@ export const MainMenuGrid = memo(function MainMenuGrid({
   pendingPrepCount = 0,
   pendingCfdiCount = 0,
   pendingReceivablesCount = 0,
-  lowStockCount = 0,
   activePromosCount = 0,
   clockedInCount = 0,
   branchesCount = 1,
@@ -264,7 +263,6 @@ export const MainMenuGrid = memo(function MainMenuGrid({
           legacyTitle: 'Inventario y compras',
           legacyHint: 'Stock y proveedores',
           icon: IconInventario,
-          counter: lowStockCount > 0 ? lowStockCount : undefined,
           shortcut: 'Alt+9',
         },
         {
@@ -342,11 +340,6 @@ export const MainMenuGrid = memo(function MainMenuGrid({
               {openAccountsCount > 0 && (
                 <span className="tabular-nums font-medium text-[var(--accent-primary)]">
                   {openAccountsCount} {sector.openAccountsLabel.toLowerCase()}
-                </span>
-              )}
-              {lowStockCount > 0 && (
-                <span className="tabular-nums font-medium text-[var(--status-warn)]">
-                  {lowStockCount} con stock bajo
                 </span>
               )}
             </>

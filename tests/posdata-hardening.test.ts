@@ -7,6 +7,7 @@ import {
   buildDailyCutCsv,
   computeDaySummary,
   computeShiftSummary,
+  generateSafeId,
   getTodayIsoDate,
   nextExpenseFolio,
   nextOrderFolio,
@@ -50,6 +51,7 @@ import {
   saveAppPreferences,
 } from '../src/utils/appPreferences';
 import { compareSemver, isRemoteUpdateNewer } from '../src/utils/appUpdater';
+import { PATCH_NOTES, getNextPatchVersion } from '../src/utils/patchNotes';
 import { buildPlainTextTicket } from '../src/components/ThermalTicket';
 import {
   clearPasscodeFailures,
@@ -57,8 +59,10 @@ import {
   recordPasscodeFailure,
 } from '../src/utils/crypto';
 import { escapeCsvCell, serializeCsv } from '../src/utils/printHtmlFrame';
+import { detectSoftRestaurantColumns } from '../src/utils/softRestaurantImport';
 import app, {
   computeAutofacturaHmac,
+  isAllowedLanPrinterPort,
   resetRateLimitersForTest,
   timingSafeEqualStr,
 } from '../server/production-bridge.mjs';
@@ -1248,8 +1252,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is reset to 1.0.0 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.0');
+test('version is bumped to 1.0.1 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.1');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1264,10 +1268,10 @@ test('version is reset to 1.0.0 and GitHub-linked update comparison & release pi
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.0');
-  assert.equal(desktopPkg.version, '1.0.0');
-  assert.equal(androidPkg.version, '1.0.0');
-  assert.equal(versionManifest.version, '1.0.0');
+  assert.equal(rootPkg.version, '1.0.1');
+  assert.equal(desktopPkg.version, '1.0.1');
+  assert.equal(androidPkg.version, '1.0.1');
+  assert.equal(versionManifest.version, '1.0.1');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
   assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
@@ -1388,3 +1392,387 @@ test('BranchGateScreen does not snap selectedId back to preselectedBranchId and 
     'MultiBranchDashboardView must require branch PIN verification before switching branches',
   );
 });
+
+test('detectSoftRestaurantColumns prefers selling price over purchase/cost or zero-valued columns', () => {
+  const headersWithCostFirst = [
+    'Clave',
+    'Descripción',
+    'Grupo',
+    'Precio de Compra',
+    'Precio Sin Impuestos',
+    'Precio Con Impuestos',
+  ];
+  const map1 = detectSoftRestaurantColumns(headersWithCostFirst);
+  assert.equal(map1.priceCol, 5, 'Should select Precio Con Impuestos over Precio de Compra');
+  assert.equal(map1.costCol, 3, 'Should assign Precio de Compra to costCol');
+
+  const headersWithEmptyPrecio = ['Clave', 'Producto', 'Precio', 'Precio 1', 'Costo'];
+  const sampleRows = [
+    ['001', 'Capuccino', '0', '$65.00 MXN', '18'],
+    ['002', 'Latte', '', '$72.50 M.N.', '20'],
+  ];
+  const map2 = detectSoftRestaurantColumns(headersWithEmptyPrecio, sampleRows);
+  assert.equal(
+    map2.priceCol,
+    3,
+    'When sampleRows shows Precio is 0/empty, should auto-select non-zero Precio 1 column',
+  );
+});
+
+test('SettingsView renames only migracion tab to Base de Datos, enforces Owner/Admin permissions, and POS syncs catalog prices', () => {
+  const settingsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    settingsSrc.includes("id: 'migracion'") && settingsSrc.includes("label: 'Base de Datos'"),
+    'SettingsView migracion tab must be labeled Base de Datos',
+  );
+  assert.ok(
+    !settingsSrc.includes("label: 'Migrar base de datos'"),
+    'Old Migrar base de datos tab label must be replaced in SettingsView',
+  );
+
+  const dbPanelSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SoftRestaurantMigrationPanel.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    dbPanelSrc.includes("const canManageDatabase = Boolean(isAdmin || activeOperatorSession?.type === 'owner')"),
+    'Base de Datos panel must gate add/edit/delete/import actions strictly to Owner or Admin',
+  );
+  assert.ok(
+    dbPanelSrc.includes('xl:grid-cols-12') && dbPanelSrc.includes('xl:col-span-7') && dbPanelSrc.includes('xl:col-span-5'),
+    'Base de Datos panel must use a compact 12-column desktop split layout',
+  );
+  assert.ok(
+    dbPanelSrc.includes('handleQuickAddProduct') && dbPanelSrc.includes('handleConfirmBulkDelete'),
+    'Base de Datos panel must support both adding and deleting by category',
+  );
+
+  const posSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    posSrc.includes('manualPriceOverride') &&
+      posSrc.includes('Keep unsent, non-overridden cart line prices & names synchronized'),
+    'PointOfSaleView must keep unsent cart line prices synchronized with registered catalog prices',
+  );
+  assert.ok(
+    posSrc.includes('lg:col-span-8') &&
+      posSrc.includes('lg:col-span-4') &&
+      posSrc.includes('xl:grid-cols-5 2xl:grid-cols-6'),
+    'PointOfSaleView must use optimized 8/4 desktop layout with dense product grid on PC',
+  );
+});
+
+test('TicketCustomizer includes 2 additional presets and supports left/center/right logo alignment across tickets', () => {
+  const customizerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TicketCustomizer.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    customizerSrc.includes("applyQuickPreset('restaurante')") &&
+      customizerSrc.includes("applyQuickPreset('fiscal')"),
+    'TicketCustomizer must expose Restaurante / Comanda and Ejecutivo / Fiscal presets',
+  );
+  assert.ok(
+    customizerSrc.includes("updateField('logoAlign'") &&
+      customizerSrc.includes('Izquierda') &&
+      customizerSrc.includes('Centro') &&
+      customizerSrc.includes('Derecha'),
+    'TicketCustomizer must allow positioning the logo left, center, or right',
+  );
+
+  const saleTicketSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CustomerSaleTicket.tsx'),
+    'utf8',
+  );
+  const thermalTicketSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ThermalTicket.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    saleTicketSrc.includes("config.logoAlign === 'right'") &&
+      saleTicketSrc.includes('justify-end') &&
+      thermalTicketSrc.includes("config.logoAlign === 'right'") &&
+      thermalTicketSrc.includes('justify-end'),
+    'Both CustomerSaleTicket and ThermalTicket must honor left/center/right logoAlign',
+  );
+});
+
+test('posAccounts Firestore rules short-circuit empty lists to avoid expression-limit PERMISSION_DENIED and client sanitizes payloads', () => {
+  const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  assert.ok(
+    !rulesSrc.includes('isValidIdAt(list, 39)'),
+    'firestore.rules must not unroll 40 unconditional isValidIdAt calls inside isValidLinkedOrderIdList',
+  );
+  assert.ok(
+    rulesSrc.includes('function isValidLinkedOrderIdList(list)') &&
+      rulesSrc.includes('list.size() == 0') &&
+      rulesSrc.includes('list.toSet().size() == list.size()'),
+    'isValidLinkedOrderIdList must short-circuit empty lists while keeping uniqueness and size/ID guards',
+  );
+
+  const svcSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/services/bizuService.ts'),
+    'utf8',
+  );
+  assert.ok(
+    svcSrc.includes('sanitizeOptionalDocId') &&
+      svcSrc.includes('sanitizeLinkedOrderIds') &&
+      svcSrc.includes('reopenedCount: 0'),
+    'createPosAccount/updatePosAccount must sanitize optional IDs, linkedOrderIds, and force reopenedCount=0 on create',
+  );
+});
+
+test('generateSafeId produces reverse-chronological Firestore-safe IDs so limit(N) always keeps newest records first', async () => {
+  const olderId = generateSafeId('acc');
+  await new Promise((r) => setTimeout(r, 15));
+  const newerId = generateSafeId('acc');
+
+  assert.match(olderId, /^[a-zA-Z0-9_-]{1,128}$/);
+  assert.match(newerId, /^[a-zA-Z0-9_-]{1,128}$/);
+  assert.ok(
+    newerId < olderId,
+    `Expected newer ID (${newerId}) to sort lexicographically before older ID (${olderId})`,
+  );
+  // Must also sort before legacy ascending Date.now().toString(36) IDs like acc_m9x7ab_123456
+  assert.ok(
+    newerId < 'acc_m9x7ab_123456',
+    `Expected reverse-chronological ID (${newerId}) to sort before legacy ascending IDs`,
+  );
+});
+
+test('production-bridge blocks non-ESC/POS LAN ports, malformed base64, and smuggled SAT CFDI fields', async () => {
+  assert.equal(isAllowedLanPrinterPort(9100), true);
+  assert.equal(isAllowedLanPrinterPort(9105), true);
+  assert.equal(isAllowedLanPrinterPort(22), false);
+  assert.equal(isAllowedLanPrinterPort(80), false);
+  assert.equal(isAllowedLanPrinterPort(445), false);
+  assert.equal(isAllowedLanPrinterPort(5432), false);
+
+  const prevToken = process.env.POSDATA_BRIDGE_TOKEN;
+  const prevPac = process.env.FACTURAPI_SECRET_KEY;
+  const origFetch = globalThis.fetch;
+  process.env.POSDATA_BRIDGE_TOKEN = 'audit-verify-token-77';
+  process.env.FACTURAPI_SECRET_KEY = 'sk_test_audit_dummy';
+  resetRateLimitersForTest();
+
+  let forwardedBody = '';
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = String(input);
+    if (urlStr.includes('facturapi.io')) {
+      forwardedBody = typeof init?.body === 'string' ? init.body : '';
+      return new Response(JSON.stringify({ id: 'inv_clean_1', uuid: 'UUID-CLEAN-1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    // Reject non-printer LAN port (SSRF to SSH port 22)
+    const ssrfPortRes = await origFetch(`${baseUrl}/api/bridge/print-escpos`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'audit-verify-token-77',
+      },
+      body: JSON.stringify({
+        host: '192.168.1.10',
+        port: 22,
+        bytesBase64: Buffer.from('test').toString('base64'),
+      }),
+    });
+    assert.equal(ssrfPortRes.status, 400);
+    const ssrfPortJson = (await ssrfPortRes.json()) as { ok: boolean; error: string };
+    assert.equal(ssrfPortJson.ok, false);
+    assert.match(ssrfPortJson.error, /9100-9109/);
+
+    // Reject invalid base64 payload
+    const badB64Res = await origFetch(`${baseUrl}/api/bridge/print-escpos`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'audit-verify-token-77',
+      },
+      body: JSON.stringify({
+        host: '192.168.1.10',
+        port: 9100,
+        bytesBase64: '!!!not-valid-base64$$$',
+      }),
+    });
+    assert.equal(badB64Res.status, 400);
+
+    // Reject invalid CFDI type and strip smuggled unexpected fields
+    const badTypeRes = await origFetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'audit-verify-token-77',
+      },
+      body: JSON.stringify({ type: 'INVALID' }),
+    });
+    assert.equal(badTypeRes.status, 400);
+
+    const cleanSatRes = await origFetch(`${baseUrl}/api/sat/stamp-cfdi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'audit-verify-token-77',
+      },
+      body: JSON.stringify({
+        type: 'I',
+        folio_number: 99,
+        customer: { tax_id: 'XAXX010101000' },
+        evilSmuggledField: 'should-be-stripped',
+      }),
+    });
+    assert.equal(cleanSatRes.status, 200);
+    const parsedForwarded = JSON.parse(forwardedBody) as Record<string, unknown>;
+    assert.equal(parsedForwarded.type, 'I');
+    assert.equal(parsedForwarded.evilSmuggledField, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetRateLimitersForTest();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.POSDATA_BRIDGE_TOKEN = prevToken;
+    process.env.FACTURAPI_SECRET_KEY = prevPac;
+  }
+});
+
+test('Electron main.cjs, App.tsx, and bizuExtendedService.ts enforce long-term stability & security guards', () => {
+  const mainCjs = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('isValidLocalPrinterPort'));
+  assert.ok(mainCjs.includes('cleanDevice.startsWith(\'-\')'));
+  assert.ok(mainCjs.includes("'-o', 'raw', '--', tmpDataPath"));
+  assert.ok(mainCjs.includes('isAllowedUpdateFetchHost'));
+  assert.ok(!mainCjs.includes("host.endsWith('.run.app')"));
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(!appSrc.includes('handleFirestoreError(err, OperationType.LIST, ordersPath)'));
+  assert.ok(!appSrc.includes('handleFirestoreError(err, OperationType.LIST, expensesPath)'));
+  assert.ok(!appSrc.includes('handleFirestoreError(err, OperationType.LIST, movementsPath)'));
+
+  const extSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/services/bizuExtendedService.ts'),
+    'utf8',
+  );
+  assert.ok(extSrc.includes('pruneStaleLiveEventsBestEffort'));
+});
+
+test('v1.0.1 closing ticket lists DETALLE DE SALIDAS with compras, retiros, and depositos', () => {
+  const expenses: ExpenseRecord[] = [
+    {
+      id: 'exp-101',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'GTO-20261227-001',
+      shift: '1',
+      managerName: 'Ana',
+      time: '09:15',
+      concept: 'Hielo y café en grano',
+      category: 'Insumos',
+      amount: 320,
+      receiptType: 'nota',
+      receiptNote: '',
+      receiptFileName: '',
+      receiptMimeType: '',
+      hasAttachment: false,
+    },
+  ];
+  const movements: CashMovementRecord[] = [
+    {
+      id: 'mov-ret-1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      shift: '1',
+      type: 'retiro',
+      concept: 'Retiro parcial a gerencia',
+      amount: 600,
+      time: '13:20',
+    },
+    {
+      id: 'mov-dep-1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      shift: '2',
+      type: 'deposito',
+      concept: 'Depósito bancario nocturno',
+      amount: 1200,
+      time: '20:10',
+    },
+    {
+      id: 'mov-ent-1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      shift: '1',
+      type: 'entrada',
+      concept: 'Fondo adicional de cambio',
+      amount: 400,
+      time: '08:05',
+    },
+  ];
+
+  const day = computeDaySummary(mockCut, [], expenses, movements);
+  const txt = buildPlainTextTicket(mockCut, day, expenses, true, undefined, movements);
+
+  assert.ok(txt.includes('DETALLE DE SALIDAS (3)'), 'Ticket must render DETALLE DE SALIDAS with compras + retiros + depositos');
+  assert.ok(!txt.includes('DETALLE DE COMPRAS'), 'Legacy DETALLE DE COMPRAS heading must be replaced');
+  assert.ok(txt.includes('Hielo y café en grano'));
+  assert.ok(txt.includes('Retiro parcial a gerencia'));
+  assert.ok(txt.includes('Depósito bancario nocturno'));
+  assert.ok(!txt.includes('Fondo adicional de cambio'), 'Cash entries must not appear in DETALLE DE SALIDAS');
+});
+
+test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, calendar picker, bulk restock, and clean homepage', () => {
+  assert.equal(getNextPatchVersion('1.0.0'), '1.0.1');
+  assert.equal(getNextPatchVersion('1.0.1'), '1.0.2');
+  assert.equal(getNextPatchVersion('1.0.14'), '1.0.15');
+  assert.equal(getNextPatchVersion('1.0.15'), '1.1.0');
+  assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
+  assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
+
+  assert.equal(PATCH_NOTES[0].version, '1.0.1');
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
+
+  const settingsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
+    'utf8',
+  );
+  assert.ok(settingsSrc.includes("id: 'parches'") && settingsSrc.includes("label: 'Notas del parche'"));
+
+  const menuSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MainMenuGrid.tsx'),
+    'utf8',
+  );
+  assert.ok(!menuSrc.includes('con stock bajo'), 'Homepage MainMenuGrid must not display low stock warning');
+
+  const closingSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ClosingAndTicketView.tsx'),
+    'utf8',
+  );
+  const notebookSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/NotebookPreviewView.tsx'),
+    'utf8',
+  );
+  assert.ok(closingSrc.includes('CutHistoryCalendarPicker'));
+  assert.ok(notebookSrc.includes('CutHistoryCalendarPicker'));
+
+  const invSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/InventorySuppliersView.tsx'),
+    'utf8',
+  );
+  assert.ok(invSrc.includes('Restockear todo a 100'));
+});
+
+
+

@@ -63,32 +63,33 @@ service cloud.firestore {
       return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
     }
 
-    function isValidIdAt(list, idx) {
-      return list.size() <= idx || isValidId(list[idx]);
-    }
-
     function isValidModifierGroupIdList(list) {
       return list is list && list.size() <= 10
-        && list.toSet().size() == list.size()
-        && isValidIdAt(list, 0) && isValidIdAt(list, 1) && isValidIdAt(list, 2)
-        && isValidIdAt(list, 3) && isValidIdAt(list, 4) && isValidIdAt(list, 5)
-        && isValidIdAt(list, 6) && isValidIdAt(list, 7) && isValidIdAt(list, 8)
-        && isValidIdAt(list, 9);
+        && (
+          list.size() == 0
+          || (
+            list.toSet().size() == list.size()
+            && isValidId(list[0])
+            && (list.size() <= 1 || isValidId(list[1]))
+            && (list.size() <= 2 || isValidId(list[2]))
+            && isValidId(list[list.size() - 1])
+          )
+        );
     }
 
     function isValidLinkedOrderIdList(list) {
       return list is list && list.size() <= 40
-        && list.toSet().size() == list.size()
-        && isValidIdAt(list, 0) && isValidIdAt(list, 1) && isValidIdAt(list, 2) && isValidIdAt(list, 3)
-        && isValidIdAt(list, 4) && isValidIdAt(list, 5) && isValidIdAt(list, 6) && isValidIdAt(list, 7)
-        && isValidIdAt(list, 8) && isValidIdAt(list, 9) && isValidIdAt(list, 10) && isValidIdAt(list, 11)
-        && isValidIdAt(list, 12) && isValidIdAt(list, 13) && isValidIdAt(list, 14) && isValidIdAt(list, 15)
-        && isValidIdAt(list, 16) && isValidIdAt(list, 17) && isValidIdAt(list, 18) && isValidIdAt(list, 19)
-        && isValidIdAt(list, 20) && isValidIdAt(list, 21) && isValidIdAt(list, 22) && isValidIdAt(list, 23)
-        && isValidIdAt(list, 24) && isValidIdAt(list, 25) && isValidIdAt(list, 26) && isValidIdAt(list, 27)
-        && isValidIdAt(list, 28) && isValidIdAt(list, 29) && isValidIdAt(list, 30) && isValidIdAt(list, 31)
-        && isValidIdAt(list, 32) && isValidIdAt(list, 33) && isValidIdAt(list, 34) && isValidIdAt(list, 35)
-        && isValidIdAt(list, 36) && isValidIdAt(list, 37) && isValidIdAt(list, 38) && isValidIdAt(list, 39);
+        && (
+          list.size() == 0
+          || (
+            list.toSet().size() == list.size()
+            && isValidId(list[0])
+            && (list.size() <= 1 || isValidId(list[1]))
+            && (list.size() <= 2 || isValidId(list[2]))
+            && (list.size() <= 3 || isValidId(list[3]))
+            && isValidId(list[list.size() - 1])
+          )
+        );
     }
 
     function ownsDoc(col, id) {
@@ -941,8 +942,8 @@ service cloud.firestore {
         && isValidNumberRange(data.amount, 0, 100000000)
         && isValidHHMM(data.time)
         && data.createdAtMs is int
-        && data.createdAtMs >= request.time.toMillis() - 600000
-        && data.createdAtMs <= request.time.toMillis() + 600000
+        && data.createdAtMs >= request.time.toMillis() - 3600000
+        && data.createdAtMs <= request.time.toMillis() + 3600000
         && data.createdAt is timestamp;
     }
 

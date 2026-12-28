@@ -14,11 +14,11 @@ import {
   Eye,
   EyeOff,
   FileArchive,
-  FileSpreadsheet,
   FileText,
   FolderSync,
   HardDrive,
   HelpCircle,
+  History,
   ImagePlus,
   Keyboard,
   Lock,
@@ -88,6 +88,11 @@ import {
   type AppUpdateInfo,
   type RuntimePlatform,
 } from '../utils/appUpdater';
+import {
+  PATCH_CHANGE_LABELS,
+  PATCH_NOTES,
+  getNextPatchVersion,
+} from '../utils/patchNotes';
 import { compressBackgroundImage } from '../utils/media';
 import {
   createLinkedTxtFile,
@@ -137,6 +142,7 @@ type SettingsSection =
   | 'apariencia'
   | 'sync'
   | 'impresion'
+  | 'parches'
   | 'ayuda';
 
 interface Props {
@@ -166,6 +172,73 @@ interface Props {
   customers?: CustomerRecord[];
   suppliers?: SupplierRecord[];
   onBatchUpsertProducts?: (items: BatchUpsertProductInput[]) => Promise<{ created: number; updated: number }>;
+  onCreateProduct?: (params: {
+    branchId: string;
+    sku: string;
+    name: string;
+    category: string;
+    price: number;
+    cost?: number;
+    stock?: number;
+    minStock?: number;
+    trackStock?: boolean;
+    barcode?: string;
+    color: string;
+    active?: boolean;
+  }) => Promise<void>;
+  onUpdateProduct?: (
+    product: Product,
+    updates: Partial<{
+      branchId: string;
+      sku: string;
+      name: string;
+      category: string;
+      price: number;
+      cost: number;
+      stock: number;
+      minStock: number;
+      trackStock: boolean;
+      barcode: string;
+      color: string;
+      active: boolean;
+    }>,
+  ) => Promise<void>;
+  onDeleteProduct?: (productId: string) => Promise<void>;
+  onDeleteProductsByCategory?: (options?: {
+    category?: string;
+    branchId?: string;
+  }) => Promise<number>;
+  onCreateCustomer?: (params: {
+    branchId: string;
+    name: string;
+    phone?: string;
+    reference?: string;
+    notes?: string;
+  }) => Promise<void>;
+  onDeleteCustomer?: (customerId: string) => Promise<void>;
+  onDeleteCustomersBatch?: (options?: { branchId?: string }) => Promise<number>;
+  onCreateSupplier?: (params: {
+    branchId: string;
+    name: string;
+    contactName?: string;
+    phone?: string;
+    email?: string;
+    category?: string;
+    rfc?: string;
+    notes?: string;
+  }) => Promise<void>;
+  onDeleteSupplier?: (supplierId: string) => Promise<void>;
+  onDeleteSuppliersBatch?: (options?: {
+    branchId?: string;
+    category?: string;
+  }) => Promise<number>;
+  onDeleteSalesByScope?: (options?: {
+    branchId?: string;
+  }) => Promise<{ deletedOrders: number; affectedCuts: number }>;
+  onDeleteExpensesByScope?: (options?: {
+    branchId?: string;
+    category?: string;
+  }) => Promise<{ deletedExpenses: number; affectedCuts: number }>;
   employeesCount: number;
   branchesCount: number;
   registeredUsersCount: number;
@@ -217,9 +290,9 @@ const SECTION_TABS: {
   },
   {
     id: 'migracion',
-    label: 'Migrar base de datos',
-    hint: 'Importa catálogo, ventas, gastos y clientes',
-    icon: FileSpreadsheet,
+    label: 'Base de Datos',
+    hint: 'Agrega, borra por categoría e importa datos',
+    icon: Database,
   },
   {
     id: 'integraciones',
@@ -258,6 +331,12 @@ const SECTION_TABS: {
     icon: Printer,
   },
   {
+    id: 'parches',
+    label: 'Notas del parche',
+    hint: 'Historial breve de versiones y cambios',
+    icon: History,
+  },
+  {
     id: 'ayuda',
     label: 'Ayuda y Guía',
     hint: 'Manual rápido y atajos de teclado',
@@ -292,6 +371,18 @@ export function SettingsView({
   customers = [],
   suppliers = [],
   onBatchUpsertProducts,
+  onCreateProduct,
+  onUpdateProduct,
+  onDeleteProduct,
+  onDeleteProductsByCategory,
+  onCreateCustomer,
+  onDeleteCustomer,
+  onDeleteCustomersBatch,
+  onCreateSupplier,
+  onDeleteSupplier,
+  onDeleteSuppliersBatch,
+  onDeleteSalesByScope,
+  onDeleteExpensesByScope,
   employeesCount,
   branchesCount,
   registeredUsersCount,
@@ -958,8 +1049,8 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Layout maestro: en móvil/tablet primero el selector completo y al elegir solo el contenido; en escritorio lateral + contenido */}
-      <div className="grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-5 lg:gap-6 items-start">
+      {/* Layout maestro: en móvil/tablet primero el selector completo y al elegir solo el contenido; en escritorio lateral compacto + contenido amplio */}
+      <div className="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
         <nav
           aria-label="Secciones de configuración"
           className={`${
@@ -3194,7 +3285,7 @@ export function SettingsView({
         </div>
       )}
 
-      {/* SECCIÓN MIGRACIÓN SOFT RESTAURANT */}
+      {/* SECCIÓN BASE DE DATOS (AGREGAR, BORRAR POR CATEGORÍA E IMPORTAR) */}
       {section === 'migracion' && (
         <SoftRestaurantMigrationPanel
           uid={uid}
@@ -3203,10 +3294,26 @@ export function SettingsView({
           products={products}
           customers={customers}
           suppliers={suppliers}
+          cutsCount={cutsCount}
+          isAdmin={isAdmin}
+          activeOperatorSession={activeOperatorSession}
+          onRequestOwnerSwitch={onRequestOwnerSwitch}
           onBatchUpsertProducts={
             onBatchUpsertProducts ??
             (async () => ({ created: 0, updated: 0 }))
           }
+          onCreateProduct={onCreateProduct}
+          onUpdateProduct={onUpdateProduct}
+          onDeleteProduct={onDeleteProduct}
+          onDeleteProductsByCategory={onDeleteProductsByCategory}
+          onCreateCustomer={onCreateCustomer}
+          onDeleteCustomer={onDeleteCustomer}
+          onDeleteCustomersBatch={onDeleteCustomersBatch}
+          onCreateSupplier={onCreateSupplier}
+          onDeleteSupplier={onDeleteSupplier}
+          onDeleteSuppliersBatch={onDeleteSuppliersBatch}
+          onDeleteSalesByScope={onDeleteSalesByScope}
+          onDeleteExpensesByScope={onDeleteExpensesByScope}
         />
       )}
 
@@ -3218,6 +3325,93 @@ export function SettingsView({
           onOpenSelfInvoicePortal={onOpenSelfInvoicePortal}
         />
       )}
+
+          {/* SECCIÓN NOTAS DEL PARCHE */}
+          {section === 'parches' && (
+            <div className="space-y-4">
+              <div className="bizu-card p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+                      <History className="w-5 h-5 text-[var(--accent-primary)] shrink-0" />
+                      <span>Notas del parche</span>
+                    </h2>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                      Resumen breve de lo añadido, cambiado o eliminado en cada actualización publicada.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-md font-mono-num font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/30">
+                      Versión actual: v{CURRENT_APP_VERSION}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md font-mono-num text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                      Siguiente: v{getNextPatchVersion(CURRENT_APP_VERSION)}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)] border-t border-[var(--border-subtle)] pt-2.5">
+                  Regla de versionado: cada actualización suma un parche desde <strong>1.0.1</strong> hasta{' '}
+                  <strong>1.0.15</strong>; la siguiente pasa a <strong>1.1.0</strong> y repite el ciclo.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {PATCH_NOTES.map((release, idx) => (
+                  <article
+                    key={release.version}
+                    className="bizu-card p-4 sm:p-5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-md font-mono-num text-xs font-bold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]">
+                          v{release.version}
+                        </span>
+                        <h3 className="font-display text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                          {release.title}
+                        </h3>
+                        {idx === 0 && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)]">
+                            Actual
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs font-mono-num text-[var(--text-muted)]">
+                        {release.date}
+                      </span>
+                    </div>
+
+                    <ul className="space-y-2">
+                      {release.changes.map((item, itemIdx) => {
+                        const badgeClass =
+                          item.kind === 'added'
+                            ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok)] border-[var(--status-ok-border)]'
+                            : item.kind === 'removed'
+                              ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger)] border-[var(--status-danger-border)]'
+                              : item.kind === 'changed'
+                                ? 'bg-[var(--status-warn-bg)] text-[var(--status-warn)] border-[var(--status-warn-border)]'
+                                : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border-[var(--accent-primary)]/30';
+                        return (
+                          <li
+                            key={`${release.version}-${itemIdx}`}
+                            className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-primary)]"
+                          >
+                            <span
+                              className={`shrink-0 mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${badgeClass}`}
+                            >
+                              {PATCH_CHANGE_LABELS[item.kind]}
+                            </span>
+                            <span className="leading-snug text-[var(--text-secondary)]">
+                              {item.text}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* SECCIÓN 5: AYUDA Y GUÍA DE USO */}
           {section === 'ayuda' && <HelpGuideView />}

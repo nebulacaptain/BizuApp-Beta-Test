@@ -17,7 +17,7 @@ import {
   type ThermalPrinterConfig,
 } from '../types/bizu';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 
 export type UiDensity = 'comfortable' | 'compact';
 
@@ -217,12 +217,14 @@ export type DisplayResolutionPreset =
 export type TicketSeparatorStyle = 'dashed' | 'solid' | 'dotted' | 'double';
 export type TicketFontSize = 'compact' | 'normal' | 'large';
 export type TicketHeaderAlign = 'center' | 'left';
+export type TicketLogoAlign = 'left' | 'center' | 'right';
 
 export interface TicketCustomization {
   // Identidad y encabezado
   showLogo: boolean;
   logoDataUrl: string | null;
   logoHeightPx: number;
+  logoAlign: TicketLogoAlign;
   businessName: string;
   subtitle: string;
   customerTitle: string;
@@ -267,6 +269,7 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   showLogo: false,
   logoDataUrl: null,
   logoHeightPx: 44,
+  logoAlign: 'center',
   businessName: 'POS & Data',
   subtitle: '',
   customerTitle: 'TICKET DE COMPRA',
@@ -871,6 +874,7 @@ export function sanitizeTicketCustomization(
       ? raw.logoDataUrl.slice(0, 180_000)
       : null;
   const rawHeight = Number(raw.logoHeightPx);
+  const allowedLogoAligns: TicketLogoAlign[] = ['left', 'center', 'right'];
 
   return {
     showLogo: cleanBool(raw.showLogo, d.showLogo),
@@ -879,6 +883,10 @@ export function sanitizeTicketCustomization(
       Number.isFinite(rawHeight) && rawHeight >= 24 && rawHeight <= 80
         ? Math.round(rawHeight)
         : d.logoHeightPx,
+    logoAlign:
+      raw.logoAlign && allowedLogoAligns.includes(raw.logoAlign)
+        ? raw.logoAlign
+        : d.logoAlign,
     businessName: (() => {
       const cleaned = cleanStr(raw.businessName, d.businessName, 60).trim();
       const lower = cleaned.toLowerCase();

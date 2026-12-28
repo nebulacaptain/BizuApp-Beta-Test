@@ -403,7 +403,7 @@ export function ProductCatalogView({
     setImportMsg(null);
     try {
       const table = await parseSoftRestaurantFile(file);
-      const detected = detectSoftRestaurantColumns(table.headers);
+      const detected = detectSoftRestaurantColumns(table.headers, table.rows);
       setParsedTable(table);
       setMapping(detected);
     } catch (err) {

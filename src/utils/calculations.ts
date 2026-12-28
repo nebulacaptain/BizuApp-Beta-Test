@@ -131,10 +131,17 @@ export function getWeekdayEs(isoDate: string): string {
   return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
 }
 
+// Inverted-timestamp ceiling (year 2286) so newer IDs sort lexicographically FIRST
+// under Firestore's default ascending __name__ index (zero composite indexes needed).
+const MAX_INVERTED_TS_MS = 9_999_999_999_999;
+
 export function generateSafeId(prefix: string): string {
   const cleanPrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12) || 'id';
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `${cleanPrefix}_${Date.now().toString(36)}_${rand}`;
+  const invertedTs = Math.max(0, MAX_INVERTED_TS_MS - Date.now())
+    .toString(36)
+    .padStart(9, '0');
+  const rand = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+  return `${cleanPrefix}_0${invertedTs}_${rand}`;
 }
 
 export function nextOrderFolio(existingOrders: OrderRecord[]): string {

@@ -1,7 +1,9 @@
 import type {
+  CashMovementRecord,
   DailyCut,
   DaySummary,
   ExpenseRecord,
+  ShiftId,
   ShiftSummary,
   TicketWidth,
 } from '../types/bizu';
@@ -21,10 +23,53 @@ interface Props {
   cut: DailyCut;
   summary: DaySummary;
   expenses: ExpenseRecord[];
+  movements?: CashMovementRecord[];
   width: TicketWidth;
   includeExpensesDetail: boolean;
   config?: TicketCustomization;
   isPrintMount?: boolean;
+}
+
+export interface TicketOutflowItem {
+  id: string;
+  concept: string;
+  kindLabel: string;
+  code: string;
+  shift: ShiftId;
+  time: string;
+  amount: number;
+}
+
+export function buildTicketOutflowItems(
+  expenses: ExpenseRecord[],
+  movements: CashMovementRecord[] = [],
+): TicketOutflowItem[] {
+  const expItems: TicketOutflowItem[] = expenses.map((exp) => ({
+    id: `exp_${exp.id}`,
+    concept: (exp.concept || 'Compra / Gasto').trim(),
+    kindLabel: exp.category?.trim() ? `Compra (${exp.category.trim()})` : 'Compra',
+    code: exp.folio,
+    shift: exp.shift,
+    time: exp.time,
+    amount: exp.amount,
+  }));
+
+  const movItems: TicketOutflowItem[] = movements
+    .filter((m) => m.type === 'retiro' || m.type === 'deposito')
+    .map((m) => ({
+      id: `mov_${m.id}`,
+      concept: (m.concept || (m.type === 'deposito' ? 'Depósito de caja' : 'Retiro de caja')).trim(),
+      kindLabel: m.type === 'deposito' ? 'Depósito' : 'Retiro',
+      code: m.type === 'deposito' ? 'DEP' : 'RET',
+      shift: m.shift,
+      time: m.time,
+      amount: m.amount,
+    }));
+
+  return [...expItems, ...movItems].sort((a, b) => {
+    if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
+    return a.time.localeCompare(b.time);
+  });
 }
 
 const hasAmount = (v: number) => Math.abs(v) >= 0.005;
@@ -150,11 +195,13 @@ export function ThermalTicket({
   cut,
   summary,
   expenses,
+  movements = [],
   width,
   includeExpensesDetail,
   config = DEFAULT_TICKET_CUSTOMIZATION,
   isPrintMount = false,
 }: Props) {
+  const outflowItems = buildTicketOutflowItems(expenses, movements);
   const widthClass =
     width === '80mm'
       ? isPrintMount
@@ -193,7 +240,15 @@ export function ThermalTicket({
       {/* Header */}
       <div className={`${alignClass} pb-2 ${divider} space-y-0.5`}>
         {config.showLogo && config.logoDataUrl && (
-          <div className={`pb-1.5 flex ${config.headerAlign === 'left' ? 'justify-start' : 'justify-center'}`}>
+          <div
+            className={`pb-1.5 flex ${
+              (config.logoAlign ?? (config.headerAlign === 'left' ? 'left' : 'center')) === 'left'
+                ? 'justify-start'
+                : config.logoAlign === 'right'
+                  ? 'justify-end'
+                  : 'justify-center'
+            }`}
+          >
             <img
               src={config.logoDataUrl}
               alt={businessName}
@@ -228,20 +283,18 @@ export function ThermalTicket({
       {/* Turno 2 (se omite si no tiene conceptos registrados) */}
       <ShiftTicketBlock shift={summary.shift2} divider={divider} />
 
-      {/* Detalle de Compras opcional */}
-      {includeExpensesDetail && expenses.length > 0 && (
+      {/* Detalle de Salidas opcional (compras, retiros y depósitos) */}
+      {includeExpensesDetail && outflowItems.length > 0 && (
         <div className={`py-1.5 ${divider} space-y-1`}>
-          <div className="font-bold">DETALLE DE COMPRAS ({expenses.length})</div>
-          {expenses.map((exp) => (
-            <div key={exp.id} className="space-y-0">
+          <div className="font-bold">DETALLE DE SALIDAS ({outflowItems.length})</div>
+          {outflowItems.map((item) => (
+            <div key={item.id} className="space-y-0">
               <div className="flex justify-between gap-1">
-                <span className="truncate font-semibold">
-                  {exp.concept.trim() || 'Compra / Gasto'}
-                </span>
-                <span className="shrink-0">{formatCurrency(exp.amount)}</span>
+                <span className="truncate font-semibold">{item.concept}</span>
+                <span className="shrink-0">{formatCurrency(item.amount)}</span>
               </div>
               <div className="truncate opacity-80">
-                {exp.folio} · T{exp.shift} · {exp.time}
+                {item.kindLabel} · {item.code} · T{item.shift} · {item.time}
               </div>
             </div>
           ))}
@@ -350,6 +403,7 @@ export function buildPlainTextTicket(
   expenses: ExpenseRecord[],
   includeExpensesDetail: boolean,
   config: TicketCustomization = DEFAULT_TICKET_CUSTOMIZATION,
+  movements: CashMovementRecord[] = [],
 ): string {
   const line =
     config.separatorStyle === 'double'
@@ -443,18 +497,19 @@ export function buildPlainTextTicket(
   out.push(`Estado:   ${cut.status.toUpperCase()}`, line);
   out.push(...shiftLines(summary.shift1), ...shiftLines(summary.shift2));
 
-  if (includeExpensesDetail && expenses.length > 0) {
-    out.push(`DETALLE DE COMPRAS (${expenses.length})`);
-    for (const exp of expenses) {
-      const conceptLabel = (exp.concept || 'Compra / Gasto').trim();
-      const amtStr = formatCurrency(exp.amount);
+  const outflowItems = buildTicketOutflowItems(expenses, movements);
+  if (includeExpensesDetail && outflowItems.length > 0) {
+    out.push(`DETALLE DE SALIDAS (${outflowItems.length})`);
+    for (const item of outflowItems) {
+      const conceptLabel = item.concept;
+      const amtStr = formatCurrency(item.amount);
       const maxConceptWidth = Math.max(12, 42 - amtStr.length - 1);
       const shortConcept =
         conceptLabel.length > maxConceptWidth
           ? `${conceptLabel.slice(0, Math.max(1, maxConceptWidth - 1))}…`
           : conceptLabel;
       out.push(row(shortConcept, amtStr));
-      out.push(`  ${exp.folio} T${exp.shift} ${exp.time}`);
+      out.push(`  ${item.kindLabel} · ${item.code} · T${item.shift} ${item.time}`);
     }
     out.push(line);
   }

@@ -87,6 +87,7 @@ interface InventorySuppliersViewProps {
   ) => Promise<void>;
   onDeleteSupplier: (supplierId: string) => Promise<void>;
   onSyncProductCost?: (product: Product, computedCost: number) => Promise<void>;
+  onBulkRestockTo100?: (targets: Product[]) => Promise<{ updatedCount: number; kardexLogged?: boolean }>;
 }
 
 type InvTab = 'movimientos' | 'costeo' | 'recetas' | 'ordenes' | 'kardex' | 'proveedores';
@@ -106,9 +107,12 @@ export function InventorySuppliersView({
   onUpdateSupplier,
   onDeleteSupplier,
   onSyncProductCost,
+  onBulkRestockTo100,
 }: InventorySuppliersViewProps) {
   const [tab, setTab] = useState<InvTab>('movimientos');
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [confirmRestock100, setConfirmRestock100] = useState(false);
+  const [restock100Busy, setRestock100Busy] = useState(false);
 
   // Recipe / Ingredients state
   const [recipeProductId, setRecipeProductId] = useState('');
@@ -198,6 +202,34 @@ export function InventorySuppliersView({
       branchProducts.filter((p) => p.trackStock && (p.stock ?? 0) <= (p.minStock ?? 0)),
     [branchProducts],
   );
+
+  const productsBelow100 = useMemo(
+    () => branchProducts.filter((p) => (p.stock ?? 0) < 100),
+    [branchProducts],
+  );
+
+  const handleBulkRestockTo100 = async () => {
+    if (!onBulkRestockTo100 || productsBelow100.length === 0) {
+      setConfirmRestock100(false);
+      return;
+    }
+    setRestock100Busy(true);
+    try {
+      const res = await onBulkRestockTo100(productsBelow100);
+      setConfirmRestock100(false);
+      showFeedback(
+        'ok',
+        `Inventario actualizado: ${res.updatedCount} producto(s) llevados a 100 unidades.`,
+      );
+    } catch (err) {
+      showFeedback(
+        'err',
+        err instanceof Error ? err.message : 'No se pudo completar el restock masivo a 100.',
+      );
+    } finally {
+      setRestock100Busy(false);
+    }
+  };
 
   const filteredMovements = useMemo(() => {
     const q = kardexSearch.trim().toLowerCase();
@@ -546,13 +578,69 @@ export function InventorySuppliersView({
               Registra compras a proveedores, mermas y ajustes físicos con historial Kardex automático conectado al POS.
             </p>
           </div>
-          {lowStockProducts.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[var(--status-warn-bg)] text-[var(--status-warn)] border border-[var(--status-warn-border)]">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{lowStockProducts.length} con stock bajo</span>
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {lowStockProducts.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[var(--status-warn-bg)] text-[var(--status-warn)] border border-[var(--status-warn-border)]">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>{lowStockProducts.length} con stock bajo</span>
+              </span>
+            )}
+            {onBulkRestockTo100 && (
+              <button
+                type="button"
+                disabled={restock100Busy || productsBelow100.length === 0}
+                onClick={() => setConfirmRestock100(true)}
+                title={
+                  productsBelow100.length > 0
+                    ? `Llevar ${productsBelow100.length} producto(s) con menos de 100 unidades a stock = 100`
+                    : 'Todos los productos activos ya tienen 100 o más unidades en stock'
+                }
+                className="bizu-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {restock100Busy
+                    ? 'Restockeando...'
+                    : `Restockear todo a 100${productsBelow100.length > 0 ? ` (${productsBelow100.length})` : ''}`}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {confirmRestock100 && productsBelow100.length > 0 && (
+          <div className="rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary-soft)]/50 p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="text-xs text-[var(--text-primary)]">
+              <p className="font-bold">
+                ¿Restockear todo el inventario a 100 unidades?
+              </p>
+              <p className="text-[var(--text-secondary)] mt-0.5">
+                Se actualizarán <strong>{productsBelow100.length}</strong> producto(s) activo(s) con menos de 100 u. en{' '}
+                <strong>{activeBranch.name}</strong> para dejar su existencia en 100. Los productos con 100 o más unidades no se modificarán.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={restock100Busy}
+                onClick={handleBulkRestockTo100}
+                className="bizu-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{restock100Busy ? 'Aplicando...' : 'Confirmar restock a 100'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={restock100Busy}
+                onClick={() => setConfirmRestock100(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancelar</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--border-subtle)]">
           <button

@@ -283,6 +283,34 @@ export function subscribeOfflineQueue(listener: QueueListener): () => void {
   };
 }
 
+const MAX_OFFLINE_QUEUE_OPS = 400;
+const STALE_CONFLICT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function pruneOfflineQueueIfNeeded(): Promise<void> {
+  const ops = await listOfflineOps();
+  if (ops.length === 0) return;
+  const now = Date.now();
+  const staleConflicts = ops.filter((o) => {
+    if (o.status !== 'conflict') return false;
+    const createdMs = Date.parse(o.createdAtIso);
+    return Number.isFinite(createdMs) && now - createdMs > STALE_CONFLICT_TTL_MS;
+  });
+  for (const stale of staleConflicts) {
+    await deleteOfflineOpRow(stale.id);
+  }
+  const remainingCount = ops.length - staleConflicts.length;
+  if (remainingCount >= MAX_OFFLINE_QUEUE_OPS) {
+    // Evict oldest conflict entries first so pending unsynced sales are preserved
+    const remainingConflicts = ops
+      .filter((o) => o.status === 'conflict' && !staleConflicts.includes(o))
+      .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+    const excess = remainingCount - MAX_OFFLINE_QUEUE_OPS + 1;
+    for (const c of remainingConflicts.slice(0, excess)) {
+      await deleteOfflineOpRow(c.id);
+    }
+  }
+}
+
 export async function enqueueOfflineOp(params: {
   kind: OfflineOpKind;
   label: string;
@@ -292,6 +320,7 @@ export async function enqueueOfflineOp(params: {
   folio: string;
   payload: Record<string, unknown>;
 }): Promise<OfflineQueuedOp> {
+  await pruneOfflineQueueIfNeeded();
   const op: OfflineQueuedOp = {
     id: `off_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     kind: params.kind,

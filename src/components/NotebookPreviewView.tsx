@@ -10,11 +10,13 @@ import {
   Eye,
   ListOrdered,
   Plus,
+  Printer,
   RotateCcw,
   Share2,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { CutHistoryCalendarPicker } from './CutHistoryCalendarPicker';
 import {
   CASH_MOVEMENT_LABELS,
   formatOrderPaymentLabel,
@@ -56,6 +58,9 @@ import {
 
 interface Props {
   cut: DailyCut | null;
+  cuts?: DailyCut[];
+  onSelectCut?: (cutId: string) => void;
+  onReprintCutTicket?: () => void;
   summary: DaySummary | null;
   activeBranchName: string;
   businessName?: string;
@@ -1126,6 +1131,9 @@ function NotebookOrdersPage({
 
 export function NotebookPreviewView({
   cut,
+  cuts = [],
+  onSelectCut,
+  onReprintCutTicket,
   summary,
   activeBranchName,
   businessName = 'POS & Data',
@@ -1401,16 +1409,36 @@ export function NotebookPreviewView({
       {/* Barra de herramientas principal */}
       <div className="bizu-card rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
-              Preview en modo Notebook
-            </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Personaliza el papel, cuadrícula, tinta y tipografía; copia o comparte la hoja en alta definición.
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+                Preview en modo Notebook
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Visualiza o reimprime el resumen de hoy o de cualquier día anterior desde el calendario.
+              </p>
+            </div>
+            {onSelectCut && cuts.length > 0 && (
+              <CutHistoryCalendarPicker
+                cuts={cuts}
+                selectedCutId={cut?.id ?? null}
+                onSelectCut={onSelectCut}
+                label="Calendario"
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {hasRealData && onReprintCutTicket && (
+              <button
+                type="button"
+                onClick={onReprintCutTicket}
+                className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                <span>Reimprimir Ticket</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={capturing !== null}

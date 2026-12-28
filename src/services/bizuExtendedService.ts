@@ -1,10 +1,15 @@
 import {
+  collection,
   deleteDoc,
   doc,
+  getDocs,
+  limit,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -1087,6 +1092,37 @@ export function getCurrentDeviceId(): string {
   return fresh;
 }
 
+let liveEventsPublishedSincePrune = 0;
+let lastLiveEventsPruneAtMs = 0;
+const LIVE_EVENTS_KEEP_COUNT = 40;
+const LIVE_EVENTS_PRUNE_INTERVAL_EVENTS = 12;
+const LIVE_EVENTS_PRUNE_MIN_MS = 5 * 60 * 1000;
+
+async function pruneStaleLiveEventsBestEffort(uid: string): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'liveEvents'), where('ownerId', '==', uid), limit(100)),
+    );
+    if (snap.docs.length <= LIVE_EVENTS_KEEP_COUNT) return;
+    const sorted = snap.docs
+      .slice()
+      .sort((a, b) => {
+        const at = Number((a.data() as { createdAtMs?: number }).createdAtMs ?? 0);
+        const bt = Number((b.data() as { createdAtMs?: number }).createdAtMs ?? 0);
+        return bt - at;
+      });
+    const staleDocs = sorted.slice(LIVE_EVENTS_KEEP_COUNT);
+    if (staleDocs.length === 0) return;
+    const batch = writeBatch(db);
+    for (const d of staleDocs) {
+      batch.delete(d.ref);
+    }
+    await batch.commit();
+  } catch {
+    // Non-blocking maintenance task; never interrupt POS operations
+  }
+}
+
 export async function publishLiveEvent(
   uid: string,
   params: {
@@ -1123,6 +1159,16 @@ export async function publishLiveEvent(
       createdAtMs: Date.now(),
       createdAt: serverTimestamp(),
     });
+    liveEventsPublishedSincePrune += 1;
+    const now = Date.now();
+    if (
+      liveEventsPublishedSincePrune >= LIVE_EVENTS_PRUNE_INTERVAL_EVENTS &&
+      now - lastLiveEventsPruneAtMs >= LIVE_EVENTS_PRUNE_MIN_MS
+    ) {
+      liveEventsPublishedSincePrune = 0;
+      lastLiveEventsPruneAtMs = now;
+      void pruneStaleLiveEventsBestEffort(uid);
+    }
     return id;
   } catch (err) {
     // Non-blocking: never interrupt primary POS / cash operations if network or rules fail

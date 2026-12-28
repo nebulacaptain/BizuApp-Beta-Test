@@ -1,5 +1,5 @@
 /**
- * POS & Data v1.0.0 — Servidor Unificado de Producción y Puente Nativo Local
+ * POS & Data v1.0.1 — Servidor Unificado de Producción y Puente Nativo Local
  *
  * Modos de ejecución:
  *  - Puente local en sucursal : node server/production-bridge.mjs (127.0.0.1:41736)
@@ -131,6 +131,7 @@ const apiMutationLimiter = createRateLimiter({
 
 let cachedCerts = null;
 let cachedCertsExpiryMs = 0;
+let lastForcedCertRefreshMs = 0;
 
 export function timingSafeEqualStr(aRaw, bRaw) {
   const a = Buffer.from(String(aRaw || ''), 'utf8');
@@ -187,10 +188,14 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 15000) {
   return { res, data };
 }
 
-async function getFirebasePublicCerts() {
+async function getFirebasePublicCerts(forceRefresh = false) {
   const now = Date.now();
-  if (cachedCerts && now < cachedCertsExpiryMs) {
+  const canForceRefresh = forceRefresh && now - lastForcedCertRefreshMs >= 60_000;
+  if (cachedCerts && now < cachedCertsExpiryMs && !canForceRefresh) {
     return cachedCerts;
+  }
+  if (canForceRefresh) {
+    lastForcedCertRefreshMs = now;
   }
   const { res, data: certs } = await fetchJsonWithTimeout(GOOGLE_CERTS_URL, {}, 10000);
   if (!res.ok || !certs || typeof certs !== 'object') {
@@ -227,8 +232,12 @@ async function verifyFirebaseIdToken(token) {
   if (typeof payload?.iat !== 'number' || payload.iat > nowSec + 300) return null;
   if (payload?.email_verified !== true) return null;
 
-  const certs = await getFirebasePublicCerts();
-  const certPem = certs?.[header.kid];
+  let certs = await getFirebasePublicCerts(false);
+  let certPem = certs?.[header.kid];
+  if (!certPem) {
+    certs = await getFirebasePublicCerts(true);
+    certPem = certs?.[header.kid];
+  }
   if (!certPem) return null;
 
   const verifier = crypto.createVerify('RSA-SHA256');
@@ -279,6 +288,19 @@ function validateCfdiInputServer(input) {
   return null;
 }
 
+export function isAllowedLanPrinterPort(port) {
+  const num = Number(port);
+  if (!Number.isInteger(num)) return false;
+  if (num >= 9100 && num <= 9109) return true;
+  const extraRaw = (process.env.POSDATA_ALLOWED_PRINTER_PORTS || '').trim();
+  if (!extraRaw) return false;
+  for (const part of extraRaw.split(',')) {
+    const p = Number(part.trim());
+    if (Number.isInteger(p) && p >= 1024 && p <= 65535 && p === num) return true;
+  }
+  return false;
+}
+
 function sendTcpBuffer(host, port, buffer) {
   return new Promise((resolve) => {
     if (!isPrivateLanIpv4(host)) {
@@ -289,10 +311,16 @@ function sendTcpBuffer(host, port, buffer) {
       });
       return;
     }
-    const safePort =
-      Number.isInteger(Number(port)) && Number(port) >= 1 && Number(port) <= 65535
-        ? Number(port)
-        : 9100;
+    const requestedPort = port === undefined || port === null || port === '' ? 9100 : Number(port);
+    if (!isAllowedLanPrinterPort(requestedPort)) {
+      resolve({
+        ok: false,
+        error:
+          'Puerto TCP rechazado: solo se permiten puertos estándar de impresora térmica ESC/POS (9100-9109).',
+      });
+      return;
+    }
+    const safePort = requestedPort;
 
     const socket = new net.Socket();
     let done = false;
@@ -502,7 +530,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'POS & Data Production Server',
-    version: '1.0.0',
+    version: '1.0.1',
     authRequired: !ALLOW_UNAUTH_LOCAL,
     capabilities: {
       escPosLanPrint: true,
@@ -527,11 +555,20 @@ app.get('/api/health', (_req, res) => {
 
 app.post('/api/bridge/print-escpos', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const { host, port = 9100, bytesBase64 } = req.body || {};
-  if (typeof bytesBase64 !== 'string' || bytesBase64.length === 0 || bytesBase64.length > 512000) {
+  if (
+    typeof bytesBase64 !== 'string' ||
+    bytesBase64.length === 0 ||
+    bytesBase64.length > 512000 ||
+    !/^[A-Za-z0-9+/=\s]+$/.test(bytesBase64)
+  ) {
     res.status(400).json({ ok: false, error: 'Payload ESC/POS inválido o vacío.' });
     return;
   }
   const buf = Buffer.from(bytesBase64, 'base64');
+  if (buf.length === 0 || buf.length > 384000) {
+    res.status(400).json({ ok: false, error: 'Payload ESC/POS decodificado inválido o excede límite.' });
+    return;
+  }
   const result = await sendTcpBuffer(host, port, buf);
   res.status(result.ok ? 200 : 400).json(result);
 });
@@ -543,13 +580,59 @@ app.post('/api/bridge/open-drawer', apiMutationLimiter, requireAuthorizedCaller,
   res.status(result.ok ? 200 : 400).json(result);
 });
 
+const FACTURAPI_ALLOWED_FIELDS = [
+  'type',
+  'customer',
+  'items',
+  'payment_form',
+  'payment_method',
+  'use',
+  'series',
+  'folio_number',
+  'currency',
+  'exchange',
+  'conditions',
+  'related_documents',
+  'export',
+  'global',
+  'external_id',
+  'idempotency_key',
+  'pdf_custom_section',
+  'date',
+  'address',
+  'complements',
+];
+
+const VALID_CFDI_TYPES = new Set(['I', 'E', 'T', 'N', 'P']);
+
 app.post('/api/sat/stamp-cfdi', apiMutationLimiter, requireAuthorizedCaller, async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     res.status(400).json({ ok: false, error: 'Falta el cuerpo de la factura CFDI.' });
     return;
   }
-  const satPayload = { ...payload };
+  if (payload.type !== undefined && !VALID_CFDI_TYPES.has(String(payload.type))) {
+    res.status(400).json({ ok: false, error: 'Tipo de comprobante CFDI inválido (usa I, E, T, N o P).' });
+    return;
+  }
+  if (
+    payload.customer !== undefined &&
+    (typeof payload.customer !== 'object' || payload.customer === null || Array.isArray(payload.customer))
+  ) {
+    res.status(400).json({ ok: false, error: 'Datos de receptor CFDI inválidos.' });
+    return;
+  }
+  if (payload.items !== undefined && (!Array.isArray(payload.items) || payload.items.length > 100)) {
+    res.status(400).json({ ok: false, error: 'Conceptos CFDI inválidos (máximo 100 partidas).' });
+    return;
+  }
+
+  const satPayload = {};
+  for (const field of FACTURAPI_ALLOWED_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(payload, field) && payload[field] !== undefined) {
+      satPayload[field] = payload[field];
+    }
+  }
   if (!satPayload.idempotency_key) {
     if (typeof satPayload.external_id === 'string' && satPayload.external_id.trim()) {
       satPayload.idempotency_key = `POSDATA-CFDI-${satPayload.external_id.trim()}`.slice(0, 100);
@@ -658,8 +741,13 @@ app.post('/api/autofactura/stamp', publicSensitiveLimiter, async (req, res) => {
   const ticketKey = `${cleanFolio}|${cleanDate}|${cents}`;
   const idempotencyKey = `POSDATA-AF-${cleanFolio}-${cleanDate}-${cents}`.slice(0, 100);
   const now = Date.now();
+  const IN_FLIGHT_TTL_MS = 60_000;
   const existingStamp = autofacturaStampedCache.get(ticketKey);
-  if (existingStamp && (existingStamp.state === 'in_flight' || now - existingStamp.ts < STAMPED_TTL_MS)) {
+  if (
+    existingStamp &&
+    ((existingStamp.state === 'in_flight' && now - existingStamp.ts < IN_FLIGHT_TTL_MS) ||
+      (existingStamp.state === 'stamped' && now - existingStamp.ts < STAMPED_TTL_MS))
+  ) {
     res.status(409).json({
       ok: false,
       error: 'Este ticket ya fue facturado o está siendo procesado.',
@@ -669,7 +757,11 @@ app.post('/api/autofactura/stamp', publicSensitiveLimiter, async (req, res) => {
 
   if (autofacturaStampedCache.size >= MAX_STAMPED_CACHE) {
     for (const [k, entry] of autofacturaStampedCache.entries()) {
-      if (entry.state !== 'in_flight' && now - entry.ts >= STAMPED_TTL_MS) {
+      const expired =
+        entry.state === 'in_flight'
+          ? now - entry.ts >= IN_FLIGHT_TTL_MS
+          : now - entry.ts >= STAMPED_TTL_MS;
+      if (expired) {
         autofacturaStampedCache.delete(k);
       }
     }
@@ -937,7 +1029,7 @@ if (fs.existsSync(DIST_INDEX)) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   app.listen(PORT, HOST, () => {
-    console.log(`[POS & Data Server v1.0.0] Escuchando en http://${HOST}:${PORT}`);
+    console.log(`[POS & Data Server v1.0.1] Escuchando en http://${HOST}:${PORT}`);
   });
 }
 

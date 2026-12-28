@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
+  AlignRight,
   Check,
   ImagePlus,
   LayoutList,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   Branch,
+  CashMovementRecord,
   DailyCut,
   DaySummary,
   ExpenseRecord,
@@ -141,11 +143,13 @@ export function TicketCustomizer({
     }
   }
 
-  function applyQuickPreset(kind: 'completo' | 'minimal' | 'wifi-qr') {
+  function applyQuickPreset(
+    kind: 'completo' | 'minimal' | 'wifi-qr' | 'restaurante' | 'fiscal',
+  ) {
     if (kind === 'completo') {
       onChange({
         ...config,
-        subtitle: config.subtitle || 'Café de Especialidad y Repostería',
+        subtitle: config.subtitle || 'Atención y calidad todos los días',
         showBranchName: true,
         showBranchAddress: true,
         showDateTime: true,
@@ -160,8 +164,9 @@ export function TicketCustomizer({
         separatorStyle: 'dashed',
         fontSize: 'normal',
         headerAlign: 'center',
+        logoAlign: 'center',
       });
-      setPresetNotice('Plantilla "Cafetería Completa" aplicada.');
+      setPresetNotice('Plantilla "Completo Estándar" aplicada.');
       return;
     }
 
@@ -180,8 +185,62 @@ export function TicketCustomizer({
         separatorStyle: 'dotted',
         fontSize: 'compact',
         headerAlign: 'center',
+        logoAlign: 'center',
       });
       setPresetNotice('Plantilla "Minimalista Rápido" aplicada (ahorro de papel).');
+      return;
+    }
+
+    if (kind === 'restaurante') {
+      onChange({
+        ...config,
+        customerTitle: 'COMPROBANTE DE CONSUMO',
+        subtitle: config.subtitle || 'Servicio en mesa y para llevar',
+        showBranchName: true,
+        showBranchAddress: true,
+        showDateTime: true,
+        showFolioAndShift: true,
+        showCashierName: true,
+        showItemModifiers: true,
+        showItemNotes: true,
+        showPaymentBreakdown: true,
+        showCashAndChange: true,
+        footerThankYou: '¡Buen provecho y gracias por tu visita!',
+        footerMessage: 'La propina es opcional · Verifica tus platillos al recibir',
+        separatorStyle: 'solid',
+        fontSize: 'large',
+        headerAlign: 'left',
+        logoAlign: 'left',
+        uppercaseBusinessName: true,
+      });
+      setPresetNotice('Plantilla "Restaurante / Comanda" aplicada (logo a la izquierda y letra grande).');
+      return;
+    }
+
+    if (kind === 'fiscal') {
+      onChange({
+        ...config,
+        customerTitle: 'NOTA DE VENTA · CFDI',
+        subtitle: config.subtitle || 'Comprobante de compra',
+        rfcOrTaxId: config.rfcOrTaxId || 'RFC: XAXX010101000',
+        showBranchName: true,
+        showBranchAddress: true,
+        showDateTime: true,
+        showFolioAndShift: true,
+        showCashierName: true,
+        showItemModifiers: true,
+        showItemNotes: false,
+        showPaymentBreakdown: true,
+        showCashAndChange: true,
+        footerThankYou: 'Gracias por su compra',
+        footerMessage: 'Solicita tu factura CFDI 4.0 el mismo día de tu consumo con tu folio de ticket.',
+        separatorStyle: 'double',
+        fontSize: 'normal',
+        headerAlign: 'left',
+        logoAlign: 'right',
+        uppercaseBusinessName: true,
+      });
+      setPresetNotice('Plantilla "Ejecutivo / Fiscal" aplicada (logo a la derecha y aviso CFDI).');
       return;
     }
 
@@ -197,6 +256,7 @@ export function TicketCustomizer({
       separatorStyle: 'double',
       fontSize: 'normal',
       headerAlign: 'center',
+      logoAlign: 'center',
     });
     setEditorTab('pie');
     setPresetNotice('Plantilla "Con Wi-Fi y QR" aplicada. Personaliza tu red y enlace abajo.');
@@ -300,6 +360,22 @@ export function TicketCustomizer({
     [sampleCut.shift1Manager],
   );
 
+  const sampleMovements: CashMovementRecord[] = useMemo(
+    () => [
+      {
+        id: 'mov-1',
+        ownerId: 'preview',
+        cutId: 'sample-cut',
+        shift: '1',
+        type: 'retiro',
+        concept: 'Retiro parcial a gerencia',
+        amount: 500,
+        time: '13:40',
+      },
+    ],
+    [],
+  );
+
   const sampleSummary: DaySummary = useMemo(
     () => ({
       shift1: {
@@ -392,7 +468,7 @@ export function TicketCustomizer({
             onClick={() => applyQuickPreset('completo')}
             className="bizu-btn-secondary px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
           >
-            Cafetería completa
+            Completo
           </button>
           <button
             type="button"
@@ -407,6 +483,20 @@ export function TicketCustomizer({
             className="bizu-btn-secondary px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
           >
             Con Wi-Fi y QR
+          </button>
+          <button
+            type="button"
+            onClick={() => applyQuickPreset('restaurante')}
+            className="bizu-btn-secondary px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            Restaurante / Comanda
+          </button>
+          <button
+            type="button"
+            onClick={() => applyQuickPreset('fiscal')}
+            className="bizu-btn-secondary px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            Ejecutivo / Fiscal
           </button>
           <button
             type="button"
@@ -459,7 +549,7 @@ export function TicketCustomizer({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold text-[var(--text-primary)]">
-                      Logotipo de tu cafetería en el ticket
+                      Logotipo de tu negocio en el ticket
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
                       Se convierte automáticamente a alto contraste blanco y negro para impresoras térmicas.
@@ -509,6 +599,39 @@ export function TicketCustomizer({
                     {logoError}
                   </p>
                 )}
+
+                {/* Posición del logo (Izquierda / Centro / Derecha) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                    Posición del logotipo en el ticket
+                  </span>
+                  <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                    {(
+                      [
+                        { id: 'left', label: 'Izquierda', Icon: AlignLeft },
+                        { id: 'center', label: 'Centro', Icon: AlignCenter },
+                        { id: 'right', label: 'Derecha', Icon: AlignRight },
+                      ] as const
+                    ).map(({ id, label, Icon }) => {
+                      const active = (config.logoAlign ?? 'center') === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => updateField('logoAlign', id)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {config.logoDataUrl && (
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center pt-2 border-t border-[var(--border-subtle)]">
@@ -1159,6 +1282,7 @@ export function TicketCustomizer({
                   cut={sampleCut}
                   summary={sampleSummary}
                   expenses={sampleExpenses}
+                  movements={sampleMovements}
                   width={ticketWidth}
                   includeExpensesDetail={includeExpensesOnTicket}
                   config={config}

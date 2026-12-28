@@ -221,7 +221,15 @@ export function CustomerSaleTicket({
       {/* Header */}
       <div className={`${alignClass} pb-2 ${divider} space-y-0.5`}>
         {config.showLogo && config.logoDataUrl && (
-          <div className={`pb-1.5 flex ${config.headerAlign === 'left' ? 'justify-start' : 'justify-center'}`}>
+          <div
+            className={`pb-1.5 flex ${
+              (config.logoAlign ?? (config.headerAlign === 'left' ? 'left' : 'center')) === 'left'
+                ? 'justify-start'
+                : config.logoAlign === 'right'
+                  ? 'justify-end'
+                  : 'justify-center'
+            }`}
+          >
             <img
               src={config.logoDataUrl}
               alt={businessName}

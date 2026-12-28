@@ -289,6 +289,7 @@ interface CartLine {
   course: ServiceCourse;
   seatNumber: number;
   sentToKitchen?: boolean;
+  manualPriceOverride?: boolean;
 }
 
 function inferDefaultCourse(category: string): ServiceCourse {
@@ -512,6 +513,44 @@ export function PointOfSaleView({
     () => new Map(products.map((p) => [p.id, p])),
     [products],
   );
+
+  // Keep unsent, non-overridden cart line prices & names synchronized with registered catalog prices
+  useEffect(() => {
+    setCart((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((line) => {
+        if (line.sentToKitchen || line.manualPriceOverride) return line;
+        const catalogProduct = productMap.get(line.productId);
+        if (!catalogProduct) return line;
+        const basePrice = roundMoney(Number(catalogProduct.price) || 0);
+        const modExtra = line.modifiers.reduce((sum, m) => sum + (Number(m.priceDelta) || 0), 0);
+        const expectedPrice = roundMoney(basePrice + modExtra);
+        const expectedCost =
+          typeof catalogProduct.cost === 'number' && Number.isFinite(catalogProduct.cost)
+            ? roundMoney(catalogProduct.cost)
+            : 0;
+        if (
+          line.unitFinalPrice !== expectedPrice ||
+          line.name !== catalogProduct.name ||
+          line.category !== catalogProduct.category ||
+          line.unitCost !== expectedCost
+        ) {
+          changed = true;
+          return {
+            ...line,
+            name: catalogProduct.name,
+            category: catalogProduct.category,
+            sku: catalogProduct.sku,
+            unitCost: expectedCost,
+            unitFinalPrice: expectedPrice,
+          };
+        }
+        return line;
+      });
+      return changed ? next : prev;
+    });
+  }, [productMap]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -771,26 +810,45 @@ export function PointOfSaleView({
     modifiers: PosOrderModifierSnapshot[],
     note: string,
   ) {
-    const extra = modifiers.reduce((sum, m) => sum + m.priceDelta, 0);
-    const unitFinalPrice = roundMoney(product.price + extra);
+    const basePrice = roundMoney(Number(product.price) || 0);
+    const extra = modifiers.reduce((sum, m) => sum + (Number(m.priceDelta) || 0), 0);
+    const unitFinalPrice = roundMoney(basePrice + extra);
     const course = inferDefaultCourse(product.category);
     const seatNumber = activeSeatNumber;
     const sig = buildCartSignature(product.id, modifiers, note, course, seatNumber);
 
     setCart((prev) => {
-      const idx = prev.findIndex((l) => l.lineId === sig && !l.sentToKitchen);
+      const idx = prev.findIndex(
+        (l) =>
+          !l.sentToKitchen &&
+          !l.manualPriceOverride &&
+          (l.lineId === sig || l.lineId.startsWith(`${sig}_`)),
+      );
       if (idx !== -1) {
-        return prev.map((l, i) => (i === idx ? { ...l, qty: l.qty + 1 } : l));
+        return prev.map((l, i) =>
+          i === idx
+            ? {
+                ...l,
+                qty: l.qty + 1,
+                unitFinalPrice,
+                name: product.name,
+                category: product.category,
+              }
+            : l,
+        );
       }
       return [
         ...prev,
         {
-          lineId: `${sig}_${Date.now().toString(36).slice(-3)}`,
+          lineId: `${sig}_${Date.now().toString(36).slice(-4)}`,
           productId: product.id,
           sku: product.sku,
           name: product.name,
           category: product.category,
-          unitCost: typeof product.cost === 'number' && Number.isFinite(product.cost) ? product.cost : 0,
+          unitCost:
+            typeof product.cost === 'number' && Number.isFinite(product.cost)
+              ? roundMoney(product.cost)
+              : 0,
           qty: 1,
           modifiers,
           note: note.trim(),
@@ -798,6 +856,7 @@ export function PointOfSaleView({
           course,
           seatNumber,
           sentToKitchen: false,
+          manualPriceOverride: false,
         },
       ];
     });
@@ -934,7 +993,11 @@ export function PointOfSaleView({
       }
     }
     setCart((prev) =>
-      prev.map((l) => (l.lineId === line.lineId ? { ...l, unitFinalPrice: nextPrice } : l)),
+      prev.map((l) =>
+        l.lineId === line.lineId
+          ? { ...l, unitFinalPrice: nextPrice, manualPriceOverride: true }
+          : l,
+      ),
     );
     onLogAudit?.(
       'cambiar_precio',
@@ -1383,8 +1446,8 @@ export function PointOfSaleView({
     );
     if (subtotal <= 0 || rawSub <= 0) return 0;
     const ratio = Math.min(1, rawSub / subtotal);
-    return roundMoney(Math.min(remainingDue, remainingDue * ratio));
-  }, [splitSelectedLines, subtotal, remainingDue]);
+    return roundMoney(Math.min(remainingDue, roundMoney(total * ratio)));
+  }, [splitSelectedLines, subtotal, total, remainingDue]);
 
   const splitChargeAmount =
     splitMode === 'items' || splitMode === 'seat'
@@ -1733,9 +1796,9 @@ export function PointOfSaleView({
   }, [closedAccounts, historySearch]);
 
   return (
-    <div className="space-y-4 sm:space-y-5 min-w-0">
+    <div className="space-y-3 min-w-0">
       {/* Top Toolbar (NO shift selector — POS auto-uses activeShift) */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] w-full sm:w-auto">
           <button
             type="button"
@@ -2374,10 +2437,10 @@ export function PointOfSaleView({
             </div>
           )}
 
-          {/* Main 2-column POS Workspace */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-            {/* LEFT (7 cols): Fast Product Search, Barcode, Categories & Touch Grid */}
-            <section className="lg:col-span-7 bizu-card rounded-2xl p-3.5 sm:p-5 space-y-3.5 min-w-0">
+          {/* Main 2-column POS Workspace — optimized 8/4 desktop split without dead space */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start">
+            {/* LEFT (8 cols): Fast Product Search, Barcode, Categories & Dense Touch/PC Grid */}
+            <section className="lg:col-span-8 bizu-card rounded-2xl p-3 sm:p-4 space-y-3 min-w-0">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2483,7 +2546,7 @@ export function PointOfSaleView({
                   Sin coincidencias para "{search}".
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 lg:max-h-[calc(100vh-225px)] lg:overflow-y-auto lg:pr-1">
                   {filteredProducts.map((product) => {
                     const hasMods = getProductModifierGroups(product).length > 0;
                     const inCartQty = cart
@@ -2498,7 +2561,7 @@ export function PointOfSaleView({
                         key={product.id}
                         type="button"
                         onClick={() => handleProductTap(product)}
-                        className="group relative text-left p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition-colors min-h-[94px] flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] min-w-0"
+                        className="group relative text-left p-2.5 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition-colors min-h-[82px] flex flex-col justify-between gap-1.5 cursor-pointer active:scale-[0.98] min-w-0"
                       >
                         <div className="flex items-start justify-between gap-1.5 w-full">
                           <span
@@ -2535,8 +2598,13 @@ export function PointOfSaleView({
                         </div>
 
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)]">
-                            {formatCurrency(product.price)}
+                          <span className="font-mono-num text-sm font-bold text-[var(--accent-primary)] inline-flex items-baseline gap-1">
+                            <span>{formatCurrency(roundMoney(Number(product.price) || 0))}</span>
+                            {preferences.taxEnabled && !preferences.taxIncludedInPrice && (
+                              <span className="text-[9px] font-semibold text-[var(--text-muted)]">
+                                +IVA
+                              </span>
+                            )}
                           </span>
                           {product.trackStock && !isLowStock && (
                             <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
@@ -2551,9 +2619,9 @@ export function PointOfSaleView({
               )}
             </section>
 
-            {/* RIGHT (5 cols): Active Account / Comanda + Open Tab + Split + Checkout */}
-            <section className="lg:col-span-5 bizu-card rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3.5 lg:sticky lg:top-20 min-w-0">
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
+            {/* RIGHT (4 cols): Active Account / Comanda + Open Tab + Split + Checkout */}
+            <section className="lg:col-span-4 bizu-card rounded-2xl p-3 sm:p-4 flex flex-col gap-2.5 lg:sticky lg:top-16 min-w-0">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                 <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-[var(--text-primary)] truncate">
                     {editingAccount ? `Editando: ${editingAccount.name}` : `${sector.orderSingular} Actual`}
@@ -2692,7 +2760,7 @@ export function PointOfSaleView({
                   Tu cuenta está vacía. Selecciona productos o servicios del catálogo.
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-subtle)] max-h-[300px] overflow-y-auto pr-1">
+                <div className="divide-y divide-[var(--border-subtle)] max-h-[340px] lg:max-h-[calc(100vh-430px)] min-h-[120px] overflow-y-auto pr-1">
                   {cart.map((line) => (
                     <div key={line.lineId} className="py-2.5 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">

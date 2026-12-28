@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -24,10 +25,14 @@ import {
 } from '../utils/calculations';
 import { exportCutDatasetsToExcel } from '../utils/excelExport';
 import type { TicketCustomization } from '../utils/appPreferences';
+import { CutHistoryCalendarPicker } from './CutHistoryCalendarPicker';
 import { buildPlainTextTicket, ThermalTicket } from './ThermalTicket';
 
 interface Props {
   cut: DailyCut;
+  cuts?: DailyCut[];
+  onSelectCut?: (cutId: string) => void;
+  onOpenNotebook?: () => void;
   summary: DaySummary;
   orders: OrderRecord[];
   expenses: ExpenseRecord[];
@@ -47,6 +52,9 @@ interface Props {
 
 export function ClosingAndTicketView({
   cut,
+  cuts = [],
+  onSelectCut,
+  onOpenNotebook,
   summary,
   orders,
   expenses,
@@ -129,6 +137,7 @@ export function ClosingAndTicketView({
       expenses,
       includeExpensesOnTicket,
       ticketConfig,
+      movements,
     );
     triggerDownload(
       content,
@@ -160,13 +169,23 @@ export function ClosingAndTicketView({
                 Consolidado de Turno 1 y Turno 2 · Sucursal {cut.branchName} · {cut.date}
               </p>
             </div>
-            <span
-              className={`text-xs font-semibold ${
-                isClosed ? 'text-red-500' : 'text-[var(--status-ok)]'
-              }`}
-            >
-              {isClosed ? 'Jornada Cerrada y Validada' : 'Jornada Abierta'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onSelectCut && cuts.length > 0 && (
+                <CutHistoryCalendarPicker
+                  cuts={cuts}
+                  selectedCutId={cut.id}
+                  onSelectCut={onSelectCut}
+                  label="Calendario"
+                />
+              )}
+              <span
+                className={`text-xs font-semibold ${
+                  isClosed ? 'text-red-500' : 'text-[var(--status-ok)]'
+                }`}
+              >
+                {isClosed ? 'Jornada Cerrada y Validada' : 'Jornada Abierta'}
+              </span>
+            </div>
           </div>
 
           {/* Resumen directo del día (3 indicadores únicos, sin cajas redundantes) */}
@@ -414,7 +433,7 @@ export function ClosingAndTicketView({
               onChange={(e) => onIncludeExpensesChange(e.target.checked)}
               className="rounded accent-[var(--accent-primary)]"
             />
-            Incluir listado de folios de compras y gastos en el ticket
+            Incluir detalle de salidas (compras, retiros y depósitos) en el ticket
           </label>
 
           <div className="space-y-2">
@@ -424,8 +443,19 @@ export function ClosingAndTicketView({
               className="bizu-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold rounded-lg whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              Imprimir Ticket ({ticketWidth})
+              {isClosed ? `Reimprimir Ticket (${ticketWidth})` : `Imprimir Ticket (${ticketWidth})`}
             </button>
+
+            {onOpenNotebook && (
+              <button
+                type="button"
+                onClick={onOpenNotebook}
+                className="bizu-btn-secondary w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                Visualizar este resumen en Modo Notebook
+              </button>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -452,6 +482,7 @@ export function ClosingAndTicketView({
               cut={cut}
               summary={summary}
               expenses={expenses}
+              movements={movements}
               width={ticketWidth}
               includeExpensesDetail={includeExpensesOnTicket}
               config={ticketConfig}

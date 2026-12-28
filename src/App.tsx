@@ -886,7 +886,7 @@ export default function App() {
     );
 
     const unsubCuts = onSnapshot(
-      query(collection(db, 'dailyCuts'), where('ownerId', '==', uid), limit(365)),
+      query(collection(db, 'dailyCuts'), where('ownerId', '==', uid), limit(500)),
       (snap) => {
         const list: DailyCut[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<DailyCut, 'id'>) }))
@@ -922,10 +922,21 @@ export default function App() {
     }
 
     const unsubProducts = onSnapshot(
-      query(collection(db, 'products'), where('ownerId', '==', uid), limit(800)),
+      query(collection(db, 'products'), where('ownerId', '==', uid), limit(1500)),
       (snap) => {
         const list: Product[] = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
+          .map((d) => {
+            const raw = d.data() as Omit<Product, 'id'>;
+            return {
+              id: d.id,
+              ...raw,
+              price: roundMoney(Number(raw.price) || 0),
+              cost:
+                raw.cost !== undefined && raw.cost !== null
+                  ? roundMoney(Number(raw.cost) || 0)
+                  : undefined,
+            };
+          })
           .sort((a, b) => a.category.localeCompare(b.category, 'es') || a.name.localeCompare(b.name, 'es'));
         setProducts(list);
       },
@@ -933,7 +944,7 @@ export default function App() {
     );
 
     const unsubPosAccounts = onSnapshot(
-      query(collection(db, 'posAccounts'), where('ownerId', '==', uid), limit(200)),
+      query(collection(db, 'posAccounts'), where('ownerId', '==', uid), limit(300)),
       (snap) => {
         const list: PosAccount[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<PosAccount, 'id'>) }))
@@ -1068,7 +1079,7 @@ export default function App() {
     );
 
     const unsubCustomers = onSnapshot(
-      query(collection(db, 'customers'), where('ownerId', '==', uid), limit(250)),
+      query(collection(db, 'customers'), where('ownerId', '==', uid), limit(500)),
       (snap) => {
         const list: CustomerRecord[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<CustomerRecord, 'id'>) }))
@@ -1320,7 +1331,7 @@ export default function App() {
       return;
     }
     const unsubAtt = onSnapshot(
-      query(collection(db, 'attendanceLogs'), where('ownerId', '==', uid), limit(80)),
+      query(collection(db, 'attendanceLogs'), where('ownerId', '==', uid), limit(200)),
       (snap) => {
         const list: AttendanceRecord[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) }))
@@ -1780,7 +1791,7 @@ export default function App() {
     const movementsPath = `dailyCuts/${selectedCutId}/cashMovements`;
 
     const unsubOrders = onSnapshot(
-      query(collection(db, 'dailyCuts', selectedCutId, 'orders'), where('ownerId', '==', uid), limit(500)),
+      query(collection(db, 'dailyCuts', selectedCutId, 'orders'), where('ownerId', '==', uid), limit(1000)),
       (snap) => {
         const list: OrderRecord[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) }))
@@ -1791,7 +1802,7 @@ export default function App() {
           });
         setOrders(list);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, ordersPath),
+      (err) => handleCollectionErrorRef.current(err, ordersPath),
     );
 
     const unsubExpenses = onSnapshot(
@@ -1806,7 +1817,7 @@ export default function App() {
           });
         setExpenses(list);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, expensesPath),
+      (err) => handleCollectionErrorRef.current(err, expensesPath),
     );
 
     const unsubMovements = onSnapshot(
@@ -1825,7 +1836,7 @@ export default function App() {
           });
         setMovements(list);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, movementsPath),
+      (err) => handleCollectionErrorRef.current(err, movementsPath),
     );
 
     return () => {
@@ -2833,8 +2844,17 @@ export default function App() {
 
         {/* Main Content Viewport */}
         <main
-          className="flex-1 w-full mx-auto px-4 sm:px-6 lg:px-10 py-3.5 sm:py-5"
-          style={{ maxWidth: `${activeDisplayPreset.maxWidthPx ?? 1440}px` }}
+          className={`flex-1 w-full mx-auto ${
+            effectiveTab === 'pos'
+              ? 'px-3 sm:px-4 lg:px-5 py-2.5 sm:py-3.5'
+              : 'px-4 sm:px-6 lg:px-8 py-3.5 sm:py-5'
+          }`}
+          style={{
+            maxWidth:
+              effectiveTab === 'pos'
+                ? `${Math.max(activeDisplayPreset.maxWidthPx ?? 1440, 1760)}px`
+                : `${activeDisplayPreset.maxWidthPx ?? 1440}px`,
+          }}
         >
           {autoLockSecondsLeft !== null && (
             <div
@@ -4229,6 +4249,37 @@ export default function App() {
                     await bizuService.deleteSupplier(supplierId);
                   });
                 }}
+                onBulkRestockTo100={async (targets) => {
+                  let result: { updatedCount: number; kardexLogged?: boolean } = {
+                    updatedCount: 0,
+                    kardexLogged: false,
+                  };
+                  await safeRun(async () => {
+                    const date = activeCut?.date || getTodayIsoDate();
+                    const time = getCurrentHHMM();
+                    result = await bizuService.bulkRestockProductsToTarget(uid, {
+                      branchId: activeBranch.id,
+                      products: targets,
+                      targetStock: 100,
+                      operatorName: activeOperatorName,
+                      date,
+                      time,
+                    });
+                    if (result.updatedCount > 0) {
+                      logAudit(
+                        'ajuste_inventario',
+                        `Restock masivo a 100 unidades aplicado en ${activeBranch.name} (${result.updatedCount} producto(s))`,
+                      );
+                      notifyOtherDevices(
+                        'inventory',
+                        'cuenta',
+                        `Restock masivo a 100 (${activeBranch.name})`,
+                        `${result.updatedCount} producto(s) actualizados a 100 unidades`,
+                      );
+                    }
+                  }, true);
+                  return result;
+                }}
               />
             ) : effectiveTab === 'preparacion' ? (
               <KitchenRecipesView
@@ -4464,6 +4515,82 @@ export default function App() {
                   }, true);
                   return res;
                 }}
+                onCreateProduct={async (params) => {
+                  await safeRun(async () => {
+                    await bizuService.createProduct(uid, params);
+                  }, true);
+                }}
+                onUpdateProduct={async (product, updates) => {
+                  await safeRun(async () => {
+                    await bizuService.updateProduct(product, updates);
+                  }, true);
+                }}
+                onDeleteProduct={async (productId) => {
+                  await safeRun(async () => {
+                    await bizuService.deleteProduct(productId);
+                  }, true);
+                }}
+                onDeleteProductsByCategory={async (options) => {
+                  let deleted = 0;
+                  await safeRun(async () => {
+                    deleted = await bizuService.deleteProductsByCategory(uid, options);
+                  }, true);
+                  return deleted;
+                }}
+                onCreateCustomer={async (params) => {
+                  await safeRun(async () => {
+                    await bizuService.createCustomer(uid, params);
+                  }, true);
+                }}
+                onDeleteCustomer={async (customerId) => {
+                  await safeRun(async () => {
+                    await bizuService.deleteCustomer(customerId);
+                  }, true);
+                }}
+                onDeleteCustomersBatch={async (options) => {
+                  let deleted = 0;
+                  await safeRun(async () => {
+                    deleted = await bizuService.deleteCustomersBatch(uid, options);
+                  }, true);
+                  return deleted;
+                }}
+                onCreateSupplier={async (params) => {
+                  await safeRun(async () => {
+                    await bizuService.createSupplier(uid, params);
+                  }, true);
+                }}
+                onDeleteSupplier={async (supplierId) => {
+                  await safeRun(async () => {
+                    await bizuService.deleteSupplier(supplierId);
+                  }, true);
+                }}
+                onDeleteSuppliersBatch={async (options) => {
+                  let deleted = 0;
+                  await safeRun(async () => {
+                    deleted = await bizuService.deleteSuppliersBatch(uid, options);
+                  }, true);
+                  return deleted;
+                }}
+                onDeleteSalesByScope={async (options) => {
+                  let res = { deletedOrders: 0, affectedCuts: 0 };
+                  await safeRun(async () => {
+                    res = await bizuService.deleteSalesByScope(uid, {
+                      ...options,
+                      isAdmin,
+                    });
+                  }, true);
+                  return res;
+                }}
+                onDeleteExpensesByScope={async (options) => {
+                  let res = { deletedExpenses: 0, affectedCuts: 0 };
+                  await safeRun(async () => {
+                    res = await bizuService.deleteExpensesByScope(uid, {
+                      ...options,
+                      isAdmin,
+                    });
+                  }, true);
+                  return res;
+                }}
                 employeesCount={employees.length}
                 branchesCount={branches.length}
                 registeredUsersCount={registeredUsers.length}
@@ -4578,6 +4705,7 @@ export default function App() {
               <NotebookPreviewView
                 cut={activeCut}
                 summary={daySummary}
+                cuts={branchCuts}
                 activeBranchName={activeBranch.name}
                 businessName={preferences.businessName || 'POS & Data'}
                 businessSector={preferences.businessSector}
@@ -4586,6 +4714,11 @@ export default function App() {
                 movements={movements}
                 activeShift={activeShift}
                 onActiveShiftChange={setActiveShift}
+                onSelectCut={(cutId) => {
+                  pendingCreatedCutIdRef.current = null;
+                  setSelectedCutId(cutId);
+                }}
+                onReprintCutTicket={handlePrintTicket}
                 onGoToShiftCut={(shift) => {
                   setActiveShift(shift);
                   setActiveTab('corte');
@@ -4797,6 +4930,7 @@ export default function App() {
               <ClosingAndTicketView
                 cut={activeCut}
                 summary={daySummary}
+                cuts={branchCuts}
                 orders={orders}
                 expenses={expenses}
                 movements={movements}
@@ -4807,6 +4941,11 @@ export default function App() {
                 ticketConfig={preferences.ticketConfig}
                 isAdmin={isAdmin}
                 defaultValidatorName={resolvedDisplayName || 'Encargado'}
+                onSelectCut={(cutId) => {
+                  pendingCreatedCutIdRef.current = null;
+                  setSelectedCutId(cutId);
+                }}
+                onOpenNotebook={() => setActiveTab('notebook')}
                 onSaveObservations={async (obs) => {
                   await safeRun(async () => {
                     await bizuService.updateDailyCutObservations(activeCut.id, obs);
@@ -4966,6 +5105,7 @@ export default function App() {
               cut={activeCut}
               summary={daySummary}
               expenses={expenses}
+              movements={movements}
               width={ticketWidth}
               includeExpensesDetail={includeExpensesOnTicket}
               config={preferences.ticketConfig}
