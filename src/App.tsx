@@ -4734,6 +4734,32 @@ export default function App() {
                 products={products}
                 posAccounts={branchPosAccounts}
                 auditLogs={branchAuditLogs}
+                totalAccountAuditCount={auditLogs.length}
+                canResetAuditLogs={Boolean(isAdmin || activeOperatorSession?.type === 'owner')}
+                onResetAuditLogs={async (scope) => {
+                  if (!isAdmin && activeOperatorSession?.type !== 'owner') {
+                    throw new Error(
+                      'Solo el Dueño o Administrador puede reiniciar la auditoría antifraude.',
+                    );
+                  }
+                  const approval = await requestPinAuthorization(
+                    scope === 'all'
+                      ? 'Reiniciar toda la base de datos de Auditoría Antifraude'
+                      : `Reiniciar lista de Auditoría Antifraude (${activeBranch.name})`,
+                    'dueno',
+                  );
+                  if (!approval) {
+                    return { deletedCount: 0, cancelled: true };
+                  }
+                  let deletedCount = 0;
+                  await safeRun(async () => {
+                    deletedCount = await bizuService.clearAuditLogs(
+                      uid,
+                      scope === 'branch' ? { branchId: activeBranch.id } : undefined,
+                    );
+                  }, true);
+                  return { deletedCount };
+                }}
                 businessName={preferences.businessName || 'POS & Data'}
                 businessSector={preferences.businessSector}
                 onGoToOpenCut={() => setActiveTab('caja')}

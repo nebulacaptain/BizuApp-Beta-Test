@@ -48,6 +48,11 @@ interface Props {
   products?: Product[];
   posAccounts?: PosAccount[];
   auditLogs?: AuditLogRecord[];
+  totalAccountAuditCount?: number;
+  canResetAuditLogs?: boolean;
+  onResetAuditLogs?: (
+    scope: 'branch' | 'all',
+  ) => Promise<{ deletedCount: number; cancelled?: boolean }>;
   businessName?: string;
   businessSector?: BusinessSector;
   onGoToOpenCut: () => void;
@@ -136,6 +141,9 @@ export function StatisticsView({
   products = [],
   posAccounts = [],
   auditLogs = [],
+  totalAccountAuditCount,
+  canResetAuditLogs = false,
+  onResetAuditLogs,
   businessName = 'POS & Data',
   businessSector = 'cafeteria',
   onGoToOpenCut,
@@ -808,7 +816,13 @@ export function StatisticsView({
       </div>
 
       {activeReportTab === 'antifraude' ? (
-        <AntifraudAuditView auditLogs={auditLogs} branchName={activeBranch.name} />
+        <AntifraudAuditView
+          auditLogs={auditLogs}
+          branchName={activeBranch.name}
+          totalAccountAuditCount={totalAccountAuditCount}
+          canResetAuditLogs={canResetAuditLogs}
+          onResetAuditLogs={onResetAuditLogs}
+        />
       ) : (
         <>
 

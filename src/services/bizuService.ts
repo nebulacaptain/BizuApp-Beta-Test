@@ -3799,6 +3799,32 @@ export async function createAuditLog(
   }
 }
 
+export async function clearAuditLogs(
+  uid: string,
+  options?: { branchId?: string },
+): Promise<number> {
+  const path = 'auditLogs';
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'auditLogs'), where('ownerId', '==', uid)),
+    );
+    const branchId = options?.branchId?.trim();
+    const refs = snap.docs
+      .filter((d) => {
+        if (!branchId || branchId === 'all') return true;
+        const data = d.data() as { branchId?: string };
+        return data.branchId === branchId || data.branchId === 'all';
+      })
+      .map((d) => d.ref);
+
+    if (refs.length === 0) return 0;
+    await deleteRefsInChunks(refs);
+    return refs.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 // --- CFDI 4.0 INVOICES (FACTURACIÓN ELECTRÓNICA SAT MÉXICO) ---
 
 export async function createCfdiInvoice(

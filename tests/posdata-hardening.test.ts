@@ -1252,8 +1252,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is bumped to 1.0.2 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.2');
+test('version is bumped to 1.0.3 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.3');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1268,10 +1268,10 @@ test('version is bumped to 1.0.2 and GitHub-linked update comparison & release p
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.2');
-  assert.equal(desktopPkg.version, '1.0.2');
-  assert.equal(androidPkg.version, '1.0.2');
-  assert.equal(versionManifest.version, '1.0.2');
+  assert.equal(rootPkg.version, '1.0.3');
+  assert.equal(desktopPkg.version, '1.0.3');
+  assert.equal(androidPkg.version, '1.0.3');
+  assert.equal(versionManifest.version, '1.0.3');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
   assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
@@ -1741,7 +1741,8 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
   assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
 
-  assert.equal(PATCH_NOTES[0].version, '1.0.2');
+  assert.equal(PATCH_NOTES[0].version, '1.0.3');
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.2'));
   assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.1'));
   assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
 
@@ -1805,6 +1806,33 @@ test('v1.0.2 native Windows updater downloads, verifies MZ header, confines temp
   assert.ok(promptSrc.includes('subscribeToDesktopUpdateProgress'));
   assert.ok(promptSrc.includes('cancelDesktopUpdateDownload'));
 });
+
+test('v1.0.3 allows only owner/admin to reset antifraud audit list or full audit database with PIN & Firestore rule guards', () => {
+  const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  const auditMatchIdx = rulesSrc.indexOf('match /auditLogs/{logId}');
+  assert.ok(auditMatchIdx > 0);
+  const auditRuleBlock = rulesSrc.slice(auditMatchIdx, auditMatchIdx + 750);
+  assert.ok(auditRuleBlock.includes('allow update: if false;'));
+  assert.ok(
+    auditRuleBlock.includes(
+      'allow delete: if (isVerifiedUser() && isValidId(logId) && existing().ownerId == request.auth.uid)',
+    ),
+    'auditLogs delete rule must restrict deletion to verified owner or admin',
+  );
+
+  const auditViewSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AntifraudAuditView.tsx'),
+    'utf8',
+  );
+  assert.ok(auditViewSrc.includes('canResetAuditLogs'));
+  assert.ok(auditViewSrc.includes('Reiniciar auditoría'));
+  assert.ok(auditViewSrc.includes('Reiniciar toda la base de datos de auditoría'));
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(appSrc.includes('canResetAuditLogs={Boolean(isAdmin || activeOperatorSession?.type === \'owner\')}'));
+  assert.ok(appSrc.includes('bizuService.clearAuditLogs'));
+});
+
 
 
 

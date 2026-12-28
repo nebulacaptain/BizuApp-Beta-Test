@@ -40,6 +40,21 @@ export function getNextPatchVersion(currentVersion: string): string {
 
 export const PATCH_NOTES: PatchNoteRelease[] = [
   {
+    version: '1.0.3',
+    date: '2026-12-28',
+    title: 'Reinicio de auditoría antifraude para dueño y administrador',
+    changes: [
+      {
+        kind: 'added',
+        text: 'Botón "Reiniciar auditoría" en Estadísticas → Auditoría / Antifraude (exclusivo para Dueño o Administrador con confirmación de PIN).',
+      },
+      {
+        kind: 'added',
+        text: 'Opciones separadas para limpiar solo la lista de la sucursal actual o reiniciar toda la base de datos de auditoría.',
+      },
+    ],
+  },
+  {
     version: '1.0.2',
     date: '2026-12-28',
     title: 'Actualización directa en Windows sin abrir GitHub',

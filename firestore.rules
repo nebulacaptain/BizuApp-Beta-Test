@@ -10,7 +10,7 @@ rules_version = '2';
 //   CRUD strictly scoped to own docs; cannot reopen/delete closed dailyCuts or mutate stamped cfdiInvoices.
 // - Single bootstrapped admin (verified hypnofloyd@gmail.com): full administrative recovery access.
 // - /admins: locked deny-all (single bootstrapped admin email used instead).
-// - /auditLogs: immutable after create (update/delete denied).
+// - /auditLogs: update denied (no tampering); delete restricted to verified account owner or admin.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -1472,7 +1472,8 @@ service cloud.firestore {
         && ownsBranchOrSentinel(incoming().branchId, false, true, false)
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (isVerifiedUser() && isValidId(logId) && existing().ownerId == request.auth.uid)
+        || (isAdmin() && isValidId(logId));
     }
 
     match /cfdiInvoices/{invoiceId} {

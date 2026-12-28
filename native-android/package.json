@@ -1,6 +1,6 @@
 {
   "name": "posdata-android",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "POS & Data - Punto de Venta y Control Operativo (APK Android vinculado en vivo con Windows)",
   "scripts": {
     "init:android": "npx cap add android",

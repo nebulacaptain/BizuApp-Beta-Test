@@ -3,9 +3,12 @@ import {
   AlertTriangle,
   Download,
   Filter,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   AUDIT_ACTION_LABELS,
@@ -18,6 +21,11 @@ import { formatCurrency, formatDateShortEs, roundMoney } from '../utils/calculat
 interface AntifraudAuditViewProps {
   auditLogs: AuditLogRecord[];
   branchName: string;
+  totalAccountAuditCount?: number;
+  canResetAuditLogs?: boolean;
+  onResetAuditLogs?: (
+    scope: 'branch' | 'all',
+  ) => Promise<{ deletedCount: number; cancelled?: boolean }>;
 }
 
 const HIGH_RISK_ACTIONS: Set<AuditActionType> = new Set([
@@ -51,12 +59,60 @@ function escapeCsv(value: string | number): string {
   return str;
 }
 
-export function AntifraudAuditView({ auditLogs, branchName }: AntifraudAuditViewProps) {
+export function AntifraudAuditView({
+  auditLogs,
+  branchName,
+  totalAccountAuditCount,
+  canResetAuditLogs = false,
+  onResetAuditLogs,
+}: AntifraudAuditViewProps) {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<'all' | 'high_risk' | AuditActionType>('all');
   const [actorFilter, setActorFilter] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showResetPanel, setShowResetPanel] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+
+  const effectiveTotalAccountCount = totalAccountAuditCount ?? auditLogs.length;
+
+  async function handleExecuteReset(scope: 'branch' | 'all') {
+    if (!canResetAuditLogs || !onResetAuditLogs || resetBusy) return;
+    setResetBusy(true);
+    setResetFeedback(null);
+    try {
+      const res = await onResetAuditLogs(scope);
+      if (res.cancelled) return;
+      setShowResetPanel(false);
+      setSearch('');
+      setActionFilter('all');
+      setActorFilter('all');
+      setDateFrom('');
+      setDateTo('');
+      setResetFeedback({
+        type: 'ok',
+        text:
+          res.deletedCount > 0
+            ? scope === 'all'
+              ? `Base de datos de auditoría reiniciada: ${res.deletedCount} registro(s) eliminados.`
+              : `Lista de auditoría de ${branchName} reiniciada: ${res.deletedCount} registro(s) eliminados.`
+            : 'No había registros de auditoría por eliminar en el alcance elegido.',
+      });
+    } catch (err) {
+      setResetFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo reiniciar la base de datos de auditoría.',
+      });
+    } finally {
+      setResetBusy(false);
+    }
+  }
 
   const actors = useMemo(() => {
     const set = new Set<string>();
@@ -263,19 +319,113 @@ export function AntifraudAuditView({ auditLogs, branchName }: AntifraudAuditView
             Auditoría y Control Antifraude · {branchName}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Bitácora inmutable de cancelaciones, descuentos manuales, cambios de precio, reaperturas y aperturas de cajón sin venta.
+            Bitácora protegida de cancelaciones, descuentos manuales, cambios de precio, reaperturas y aperturas de cajón sin venta.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          disabled={filteredLogs.length === 0}
-          className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl cursor-pointer disabled:opacity-45 whitespace-nowrap"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Exportar CSV ({filteredLogs.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredLogs.length === 0}
+            className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar CSV ({filteredLogs.length})
+          </button>
+          {canResetAuditLogs && onResetAuditLogs && (
+            <button
+              type="button"
+              onClick={() => {
+                setResetFeedback(null);
+                setShowResetPanel((prev) => !prev);
+              }}
+              disabled={resetBusy || (auditLogs.length === 0 && effectiveTotalAccountCount === 0)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)] hover:brightness-95 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${resetBusy ? 'animate-spin' : ''}`} />
+              Reiniciar auditoría
+            </button>
+          )}
+        </div>
       </div>
+
+      {showResetPanel && canResetAuditLogs && onResetAuditLogs && (
+        <div className="bizu-card rounded-2xl p-4 border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)]/40 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-1">
+              <h3 className="text-xs sm:text-sm font-bold text-[var(--status-danger)] flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Reiniciar lista y base de datos de Auditoría (Solo Dueño / Administrador)</span>
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Esta acción borra permanentemente los registros seleccionados en Firestore y pedirá confirmación con PIN de Dueño/Administrador. Te recomendamos exportar CSV antes si deseas conservar respaldo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowResetPanel(false)}
+              disabled={resetBusy}
+              className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+              aria-label="Cerrar panel de reinicio de auditoría"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={resetBusy || auditLogs.length === 0}
+              onClick={() => void handleExecuteReset('branch')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] text-[var(--status-warn)] hover:brightness-95 cursor-pointer disabled:opacity-45"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              {resetBusy
+                ? 'Reiniciando...'
+                : `Reiniciar lista de ${branchName} (${auditLogs.length})`}
+            </button>
+            <button
+              type="button"
+              disabled={resetBusy || effectiveTotalAccountCount === 0}
+              onClick={() => void handleExecuteReset('all')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-[var(--status-danger)] text-white hover:opacity-95 cursor-pointer disabled:opacity-45"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {resetBusy
+                ? 'Eliminando...'
+                : `Reiniciar toda la base de datos de auditoría (${effectiveTotalAccountCount})`}
+            </button>
+            <button
+              type="button"
+              disabled={resetBusy}
+              onClick={() => setShowResetPanel(false)}
+              className="bizu-btn-secondary px-3 py-2 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {resetFeedback && (
+        <div
+          role={resetFeedback.type === 'err' ? 'alert' : 'status'}
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+            resetFeedback.type === 'ok'
+              ? 'bg-[var(--status-ok-bg)] border-[var(--status-ok-border)] text-[var(--status-ok)]'
+              : 'bg-[var(--status-danger-bg)] border-[var(--status-danger-border)] text-[var(--status-danger)]'
+          }`}
+        >
+          <span>{resetFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setResetFeedback(null)}
+            className="p-0.5 rounded hover:opacity-80 cursor-pointer"
+            aria-label="Cerrar aviso"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
