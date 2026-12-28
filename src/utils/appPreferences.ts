@@ -17,7 +17,7 @@ import {
   type ThermalPrinterConfig,
 } from '../types/bizu';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 export type UiDensity = 'comfortable' | 'compact';
 

@@ -16,6 +16,22 @@ const desktopApi = {
   reloadClean: () => ipcRenderer.invoke('bizu:reloadClean'),
   checkGithubUpdate: () => ipcRenderer.invoke('bizu:checkGithubUpdate'),
   openUpdateDownload: (url) => ipcRenderer.invoke('bizu:openUpdateDownload', url),
+  downloadAndInstallUpdate: (params) => ipcRenderer.invoke('bizu:downloadAndInstallUpdate', params),
+  cancelUpdateDownload: () => ipcRenderer.invoke('bizu:cancelUpdateDownload'),
+  onUpdateDownloadProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, payload) => {
+      try {
+        callback(payload);
+      } catch {
+        // ignore listener errors
+      }
+    };
+    ipcRenderer.on('bizu:updateDownloadProgress', handler);
+    return () => {
+      ipcRenderer.removeListener('bizu:updateDownloadProgress', handler);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('posdataDesktop', desktopApi);

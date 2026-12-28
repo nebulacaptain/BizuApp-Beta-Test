@@ -85,7 +85,12 @@ import {
   CURRENT_APP_VERSION,
   GITHUB_RELEASES_URL,
   GITHUB_REPO,
+  cancelDesktopUpdateDownload,
+  openGithubReleaseManually,
+  subscribeToDesktopUpdateProgress,
+  type AppUpdateDownloadProgress,
   type AppUpdateInfo,
+  type ApplyAppUpdateResult,
   type RuntimePlatform,
 } from '../utils/appUpdater';
 import {
@@ -247,7 +252,7 @@ interface Props {
   checkingUpdates?: boolean;
   updateCheckFeedback?: string | null;
   onCheckForUpdates?: () => void;
-  onApplyAppUpdate?: () => Promise<void>;
+  onApplyAppUpdate?: () => Promise<ApplyAppUpdateResult | void>;
   onSendTestRemoteNotification?: () => Promise<boolean>;
   activeOperatorSession?: ActiveOperatorSession;
   securitySettings?: SecuritySettingsRecord;
@@ -654,6 +659,21 @@ export function SettingsView({
   const [sendingTestNotif, setSendingTestNotif] = useState(false);
   const [testNotifFeedback, setTestNotifFeedback] = useState<string | null>(null);
   const [applyingUpdateNow, setApplyingUpdateNow] = useState(false);
+  const [desktopUpdateProgress, setDesktopUpdateProgress] =
+    useState<AppUpdateDownloadProgress | null>(null);
+  const [desktopUpdateError, setDesktopUpdateError] = useState<{
+    message: string;
+    releaseUrl?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return subscribeToDesktopUpdateProgress((next) => {
+      setDesktopUpdateProgress(next);
+      if (next.phase === 'error' || next.phase === 'cancelled') {
+        setApplyingUpdateNow(false);
+      }
+    });
+  }, []);
 
   const notifSettings = preferences.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS;
 
@@ -2098,9 +2118,24 @@ export function SettingsView({
                   type="button"
                   disabled={applyingUpdateNow}
                   onClick={async () => {
+                    setDesktopUpdateError(null);
                     setApplyingUpdateNow(true);
                     try {
-                      await onApplyAppUpdate();
+                      const res = await onApplyAppUpdate();
+                      if (res && !res.ok && res.code !== 'CANCELLED') {
+                        setDesktopUpdateError({
+                          message: res.message || 'No se pudo descargar la actualización.',
+                          releaseUrl: res.releaseUrl || appUpdateInfo.releaseUrl,
+                        });
+                      }
+                    } catch (err) {
+                      setDesktopUpdateError({
+                        message:
+                          err instanceof Error
+                            ? err.message
+                            : 'No se pudo descargar la actualización.',
+                        releaseUrl: appUpdateInfo.releaseUrl,
+                      });
                     } finally {
                       setApplyingUpdateNow(false);
                     }
@@ -2109,11 +2144,71 @@ export function SettingsView({
                 >
                   <Download className="w-3.5 h-3.5" />
                   {applyingUpdateNow
-                    ? 'Actualizando...'
-                    : `Actualizar ahora (v${appUpdateInfo.remoteVersion})`}
+                    ? desktopUpdateProgress?.phase === 'installing'
+                      ? 'Iniciando instalador...'
+                      : 'Descargando actualización...'
+                    : `Descargar e instalar (v${appUpdateInfo.remoteVersion})`}
+                </button>
+              )}
+
+              {applyingUpdateNow && desktopUpdateProgress?.phase === 'downloading' && (
+                <button
+                  type="button"
+                  onClick={() => void cancelDesktopUpdateDownload()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Cancelar
                 </button>
               )}
             </div>
+
+            {desktopUpdateProgress &&
+              (desktopUpdateProgress.phase === 'checking' ||
+                desktopUpdateProgress.phase === 'downloading' ||
+                desktopUpdateProgress.phase === 'verifying' ||
+                desktopUpdateProgress.phase === 'installing') && (
+                <div className="space-y-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {desktopUpdateProgress.message}
+                    </span>
+                    {desktopUpdateProgress.totalBytes > 0 && (
+                      <span className="tabular-nums text-[var(--text-muted)]">
+                        {(desktopUpdateProgress.receivedBytes / (1024 * 1024)).toFixed(1)} MB /{' '}
+                        {(desktopUpdateProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-[var(--bg-surface)] overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--accent-primary)] transition-all duration-150"
+                      style={{
+                        width: `${
+                          desktopUpdateProgress.phase === 'checking'
+                            ? 12
+                            : Math.max(4, Math.min(100, desktopUpdateProgress.percent || 10))
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+            {desktopUpdateError && (
+              <div className="text-xs text-[var(--status-danger)] bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] rounded-xl px-3.5 py-2.5 space-y-1.5">
+                <p>{desktopUpdateError.message}</p>
+                {desktopUpdateError.releaseUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void openGithubReleaseManually(desktopUpdateError.releaseUrl)}
+                    className="font-semibold underline cursor-pointer"
+                  >
+                    Abrir descarga manual en GitHub
+                  </button>
+                )}
+              </div>
+            )}
 
             {updateCheckFeedback && (
               <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5">

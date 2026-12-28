@@ -100,6 +100,27 @@ declare global {
         repoPrivateOrUnreachable?: boolean;
       }>;
       openUpdateDownload?: (url?: string) => Promise<boolean>;
+      downloadAndInstallUpdate?: (params: {
+        downloadUrl?: string;
+        releaseUrl?: string;
+        remoteVersion?: string;
+      }) => Promise<{
+        ok: boolean;
+        installed: boolean;
+        code?: string;
+        message?: string;
+        releaseUrl?: string;
+      }>;
+      cancelUpdateDownload?: () => Promise<boolean>;
+      onUpdateDownloadProgress?: (
+        callback: (payload: {
+          phase: 'checking' | 'downloading' | 'verifying' | 'installing' | 'error' | 'cancelled';
+          percent: number;
+          receivedBytes: number;
+          totalBytes: number;
+          message: string;
+        }) => void,
+      ) => () => void;
     };
   }
 }

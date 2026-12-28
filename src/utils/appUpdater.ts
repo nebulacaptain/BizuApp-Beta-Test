@@ -365,29 +365,84 @@ function triggerExternalDownloadLink(url: string): void {
   document.body.removeChild(a);
 }
 
-export async function applyAppUpdate(info?: AppUpdateInfo | null): Promise<void> {
+export interface AppUpdateDownloadProgress {
+  phase: 'checking' | 'downloading' | 'verifying' | 'installing' | 'error' | 'cancelled';
+  percent: number;
+  receivedBytes: number;
+  totalBytes: number;
+  message: string;
+}
+
+export interface ApplyAppUpdateResult {
+  ok: boolean;
+  installed: boolean;
+  code?: string;
+  message?: string;
+  releaseUrl?: string;
+}
+
+export function subscribeToDesktopUpdateProgress(
+  callback: (progress: AppUpdateDownloadProgress) => void,
+): () => void {
+  if (typeof window === 'undefined' || !window.bizuDesktop?.onUpdateDownloadProgress) {
+    return () => {};
+  }
+  return window.bizuDesktop.onUpdateDownloadProgress(callback);
+}
+
+export async function cancelDesktopUpdateDownload(): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.bizuDesktop?.cancelUpdateDownload) {
+    return false;
+  }
+  try {
+    return await window.bizuDesktop.cancelUpdateDownload();
+  } catch {
+    return false;
+  }
+}
+
+export async function openGithubReleaseManually(url?: string): Promise<void> {
   if (typeof window === 'undefined') return;
+  const targetUrl = url || GITHUB_RELEASES_URL;
+  if (window.bizuDesktop?.openUpdateDownload) {
+    await window.bizuDesktop.openUpdateDownload(targetUrl);
+    return;
+  }
+  triggerExternalDownloadLink(targetUrl);
+}
+
+export async function applyAppUpdate(info?: AppUpdateInfo | null): Promise<ApplyAppUpdateResult> {
+  if (typeof window === 'undefined') {
+    return { ok: false, installed: false, message: 'Entorno sin ventana disponible.' };
+  }
 
   const platform = detectRuntimePlatform();
   const isGithubNativeUpdate =
     info?.source === 'github-release' || info?.source === 'github-manifest';
 
-  // Windows (.exe): open direct installer download from GitHub Releases safely via Electron IPC
+  // Windows (.exe): download POSData-Setup.exe directly inside Electron, verify it, and auto-launch installer
   if (platform === 'Windows .exe' && isGithubNativeUpdate) {
+    if (window.bizuDesktop?.downloadAndInstallUpdate) {
+      return window.bizuDesktop.downloadAndInstallUpdate({
+        downloadUrl: info?.downloadUrl,
+        releaseUrl: info?.releaseUrl || GITHUB_RELEASES_URL,
+        remoteVersion: info?.remoteVersion,
+      });
+    }
     const targetUrl = info?.downloadUrl || info?.releaseUrl || GITHUB_RELEASES_URL;
     if (window.bizuDesktop?.openUpdateDownload) {
       await window.bizuDesktop.openUpdateDownload(targetUrl);
-      return;
+      return { ok: true, installed: false, code: 'OPENED_EXTERNAL', releaseUrl: targetUrl };
     }
     triggerExternalDownloadLink(targetUrl);
-    return;
+    return { ok: true, installed: false, code: 'OPENED_EXTERNAL', releaseUrl: targetUrl };
   }
 
   // Android (.apk): open direct APK installer download from GitHub Releases
   if (platform === 'Android APK' && isGithubNativeUpdate) {
     const targetUrl = info?.downloadUrl || info?.releaseUrl || GITHUB_RELEASES_URL;
     triggerExternalDownloadLink(targetUrl);
-    return;
+    return { ok: true, installed: false, code: 'OPENED_EXTERNAL', releaseUrl: targetUrl };
   }
 
   // Web / PWA: if update came only from GitHub while web host hasn't rebuilt yet, open release or reload
@@ -417,11 +472,12 @@ export async function applyAppUpdate(info?: AppUpdateInfo | null): Promise<void>
   if (window.bizuDesktop?.reloadClean) {
     try {
       await window.bizuDesktop.reloadClean();
-      return;
+      return { ok: true, installed: true, code: 'RELOADED' };
     } catch {
       // fallback to standard reload
     }
   }
 
   window.location.reload();
+  return { ok: true, installed: true, code: 'RELOADED' };
 }

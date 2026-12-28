@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
@@ -32,7 +32,7 @@ const TXT_DB_PATH = path.join(DATA_DIR, 'POSData-BaseDeDatos.txt');
 const LEGACY_TXT_DB_PATH = path.join(app.getPath('documents'), 'BizuApp', 'BizuApp-BaseDeDatos.txt');
 const WEB_DIST_DIR = path.resolve(__dirname, 'web-dist');
 const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
-const APP_VERSION = app.getVersion() || '1.0.1';
+const APP_VERSION = app.getVersion() || '1.0.2';
 const GITHUB_REPO = (process.env.POSDATA_GITHUB_REPO || 'nebulacaptain/BizuApp-Beta-Test').trim();
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 // URL de producción (se actualiza tras desplegar Cloud Run; sobreescribible vía POSDATA_APP_URL)
@@ -876,46 +876,292 @@ function isAllowedGithubUpdateUrl(rawUrl) {
   }
 }
 
+let activeUpdateDownloadController = null;
+const MAX_INSTALLER_DOWNLOAD_BYTES = 300 * 1024 * 1024; // 300 MB hard ceiling
+const MIN_INSTALLER_DOWNLOAD_BYTES = 100 * 1024; // 100 KB minimum valid Windows setup
+
+function isAllowedInstallerDownloadUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'github.com') {
+      const lowerPath = parsed.pathname.toLowerCase();
+      return (
+        lowerPath.startsWith(`/${GITHUB_REPO.toLowerCase()}/releases/download/`) &&
+        lowerPath.endsWith('.exe')
+      );
+    }
+    if (host === 'objects.githubusercontent.com' || host === 'release-assets.githubusercontent.com') {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function sendUpdateDownloadProgress(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+      mainWindow.webContents.send('bizu:updateDownloadProgress', payload);
+    }
+  } catch {
+    // ignore if window already closing
+  }
+}
+
+function resolveLatestWindowsSetupInfo() {
+  return fetchHttpsJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`).then(
+    async (relRes) => {
+      if (!relRes.ok || !relRes.data || typeof relRes.data !== 'object') {
+        return { ok: false, status: relRes.status || 0, rel: null, windowsSetupUrl: '' };
+      }
+      const rel = relRes.data;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const setupAsset =
+        assets.find((a) => /POSData-Setup\.exe$/i.test(String(a?.name || ''))) ||
+        assets.find((a) => /Setup.*\.exe$/i.test(String(a?.name || '')));
+      const apkAsset = assets.find((a) => /POSData-Android\.apk$/i.test(String(a?.name || '')));
+      const manifestAsset = assets.find((a) => /latest-version\.json$/i.test(String(a?.name || '')));
+
+      let version = String(rel.tag_name || '').trim().replace(/^v/i, '') || APP_VERSION;
+      let buildId = String(rel.tag_name || '').trim() || version;
+      let releasedAt = typeof rel.published_at === 'string' ? rel.published_at : undefined;
+      let windowsSetupUrl = setupAsset?.browser_download_url || '';
+
+      if (manifestAsset?.browser_download_url) {
+        const mRes = await fetchHttpsJson(String(manifestAsset.browser_download_url));
+        if (mRes.ok && mRes.data && typeof mRes.data === 'object') {
+          if (typeof mRes.data.version === 'string' && mRes.data.version.trim()) {
+            version = mRes.data.version.trim();
+          }
+          if (typeof mRes.data.buildId === 'string' && mRes.data.buildId.trim()) {
+            buildId = mRes.data.buildId.trim();
+          }
+          if (typeof mRes.data.releasedAt === 'string' && mRes.data.releasedAt.trim()) {
+            releasedAt = mRes.data.releasedAt.trim();
+          }
+          if (
+            !windowsSetupUrl &&
+            typeof mRes.data.downloads?.windowsSetup === 'string' &&
+            isAllowedInstallerDownloadUrl(mRes.data.downloads.windowsSetup)
+          ) {
+            windowsSetupUrl = mRes.data.downloads.windowsSetup.trim();
+          }
+        }
+      }
+
+      return {
+        ok: true,
+        status: relRes.status,
+        version,
+        buildId,
+        releasedAt,
+        releaseUrl: typeof rel.html_url === 'string' ? rel.html_url : GITHUB_RELEASES_URL,
+        windowsSetupUrl,
+        androidApkUrl: apkAsset?.browser_download_url || '',
+      };
+    },
+  );
+}
+
+function downloadInstallerWithProgress(urlStr, destPath, onProgress, cancelToken, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    if (cancelToken.cancelled) {
+      reject(Object.assign(new Error('Descarga cancelada por el usuario.'), { code: 'CANCELLED' }));
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = new URL(urlStr);
+    } catch {
+      reject(new Error('URL de instalador inválida.'));
+      return;
+    }
+    if (parsed.protocol !== 'https:' || !isAllowedUpdateFetchHost(parsed.hostname)) {
+      reject(new Error('Dominio de descarga no autorizado.'));
+      return;
+    }
+
+    const req = https.get(
+      parsed,
+      {
+        headers: {
+          'User-Agent': `POSData-Desktop/${APP_VERSION}`,
+          Accept: 'application/octet-stream, */*',
+          'Cache-Control': 'no-cache',
+        },
+        timeout: 30000,
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if (
+          (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) &&
+          res.headers.location &&
+          redirectsLeft > 0
+        ) {
+          res.resume();
+          let nextParsed;
+          try {
+            nextParsed = new URL(res.headers.location, parsed);
+          } catch {
+            reject(new Error('Redirección inválida al descargar la actualización.'));
+            return;
+          }
+          if (nextParsed.protocol !== 'https:' || !isAllowedUpdateFetchHost(nextParsed.hostname)) {
+            reject(new Error('Redirección hacia dominio no autorizado bloqueada.'));
+            return;
+          }
+          downloadInstallerWithProgress(
+            nextParsed.toString(),
+            destPath,
+            onProgress,
+            cancelToken,
+            redirectsLeft - 1,
+          )
+            .then(resolve)
+            .catch(reject);
+          return;
+        }
+
+        if (status < 200 || status >= 300) {
+          res.resume();
+          reject(new Error(`Error HTTP ${status} al descargar el instalador.`));
+          return;
+        }
+
+        const totalBytes = Number.parseInt(String(res.headers['content-length'] || '0'), 10) || 0;
+        if (totalBytes > MAX_INSTALLER_DOWNLOAD_BYTES) {
+          res.destroy();
+          reject(new Error('El archivo de actualización excede el límite permitido.'));
+          return;
+        }
+
+        const outStream = fs.createWriteStream(destPath, { flags: 'w' });
+        let receivedBytes = 0;
+        let lastEmitAt = 0;
+        let settled = false;
+
+        const failAndCleanup = (err) => {
+          if (settled) return;
+          settled = true;
+          try {
+            res.destroy();
+          } catch {
+            // ignore
+          }
+          try {
+            outStream.destroy();
+          } catch {
+            // ignore
+          }
+          try {
+            if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+          } catch {
+            // ignore
+          }
+          reject(err);
+        };
+
+        cancelToken.abort = () => {
+          cancelToken.cancelled = true;
+          req.destroy();
+          failAndCleanup(
+            Object.assign(new Error('Descarga cancelada por el usuario.'), { code: 'CANCELLED' }),
+          );
+        };
+
+        res.on('data', (chunk) => {
+          if (settled) return;
+          if (cancelToken.cancelled) {
+            failAndCleanup(
+              Object.assign(new Error('Descarga cancelada por el usuario.'), { code: 'CANCELLED' }),
+            );
+            return;
+          }
+          receivedBytes += chunk.length;
+          if (receivedBytes > MAX_INSTALLER_DOWNLOAD_BYTES) {
+            failAndCleanup(new Error('El archivo descargado excede el tamaño máximo permitido.'));
+            return;
+          }
+          const now = Date.now();
+          if (now - lastEmitAt >= 120 || (totalBytes > 0 && receivedBytes >= totalBytes)) {
+            lastEmitAt = now;
+            const percent =
+              totalBytes > 0
+                ? Math.min(99, Math.max(1, Math.round((receivedBytes / totalBytes) * 100)))
+                : 0;
+            onProgress({ receivedBytes, totalBytes, percent });
+          }
+        });
+
+        res.on('error', (err) => failAndCleanup(err));
+        outStream.on('error', (err) => failAndCleanup(err));
+
+        outStream.on('finish', () => {
+          if (settled) return;
+          settled = true;
+          resolve({ receivedBytes, totalBytes });
+        });
+
+        res.pipe(outStream);
+      },
+    );
+
+    cancelToken.abort = () => {
+      cancelToken.cancelled = true;
+      req.destroy();
+      reject(Object.assign(new Error('Descarga cancelada por el usuario.'), { code: 'CANCELLED' }));
+    };
+
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('Tiempo de espera agotado al descargar la actualización.'));
+    });
+
+    req.on('error', (err) => {
+      if (!cancelToken.cancelled) {
+        reject(err);
+      }
+    });
+  });
+}
+
+function verifyWindowsPeExecutable(filePath) {
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile() || stat.size < MIN_INSTALLER_DOWNLOAD_BYTES) {
+    throw new Error('El instalador descargado está incompleto o dañado.');
+  }
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const header = Buffer.alloc(2);
+    fs.readSync(fd, header, 0, 2, 0);
+    if (header[0] !== 0x4d || header[1] !== 0x5a) {
+      throw new Error('El archivo descargado no es un instalador ejecutable válido de Windows (.exe).');
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return stat.size;
+}
+
 ipcMain.handle('bizu:checkGithubUpdate', async (evt) => {
   assertTrustedIpcSender(evt);
   // 1. Check latest published GitHub Release (carries POSData-Setup.exe & latest-version.json)
-  const relRes = await fetchHttpsJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`);
-  if (relRes.ok && relRes.data && typeof relRes.data === 'object') {
-    const rel = relRes.data;
-    const tag = String(rel.tag_name || '').trim();
-    let version = tag.replace(/^v/i, '').trim() || APP_VERSION;
-    let buildId = tag || version;
-    let releasedAt = typeof rel.published_at === 'string' ? rel.published_at : undefined;
-    const assets = Array.isArray(rel.assets) ? rel.assets : [];
-    const setupAsset = assets.find((a) => /POSData-Setup\.exe$/i.test(String(a?.name || '')));
-    const apkAsset = assets.find((a) => /POSData-Android\.apk$/i.test(String(a?.name || '')));
-    const manifestAsset = assets.find((a) => /latest-version\.json$/i.test(String(a?.name || '')));
-
-    if (manifestAsset?.browser_download_url) {
-      const mRes = await fetchHttpsJson(String(manifestAsset.browser_download_url));
-      if (mRes.ok && mRes.data && typeof mRes.data === 'object') {
-        if (typeof mRes.data.version === 'string' && mRes.data.version.trim()) {
-          version = mRes.data.version.trim();
-        }
-        if (typeof mRes.data.buildId === 'string' && mRes.data.buildId.trim()) {
-          buildId = mRes.data.buildId.trim();
-        }
-        if (typeof mRes.data.releasedAt === 'string' && mRes.data.releasedAt.trim()) {
-          releasedAt = mRes.data.releasedAt.trim();
-        }
-      }
-    }
-
+  const relInfo = await resolveLatestWindowsSetupInfo();
+  if (relInfo.ok) {
     return {
       ok: true,
       source: 'github-release',
       repo: GITHUB_REPO,
-      version,
-      buildId,
-      releasedAt,
-      releaseUrl: typeof rel.html_url === 'string' ? rel.html_url : GITHUB_RELEASES_URL,
-      windowsSetupUrl: setupAsset?.browser_download_url || '',
-      androidApkUrl: apkAsset?.browser_download_url || '',
+      version: relInfo.version,
+      buildId: relInfo.buildId,
+      releasedAt: relInfo.releasedAt,
+      releaseUrl: relInfo.releaseUrl,
+      windowsSetupUrl: relInfo.windowsSetupUrl,
+      androidApkUrl: relInfo.androidApkUrl,
     };
   }
 
@@ -943,9 +1189,195 @@ ipcMain.handle('bizu:checkGithubUpdate', async (evt) => {
     ok: false,
     source: 'none',
     repo: GITHUB_REPO,
-    status: relRes.status || 0,
-    repoPrivateOrUnreachable: relRes.status === 404 || relRes.status === 403,
+    status: relInfo.status || 0,
+    repoPrivateOrUnreachable: relInfo.status === 404 || relInfo.status === 403,
   };
+});
+
+ipcMain.handle('bizu:cancelUpdateDownload', async (evt) => {
+  assertTrustedIpcSender(evt);
+  if (activeUpdateDownloadController && typeof activeUpdateDownloadController.abort === 'function') {
+    activeUpdateDownloadController.abort();
+    activeUpdateDownloadController = null;
+    sendUpdateDownloadProgress({
+      phase: 'cancelled',
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: 0,
+      message: 'Descarga cancelada.',
+    });
+    return true;
+  }
+  return false;
+});
+
+ipcMain.handle('bizu:downloadAndInstallUpdate', async (evt, params) => {
+  assertTrustedIpcSender(evt);
+
+  if (activeUpdateDownloadController) {
+    return {
+      ok: false,
+      installed: false,
+      code: 'ALREADY_DOWNLOADING',
+      message: 'Ya hay una descarga de actualización en curso.',
+      releaseUrl: GITHUB_RELEASES_URL,
+    };
+  }
+
+  let setupUrl = typeof params?.downloadUrl === 'string' ? params.downloadUrl.trim() : '';
+  let remoteVersion = typeof params?.remoteVersion === 'string' ? params.remoteVersion.trim() : '';
+  let releaseUrl =
+    typeof params?.releaseUrl === 'string' && isAllowedGithubUpdateUrl(params.releaseUrl)
+      ? params.releaseUrl.trim()
+      : GITHUB_RELEASES_URL;
+
+  sendUpdateDownloadProgress({
+    phase: 'checking',
+    percent: 0,
+    receivedBytes: 0,
+    totalBytes: 0,
+    message: 'Buscando instalador de Windows en GitHub Releases...',
+  });
+
+  // If the caller only had the release page URL (or no .exe URL yet), re-query the latest GitHub Release
+  if (!isAllowedInstallerDownloadUrl(setupUrl)) {
+    const latest = await resolveLatestWindowsSetupInfo();
+    if (latest.ok) {
+      if (latest.windowsSetupUrl && isAllowedInstallerDownloadUrl(latest.windowsSetupUrl)) {
+        setupUrl = latest.windowsSetupUrl;
+      }
+      if (latest.version) remoteVersion = latest.version;
+      if (latest.releaseUrl && isAllowedGithubUpdateUrl(latest.releaseUrl)) {
+        releaseUrl = latest.releaseUrl;
+      }
+    }
+  }
+
+  if (!isAllowedInstallerDownloadUrl(setupUrl)) {
+    const msg =
+      'El instalador POSData-Setup.exe todavía no está publicado en GitHub Releases (puede seguir compilándose). Intenta en unos minutos.';
+    sendUpdateDownloadProgress({
+      phase: 'error',
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: 0,
+      message: msg,
+    });
+    return {
+      ok: false,
+      installed: false,
+      code: 'NO_EXE_ASSET',
+      message: msg,
+      releaseUrl,
+    };
+  }
+
+  const updatesDir = path.resolve(app.getPath('temp'), 'POSData-Updates');
+  fs.mkdirSync(updatesDir, { recursive: true });
+  const safeVersionSlug = (remoteVersion || 'nueva').replace(/[^0-9a-zA-Z.-]/g, '').slice(0, 24) || 'nueva';
+  const destPath = path.resolve(updatesDir, `POSData-Setup-v${safeVersionSlug}-${Date.now()}.exe`);
+  if (!destPath.startsWith(updatesDir + path.sep)) {
+    throw new Error('Ruta de descarga de actualización inválida.');
+  }
+
+  const cancelToken = { cancelled: false, abort: null };
+  activeUpdateDownloadController = cancelToken;
+
+  try {
+    sendUpdateDownloadProgress({
+      phase: 'downloading',
+      percent: 1,
+      receivedBytes: 0,
+      totalBytes: 0,
+      message: `Descargando POS & Data v${safeVersionSlug}...`,
+    });
+
+    const stats = await downloadInstallerWithProgress(
+      setupUrl,
+      destPath,
+      ({ receivedBytes, totalBytes, percent }) => {
+        sendUpdateDownloadProgress({
+          phase: 'downloading',
+          percent,
+          receivedBytes,
+          totalBytes,
+          message:
+            totalBytes > 0
+              ? `Descargando actualización... ${percent}%`
+              : `Descargando actualización... ${(receivedBytes / (1024 * 1024)).toFixed(1)} MB`,
+        });
+      },
+      cancelToken,
+    );
+
+    sendUpdateDownloadProgress({
+      phase: 'verifying',
+      percent: 100,
+      receivedBytes: stats.receivedBytes,
+      totalBytes: stats.totalBytes || stats.receivedBytes,
+      message: 'Verificando instalador descargado...',
+    });
+
+    verifyWindowsPeExecutable(destPath);
+
+    sendUpdateDownloadProgress({
+      phase: 'installing',
+      percent: 100,
+      receivedBytes: stats.receivedBytes,
+      totalBytes: stats.totalBytes || stats.receivedBytes,
+      message: 'Iniciando instalador y cerrando POS & Data...',
+    });
+
+    if (process.platform === 'win32') {
+      const child = spawn(destPath, [], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      child.unref();
+      setTimeout(() => {
+        app.quit();
+      }, 450);
+    } else {
+      await shell.openPath(destPath);
+    }
+
+    return {
+      ok: true,
+      installed: true,
+      code: 'LAUNCHED',
+      message: 'Instalador iniciado correctamente.',
+      releaseUrl,
+    };
+  } catch (err) {
+    try {
+      if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+    } catch {
+      // ignore cleanup errors
+    }
+    const isCancelled = err && err.code === 'CANCELLED';
+    const message = isCancelled
+      ? 'Descarga cancelada.'
+      : err instanceof Error
+        ? err.message
+        : 'No se pudo descargar el instalador de actualización.';
+    sendUpdateDownloadProgress({
+      phase: isCancelled ? 'cancelled' : 'error',
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: 0,
+      message,
+    });
+    return {
+      ok: false,
+      installed: false,
+      code: isCancelled ? 'CANCELLED' : 'DOWNLOAD_FAILED',
+      message,
+      releaseUrl,
+    };
+  } finally {
+    activeUpdateDownloadController = null;
+  }
 });
 
 ipcMain.handle('bizu:openUpdateDownload', async (evt, targetUrl) => {

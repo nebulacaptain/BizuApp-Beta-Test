@@ -40,6 +40,21 @@ export function getNextPatchVersion(currentVersion: string): string {
 
 export const PATCH_NOTES: PatchNoteRelease[] = [
   {
+    version: '1.0.2',
+    date: '2026-12-28',
+    title: 'Actualización directa en Windows sin abrir GitHub',
+    changes: [
+      {
+        kind: 'added',
+        text: 'Descarga directa del instalador dentro del programa en Windows con barra de progreso en vivo y botón para cancelar.',
+      },
+      {
+        kind: 'improved',
+        text: 'Al terminar la descarga, la app verifica el instalador, se cierra automáticamente y abre el asistente de actualización sin abrir el navegador.',
+      },
+    ],
+  },
+  {
     version: '1.0.1',
     date: '2026-12-27',
     title: 'Ticket de salidas, calendario de historial y restock masivo',

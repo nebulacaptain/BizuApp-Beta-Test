@@ -1252,8 +1252,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is bumped to 1.0.1 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.1');
+test('version is bumped to 1.0.2 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.2');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1268,10 +1268,10 @@ test('version is bumped to 1.0.1 and GitHub-linked update comparison & release p
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.1');
-  assert.equal(desktopPkg.version, '1.0.1');
-  assert.equal(androidPkg.version, '1.0.1');
-  assert.equal(versionManifest.version, '1.0.1');
+  assert.equal(rootPkg.version, '1.0.2');
+  assert.equal(desktopPkg.version, '1.0.2');
+  assert.equal(androidPkg.version, '1.0.2');
+  assert.equal(versionManifest.version, '1.0.2');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
   assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
@@ -1741,7 +1741,8 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
   assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
 
-  assert.equal(PATCH_NOTES[0].version, '1.0.1');
+  assert.equal(PATCH_NOTES[0].version, '1.0.2');
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.1'));
   assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
 
   const settingsSrc = fs.readFileSync(
@@ -1773,6 +1774,38 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   );
   assert.ok(invSrc.includes('Restockear todo a 100'));
 });
+
+test('v1.0.2 native Windows updater downloads, verifies MZ header, confines temp path, and launches installer in-app', () => {
+  const mainCjs = fs.readFileSync(path.resolve(process.cwd(), 'native-desktop/main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes("ipcMain.handle('bizu:downloadAndInstallUpdate'"));
+  assert.ok(mainCjs.includes("ipcMain.handle('bizu:cancelUpdateDownload'"));
+  assert.ok(mainCjs.includes('isAllowedInstallerDownloadUrl'));
+  assert.ok(mainCjs.includes('verifyWindowsPeExecutable'));
+  assert.ok(mainCjs.includes('header[0] !== 0x4d || header[1] !== 0x5a'));
+  assert.ok(mainCjs.includes('destPath.startsWith(updatesDir + path.sep)'));
+  assert.ok(mainCjs.includes('spawn(destPath, []'));
+  assert.ok(!mainCjs.includes('shell: true'), 'Installer spawn must never use shell: true');
+
+  const preloadCjs = fs.readFileSync(
+    path.resolve(process.cwd(), 'native-desktop/preload.cjs'),
+    'utf8',
+  );
+  assert.ok(preloadCjs.includes('downloadAndInstallUpdate'));
+  assert.ok(preloadCjs.includes('cancelUpdateDownload'));
+  assert.ok(preloadCjs.includes('onUpdateDownloadProgress'));
+
+  const updaterSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/appUpdater.ts'), 'utf8');
+  assert.ok(updaterSrc.includes('window.bizuDesktop?.downloadAndInstallUpdate'));
+  assert.ok(updaterSrc.includes('subscribeToDesktopUpdateProgress'));
+
+  const promptSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AppUpdatePrompt.tsx'),
+    'utf8',
+  );
+  assert.ok(promptSrc.includes('subscribeToDesktopUpdateProgress'));
+  assert.ok(promptSrc.includes('cancelDesktopUpdateDownload'));
+});
+
 
 
 
