@@ -4773,7 +4773,7 @@ export default function App() {
                 activeBranch={activeBranch}
                 branches={branches}
                 employees={employees}
-                isAdmin={isAdmin}
+                isAdmin={Boolean(isAdmin || activeOperatorSession?.type === 'owner')}
                 defaultOpeningFund1={preferences.defaultOpeningFund1}
                 defaultOpeningFund2={preferences.defaultOpeningFund2}
                 onSwitchBranch={handleLockBranch}
@@ -4965,7 +4965,7 @@ export default function App() {
                 includeExpensesOnTicket={includeExpensesOnTicket}
                 onIncludeExpensesChange={setIncludeExpensesOnTicket}
                 ticketConfig={preferences.ticketConfig}
-                isAdmin={isAdmin}
+                isAdmin={Boolean(isAdmin || activeOperatorSession?.type === 'owner')}
                 defaultValidatorName={resolvedDisplayName || 'Encargado'}
                 onSelectCut={(cutId) => {
                   pendingCreatedCutIdRef.current = null;

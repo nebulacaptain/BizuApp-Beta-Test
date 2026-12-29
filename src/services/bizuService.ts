@@ -874,6 +874,14 @@ export async function deleteDailyCutWithSubcollections(
 ): Promise<number> {
   const cutPath = `dailyCuts/${cutId}`;
   try {
+    const cutSnap = await getDoc(doc(db, 'dailyCuts', cutId));
+    if (cutSnap.exists()) {
+      const cutData = cutSnap.data() as { status?: string };
+      if (cutData.status === 'cerrado') {
+        await reopenDailyCut(cutId);
+      }
+    }
+
     const [ordersSnap, expensesSnap, movementsSnap, accountsSnap] = await Promise.all([
       getDocs(query(collection(db, 'dailyCuts', cutId, 'orders'), where('ownerId', '==', uid))),
       getDocs(query(collection(db, 'dailyCuts', cutId, 'expenses'), where('ownerId', '==', uid))),

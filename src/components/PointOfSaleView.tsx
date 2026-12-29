@@ -7,6 +7,7 @@ import {
   Check,
   ClipboardList,
   Clock,
+  Copy,
   CreditCard,
   Gift,
   GitMerge,
@@ -89,6 +90,10 @@ import {
 } from '../utils/calculations';
 import { buildCartLineSignature, calcCartTaxAndTotal } from '../utils/posCartCalculations';
 import { buildWhatsAppUrl, formatSaleTicketWhatsApp } from '../utils/whatsappShare';
+import {
+  copyThermalTicketImageToClipboard,
+  renderCustomerSaleTicketPng,
+} from '../utils/thermalTicketCanvas';
 import { ProductCatalogView } from './ProductCatalogView';
 import type { CustomerReceiptData } from './CustomerSaleTicket';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -446,6 +451,8 @@ export function PointOfSaleView({
   // Post-sale feedback & Reopen states
   const [lastReceipt, setLastReceipt] = useState<CustomerReceiptData | null>(null);
   const [lastSalePhone, setLastSalePhone] = useState('');
+  const [copyingLastReceiptImg, setCopyingLastReceiptImg] = useState(false);
+  const [copiedLastReceiptImg, setCopiedLastReceiptImg] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [reopeningAccountId, setReopeningAccountId] = useState<string | null>(null);
   const [historySearch, setHistorySearch] = useState('');
@@ -2384,6 +2391,47 @@ export function PointOfSaleView({
                   <MessageCircle className="w-3.5 h-3.5" />
                   WhatsApp
                 </a>
+                <button
+                  type="button"
+                  disabled={copyingLastReceiptImg}
+                  onClick={async () => {
+                    if (!lastReceipt) return;
+                    setCopyingLastReceiptImg(true);
+                    setCopiedLastReceiptImg(false);
+                    try {
+                      const cajaWidth =
+                        preferences.printers?.find((p) => p.active && p.area === 'caja')?.width ??
+                        '80mm';
+                      const rendered = await renderCustomerSaleTicketPng({
+                        receipt: lastReceipt,
+                        width: cajaWidth,
+                        config: preferences.ticketConfig,
+                      });
+                      const res = await copyThermalTicketImageToClipboard(
+                        rendered.blob,
+                        `Ticket_${lastReceipt.folio}.png`,
+                      );
+                      if (res.status === 'copied') {
+                        setCopiedLastReceiptImg(true);
+                        setAccountFeedback('Imagen del ticket copiada al portapapeles. Pégala con Ctrl+V.');
+                      } else {
+                        setAccountFeedback('Se descargó la imagen PNG del ticket para enviarla.');
+                      }
+                    } catch {
+                      setAccountFeedback('No se pudo generar la imagen del ticket.');
+                    } finally {
+                      setCopyingLastReceiptImg(false);
+                    }
+                  }}
+                  className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  {copiedLastReceiptImg ? (
+                    <Check className="w-3.5 h-3.5 text-[var(--status-ok)]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  )}
+                  {copyingLastReceiptImg ? 'Copiando...' : 'Copiar imagen'}
+                </button>
                 <button
                   type="button"
                   onClick={() => onPrintCustomerReceipt(lastReceipt)}

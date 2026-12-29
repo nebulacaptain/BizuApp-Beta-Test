@@ -16,9 +16,9 @@ const FORCE = process.argv.includes('--force');
 function readVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(DESKTOP_DIR, 'package.json'), 'utf8'));
-    return String(pkg.version || '1.0.3');
+    return String(pkg.version || '1.0.0');
   } catch {
-    return '1.0.3';
+    return '1.0.0';
   }
 }
 

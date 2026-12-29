@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   FileSpreadsheet,
   Lock,
@@ -25,6 +27,10 @@ import {
 } from '../utils/calculations';
 import { exportCutDatasetsToExcel } from '../utils/excelExport';
 import type { TicketCustomization } from '../utils/appPreferences';
+import {
+  copyThermalTicketImageToClipboard,
+  renderClosingThermalTicketPng,
+} from '../utils/thermalTicketCanvas';
 import { CutHistoryCalendarPicker } from './CutHistoryCalendarPicker';
 import { buildPlainTextTicket, ThermalTicket } from './ThermalTicket';
 
@@ -80,11 +86,17 @@ export function ClosingAndTicketView({
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [closing, setClosing] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [copyingImage, setCopyingImage] = useState(false);
+  const [copyImageNotice, setCopyImageNotice] = useState<{
+    kind: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setObservations(cut.observations);
     setValidatorName(cut.shift2Manager || cut.shift1Manager || defaultValidatorName);
     setConfirmingClose(false);
+    setCopyImageNotice(null);
   }, [cut.id, cut.observations, cut.shift1Manager, cut.shift2Manager, defaultValidatorName]);
 
   async function handleSaveObs() {
@@ -153,6 +165,45 @@ export function ClosingAndTicketView({
       periodTitle: `Corte Diario · ${cut.date}`,
       fileSlug: `Diario-${cut.date}`,
     });
+  }
+
+  async function handleCopyTicketImage() {
+    setCopyingImage(true);
+    setCopyImageNotice(null);
+    try {
+      const rendered = await renderClosingThermalTicketPng({
+        cut,
+        summary,
+        expenses,
+        movements,
+        width: ticketWidth,
+        includeExpensesDetail: includeExpensesOnTicket,
+        config: ticketConfig,
+      });
+      const safeBranch = cut.branchName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const res = await copyThermalTicketImageToClipboard(
+        rendered.blob,
+        `Ticket_Cierre_${safeBranch}_${cut.date}.png`,
+      );
+      if (res.status === 'copied') {
+        setCopyImageNotice({
+          kind: 'ok',
+          text: 'Imagen del ticket copiada al portapapeles. Pégala con Ctrl+V para enviarla.',
+        });
+      } else {
+        setCopyImageNotice({
+          kind: 'warn',
+          text: 'Tu navegador bloqueó el portapapeles de imágenes; se descargó el PNG del ticket.',
+        });
+      }
+    } catch {
+      setCopyImageNotice({
+        kind: 'warn',
+        text: 'No se pudo generar la imagen del ticket.',
+      });
+    } finally {
+      setCopyingImage(false);
+    }
   }
 
   return (
@@ -445,6 +496,32 @@ export function ClosingAndTicketView({
               <Printer className="w-4 h-4" />
               {isClosed ? `Reimprimir Ticket (${ticketWidth})` : `Imprimir Ticket (${ticketWidth})`}
             </button>
+
+            <button
+              type="button"
+              disabled={copyingImage}
+              onClick={() => void handleCopyTicketImage()}
+              className="bizu-btn-secondary w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+            >
+              {copyImageNotice?.kind === 'ok' ? (
+                <Check className="w-3.5 h-3.5 text-[var(--status-ok)]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              )}
+              {copyingImage ? 'Generando imagen...' : 'Copiar imagen del ticket'}
+            </button>
+
+            {copyImageNotice && (
+              <div
+                className={`px-3 py-2 rounded-lg text-[11px] border ${
+                  copyImageNotice.kind === 'ok'
+                    ? 'bg-[var(--status-ok-bg)] border-[var(--status-ok-border)] text-[var(--status-ok)]'
+                    : 'bg-[var(--status-warn-bg)] border-[var(--status-warn-border)] text-[var(--status-warn)]'
+                }`}
+              >
+                {copyImageNotice.text}
+              </div>
+            )}
 
             {onOpenNotebook && (
               <button

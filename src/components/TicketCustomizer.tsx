@@ -4,6 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   Check,
+  Copy,
   ImagePlus,
   LayoutList,
   Printer,
@@ -31,6 +32,11 @@ import {
 } from '../utils/appPreferences';
 import { getTodayIsoDate } from '../utils/calculations';
 import { compressTicketLogo } from '../utils/media';
+import {
+  copyThermalTicketImageToClipboard,
+  renderClosingThermalTicketPng,
+  renderCustomerSaleTicketPng,
+} from '../utils/thermalTicketCanvas';
 import { CustomerSaleTicket, type CustomerReceiptData } from './CustomerSaleTicket';
 import { ThermalTicket } from './ThermalTicket';
 
@@ -117,6 +123,11 @@ export function TicketCustomizer({
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [copyingPreviewImage, setCopyingPreviewImage] = useState(false);
+  const [copyPreviewNotice, setCopyPreviewNotice] = useState<{
+    kind: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
 
   function updateField<K extends keyof TicketCustomization>(
     key: K,
@@ -1294,15 +1305,86 @@ export function TicketCustomizer({
               <span className="text-[11px] text-[var(--text-muted)]">
                 Vista previa en vivo · Rollo {ticketWidth}
               </span>
-              <button
-                type="button"
-                onClick={() => onPrintSampleReceipt(sampleCustomerReceipt)}
-                className="bizu-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Imprimir prueba
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={copyingPreviewImage}
+                  onClick={async () => {
+                    setCopyingPreviewImage(true);
+                    setCopyPreviewNotice(null);
+                    try {
+                      const rendered =
+                        previewMode === 'cliente'
+                          ? await renderCustomerSaleTicketPng({
+                              receipt: sampleCustomerReceipt,
+                              width: ticketWidth,
+                              config,
+                            })
+                          : await renderClosingThermalTicketPng({
+                              cut: sampleCut,
+                              summary: sampleSummary,
+                              expenses: sampleExpenses,
+                              movements: sampleMovements,
+                              width: ticketWidth,
+                              includeExpensesDetail: includeExpensesOnTicket,
+                              config,
+                            });
+                      const res = await copyThermalTicketImageToClipboard(
+                        rendered.blob,
+                        previewMode === 'cliente'
+                          ? `Ticket_Cliente_${ticketWidth}.png`
+                          : `Ticket_Corte_${ticketWidth}.png`,
+                      );
+                      setCopyPreviewNotice(
+                        res.status === 'copied'
+                          ? {
+                              kind: 'ok',
+                              text: 'Imagen copiada al portapapeles. Pégala con Ctrl+V para enviarla.',
+                            }
+                          : {
+                              kind: 'warn',
+                              text: 'Se descargó la imagen PNG del ticket (portapapeles bloqueado).',
+                            },
+                      );
+                    } catch {
+                      setCopyPreviewNotice({
+                        kind: 'warn',
+                        text: 'No se pudo generar la imagen del ticket.',
+                      });
+                    } finally {
+                      setCopyingPreviewImage(false);
+                    }
+                  }}
+                  className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  {copyPreviewNotice?.kind === 'ok' ? (
+                    <Check className="w-3.5 h-3.5 text-[var(--status-ok)]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  )}
+                  {copyingPreviewImage ? 'Copiando...' : 'Copiar imagen'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPrintSampleReceipt(sampleCustomerReceipt)}
+                  className="bizu-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Imprimir prueba
+                </button>
+              </div>
             </div>
+            {copyPreviewNotice && (
+              <div
+                className={`px-3 py-2 rounded-lg text-[11px] border ${
+                  copyPreviewNotice.kind === 'ok'
+                    ? 'bg-[var(--status-ok-bg)] border-[var(--status-ok-border)] text-[var(--status-ok)]'
+                    : 'bg-[var(--status-warn-bg)] border-[var(--status-warn-border)] text-[var(--status-warn)]'
+                }`}
+              >
+                {copyPreviewNotice.text}
+              </div>
+            )}
           </div>
         </div>
       </div>

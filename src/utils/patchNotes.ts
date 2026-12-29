@@ -40,78 +40,41 @@ export function getNextPatchVersion(currentVersion: string): string {
 
 export const PATCH_NOTES: PatchNoteRelease[] = [
   {
-    version: '1.0.3',
+    version: '1.0.0',
     date: '2026-12-28',
-    title: 'Reinicio de auditoría antifraude para dueño y administrador',
+    title: 'Lanzamiento oficial consolidado v1.0.0',
     changes: [
       {
         kind: 'added',
-        text: 'Botón "Reiniciar auditoría" en Estadísticas → Auditoría / Antifraude (exclusivo para Dueño o Administrador con confirmación de PIN).',
+        text: 'POS completo multi-sucursal (Web, Windows y Android) con comandas, turnos, cierre de caja, tickets térmicos 58/80mm, Modo Notebook, inventario con Kardex y operación offline.',
       },
       {
         kind: 'added',
-        text: 'Opciones separadas para limpiar solo la lista de la sucursal actual o reiniciar toda la base de datos de auditoría.',
+        text: 'Botón "Copiar imagen" en el preview de tickets térmicos (Cierre, Diseño de Tickets y POS) para pegar y enviar el ticket por WhatsApp, correo u otros medios.',
       },
-    ],
-  },
-  {
-    version: '1.0.2',
-    date: '2026-12-28',
-    title: 'Actualización directa en Windows sin abrir GitHub',
-    changes: [
-      {
-        kind: 'added',
-        text: 'Descarga directa del instalador dentro del programa en Windows con barra de progreso en vivo y botón para cancelar.',
-      },
-      {
-        kind: 'improved',
-        text: 'Al terminar la descarga, la app verifica el instalador, se cierra automáticamente y abre el asistente de actualización sin abrir el navegador.',
-      },
-    ],
-  },
-  {
-    version: '1.0.1',
-    date: '2026-12-27',
-    title: 'Ticket de salidas, calendario de historial y restock masivo',
-    changes: [
       {
         kind: 'changed',
-        text: 'Ticket de cierre: "Detalle de compras" ahora es "Detalle de salidas" e incluye compras, retiros y depósitos.',
+        text: 'Ticket de cierre con "Detalle de salidas" limpio (compras, retiros y depósitos) mostrando únicamente concepto y precio total, sin clave GTO ni fecha.',
       },
       {
         kind: 'added',
-        text: 'Historial con ícono de calendario en Cierre y Modo Notebook para consultar y reimprimir resúmenes de días anteriores.',
+        text: 'Historial con ícono de calendario en Cierre y Modo Notebook para consultar o reimprimir resúmenes de días anteriores.',
       },
       {
         kind: 'added',
-        text: 'Botón "Restockear todo a 100" en Inventario y Proveedores para llevar todo el inventario con menos de 100 unidades a 100 de una sola vez.',
-      },
-      {
-        kind: 'removed',
-        text: 'Se eliminó el aviso y contador de stock bajo de la pantalla de inicio.',
+        text: 'Botón "Restockear todo a 100" en Inventario y Proveedores, y pantalla de inicio más limpia sin avisos de stock bajo.',
       },
       {
         kind: 'added',
-        text: 'Nueva pestaña "Notas del parche" en Configuración con control de versiones (1.0.1 a 1.0.15 y salto a 1.1.0).',
-      },
-    ],
-  },
-  {
-    version: '1.0.0',
-    date: '2026-12-26',
-    title: 'Lanzamiento base multiplataforma',
-    changes: [
-      {
-        kind: 'added',
-        text: 'POS, comandas, turnos, cierre de caja, tickets térmicos 58/80mm, Modo Notebook e inventario con Kardex.',
+        text: 'Actualización directa dentro de la app de Windows con barra de progreso, verificación del instalador y botón para cancelar sin abrir el navegador.',
       },
       {
         kind: 'added',
-        text: 'Multi-sucursal con PIN por tienda, base de datos editable por categoría y sincronización Web, Windows y Android.',
+        text: 'Reinicio de auditoría antifraude (lista de sucursal o base completa) para dueño y administrador con confirmación por PIN.',
       },
       {
         kind: 'improved',
-        text: 'Auditoría de reglas Firestore, permisos por rol y cola offline para operación prolongada.',
+        text: 'Control total del POS para el dueño verificado de cada cuenta (reapertura y eliminación de sus propias jornadas cerradas, reembolsos y limpieza) con aislamiento total entre cuentas.',
       },
     ],
   },

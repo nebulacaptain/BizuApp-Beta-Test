@@ -7,7 +7,7 @@ rules_version = '2';
 // securitySettings, and dailyCuts/{cutId}/{orders,expenses,receipts,cashMovements}.
 // Access Matrix:
 // - Verified owner (request.auth.token.email_verified == true && ownerId == request.auth.uid):
-//   CRUD strictly scoped to own docs; cannot reopen/delete closed dailyCuts or mutate stamped cfdiInvoices.
+//   Full POS CRUD strictly scoped to own docs (including reopening own closed dailyCuts); stamped cfdiInvoices remain fiscally immutable.
 // - Single bootstrapped admin (verified hypnofloyd@gmail.com): full administrative recovery access.
 // - /admins: locked deny-all (single bootstrapped admin email used instead).
 // - /auditLogs: update denied (no tampering); delete restricted to verified account owner or admin.
@@ -1355,7 +1355,8 @@ service cloud.firestore {
         && ownsOptionalDoc('suppliers', incoming().supplierId)
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isAdmin() && isValidId(movementId);
+      allow delete: if (isVerifiedUser() && isValidId(movementId) && existing().ownerId == request.auth.uid)
+        || (isAdmin() && isValidId(movementId));
     }
 
     match /prepTickets/{ticketId} {
@@ -1573,7 +1574,8 @@ service cloud.firestore {
         && ownsOptionalDoc('customers', incoming().customerId)
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isAdmin() && isValidId(refundId);
+      allow delete: if (isVerifiedUser() && isValidId(refundId) && existing().ownerId == request.auth.uid)
+        || (isAdmin() && isValidId(refundId));
     }
 
     match /attendanceLogs/{logId} {
@@ -1753,9 +1755,9 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Admin Reopen Closed Cut (non-admins cannot reopen terminal cuts)
+          // Action: Owner or Admin Reopen Closed Cut (strictly scoped to own cut or admin)
           (
-            isAdmin()
+            (existing().ownerId == request.auth.uid || isAdmin())
             && existing().status == 'cerrado'
             && incoming().status == 'abierto'
             && incoming().closedBy == ''

@@ -1152,7 +1152,7 @@ test('Windows NSIS traditional wizard config, build assets, local-first Electron
   );
 });
 
-test('buildPlainTextTicket displays expense concept before GTO folio code', () => {
+test('buildPlainTextTicket displays only concept and total amount in DETALLE DE SALIDAS (no GTO code or time)', () => {
   const expenses: ExpenseRecord[] = [
     {
       id: 'exp-1',
@@ -1174,11 +1174,10 @@ test('buildPlainTextTicket displays expense concept before GTO folio code', () =
   ];
   const day = computeDaySummary(mockCut, [], expenses, []);
   const txt = buildPlainTextTicket(mockCut, day, expenses, true);
-  const conceptIdx = txt.indexOf('Leche deslactosada 12L');
-  const folioIdx = txt.indexOf('GTO-20261226-001');
-  assert.ok(conceptIdx > 0, 'Expected expense concept in plain-text ticket');
-  assert.ok(folioIdx > 0, 'Expected GTO folio in plain-text ticket');
-  assert.ok(conceptIdx < folioIdx, 'Expense concept must appear before GTO folio code');
+  assert.ok(txt.includes('Leche deslactosada 12L'), 'Expected expense concept in plain-text ticket');
+  assert.ok(txt.includes('$285.50'), 'Expected total amount in plain-text ticket');
+  assert.ok(!txt.includes('GTO-20261226-001'), 'GTO folio code must not appear in DETALLE DE SALIDAS');
+  assert.ok(!txt.includes('10:30'), 'Timestamp must not appear in DETALLE DE SALIDAS');
 });
 
 test('mergeLiveCutDataset immediately updates entries and exits across summary datasets', () => {
@@ -1252,8 +1251,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is bumped to 1.0.3 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.3');
+test('version is reset to consolidated 1.0.0 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.0');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1268,10 +1267,10 @@ test('version is bumped to 1.0.3 and GitHub-linked update comparison & release p
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.3');
-  assert.equal(desktopPkg.version, '1.0.3');
-  assert.equal(androidPkg.version, '1.0.3');
-  assert.equal(versionManifest.version, '1.0.3');
+  assert.equal(rootPkg.version, '1.0.0');
+  assert.equal(desktopPkg.version, '1.0.0');
+  assert.equal(androidPkg.version, '1.0.0');
+  assert.equal(versionManifest.version, '1.0.0');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
   assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
@@ -1741,10 +1740,8 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
   assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
 
-  assert.equal(PATCH_NOTES[0].version, '1.0.3');
-  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.2'));
-  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.1'));
-  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
+  assert.equal(PATCH_NOTES.length, 1, 'All patch notes should be encapsulated into consolidated v1.0.0');
+  assert.equal(PATCH_NOTES[0].version, '1.0.0');
 
   const settingsSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
@@ -1831,6 +1828,96 @@ test('v1.0.3 allows only owner/admin to reset antifraud audit list or full audit
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.ok(appSrc.includes('canResetAuditLogs={Boolean(isAdmin || activeOperatorSession?.type === \'owner\')}'));
   assert.ok(appSrc.includes('bizuService.clearAuditLogs'));
+});
+
+test('v1.0.4 grants every verified account owner full control over their own POS data with strict tenant isolation', () => {
+  const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+
+  const cutsMatchIdx = rulesSrc.indexOf('match /dailyCuts/{cutId}');
+  assert.ok(cutsMatchIdx > 0);
+  const cutsReopenBlock = rulesSrc.slice(cutsMatchIdx, cutsMatchIdx + 2400);
+  assert.ok(
+    cutsReopenBlock.includes('(existing().ownerId == request.auth.uid || isAdmin())'),
+    'dailyCuts reopen rule must permit verified account owners to reopen their own closed cuts',
+  );
+  assert.ok(
+    cutsReopenBlock.includes(
+      "incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedBy', 'closedAt', 'updatedAt'])",
+    ),
+    'dailyCuts reopen rule must preserve strict field allowlist',
+  );
+
+  const refundsIdx = rulesSrc.indexOf('match /refunds/{refundId}');
+  assert.ok(refundsIdx > 0);
+  const refundsBlock = rulesSrc.slice(refundsIdx, refundsIdx + 1400);
+  assert.ok(
+    refundsBlock.includes(
+      'allow delete: if (isVerifiedUser() && isValidId(refundId) && existing().ownerId == request.auth.uid)',
+    ),
+  );
+
+  const invMovIdx = rulesSrc.indexOf('match /inventoryMovements/{movementId}');
+  assert.ok(invMovIdx > 0);
+  const invMovBlock = rulesSrc.slice(invMovIdx, invMovIdx + 1500);
+  assert.ok(
+    invMovBlock.includes(
+      'allow delete: if (isVerifiedUser() && isValidId(movementId) && existing().ownerId == request.auth.uid)',
+    ),
+  );
+
+  const bizuSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/services/bizuService.ts'), 'utf8');
+  const delCutIdx = bizuSrc.indexOf('export async function deleteDailyCutWithSubcollections');
+  assert.ok(delCutIdx > 0);
+  const delCutSnippet = bizuSrc.slice(delCutIdx, delCutIdx + 450);
+  assert.ok(
+    delCutSnippet.includes("cutData.status === 'cerrado'") &&
+      delCutSnippet.includes('await reopenDailyCut(cutId)'),
+  );
+
+  const settingsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
+    'utf8',
+  );
+  assert.ok(settingsSrc.includes("{isAdmin || activeOperatorSession?.type === 'owner' ? ("));
+  assert.ok(settingsSrc.includes('{isAdmin && ('));
+});
+
+test('consolidated v1.0.0 simplifies DETALLE DE SALIDAS (no GTO/time) and wires copy-as-image on thermal ticket previews', () => {
+  const thermalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ThermalTicket.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    !thermalSrc.includes('{item.code}'),
+    'ThermalTicket DETALLE DE SALIDAS must not render GTO/RET/DEP code',
+  );
+  assert.ok(
+    !thermalSrc.includes('{item.time}'),
+    'ThermalTicket DETALLE DE SALIDAS must not render time/date',
+  );
+
+  const closingSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ClosingAndTicketView.tsx'),
+    'utf8',
+  );
+  assert.ok(closingSrc.includes('renderClosingThermalTicketPng'));
+  assert.ok(closingSrc.includes('copyThermalTicketImageToClipboard'));
+  assert.ok(closingSrc.includes('Copiar imagen del ticket'));
+
+  const customizerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TicketCustomizer.tsx'),
+    'utf8',
+  );
+  assert.ok(customizerSrc.includes('renderCustomerSaleTicketPng'));
+  assert.ok(customizerSrc.includes('renderClosingThermalTicketPng'));
+  assert.ok(customizerSrc.includes('Copiar imagen'));
+
+  const posSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'),
+    'utf8',
+  );
+  assert.ok(posSrc.includes('renderCustomerSaleTicketPng'));
+  assert.ok(posSrc.includes('copyThermalTicketImageToClipboard'));
 });
 
 

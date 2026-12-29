@@ -283,19 +283,14 @@ export function ThermalTicket({
       {/* Turno 2 (se omite si no tiene conceptos registrados) */}
       <ShiftTicketBlock shift={summary.shift2} divider={divider} />
 
-      {/* Detalle de Salidas opcional (compras, retiros y depósitos) */}
+      {/* Detalle de Salidas opcional (solo concepto y precio total) */}
       {includeExpensesDetail && outflowItems.length > 0 && (
-        <div className={`py-1.5 ${divider} space-y-1`}>
+        <div className={`py-1.5 ${divider} space-y-0.5`}>
           <div className="font-bold">DETALLE DE SALIDAS ({outflowItems.length})</div>
           {outflowItems.map((item) => (
-            <div key={item.id} className="space-y-0">
-              <div className="flex justify-between gap-1">
-                <span className="truncate font-semibold">{item.concept}</span>
-                <span className="shrink-0">{formatCurrency(item.amount)}</span>
-              </div>
-              <div className="truncate opacity-80">
-                {item.kindLabel} · {item.code} · T{item.shift} · {item.time}
-              </div>
+            <div key={item.id} className="flex justify-between gap-2">
+              <span className="truncate">{item.concept}</span>
+              <span className="shrink-0 tabular-nums">{formatCurrency(item.amount)}</span>
             </div>
           ))}
         </div>
@@ -509,7 +504,6 @@ export function buildPlainTextTicket(
           ? `${conceptLabel.slice(0, Math.max(1, maxConceptWidth - 1))}…`
           : conceptLabel;
       out.push(row(shortConcept, amtStr));
-      out.push(`  ${item.kindLabel} · ${item.code} · T${item.shift} ${item.time}`);
     }
     out.push(line);
   }

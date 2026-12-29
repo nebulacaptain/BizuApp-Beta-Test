@@ -3227,7 +3227,7 @@ export function SettingsView({
             </div>
 
             <div className="xl:col-span-7 space-y-6">
-            {isAdmin ? (
+            {isAdmin || activeOperatorSession?.type === 'owner' ? (
               <section className="bizu-card rounded-2xl p-6 space-y-4">
                 <div className="flex items-start gap-3 pb-3 border-b border-[var(--border-subtle)]">
                   <Database className="w-5 h-5 text-[var(--status-danger)] mt-0.5 shrink-0" />
@@ -3304,6 +3304,7 @@ export function SettingsView({
                   </div>
                 )}
 
+                {isAdmin && (
                 <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -3364,6 +3365,7 @@ export function SettingsView({
                     </div>
                   )}
                 </div>
+                )}
               </section>
             ) : (
               <section className="bizu-card rounded-2xl p-6 space-y-2">

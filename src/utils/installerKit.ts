@@ -35,7 +35,7 @@ function buildKitArtifacts(options: InstallerKitOptions) {
   const businessTitle = options.businessName?.trim() || 'POS & Data';
   const branchLabel = options.branchName || businessTitle;
   const accountLabel = options.accountEmail || 'Tu cuenta de POS & Data';
-  const ver = CURRENT_APP_VERSION || '1.0.3';
+  const ver = CURRENT_APP_VERSION || '1.0.0';
 
   const defaultTxt =
     options.initialTxtContent ||
