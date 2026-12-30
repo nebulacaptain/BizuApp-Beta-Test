@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownCircle,
+  ArrowRight,
   ArrowUpCircle,
   Calculator,
   CheckCircle2,
+  Flag,
   Plus,
+  Printer,
   Save,
   Trash2,
 } from 'lucide-react';
@@ -30,6 +33,7 @@ interface Props {
   summary: DaySummary;
   movements: CashMovementRecord[];
   activeShift: ShiftId;
+  defaultValidatorName?: string;
   onActiveShiftChange: (shift: ShiftId) => void;
   onUpdateCashValues: (
     values: Partial<
@@ -44,6 +48,13 @@ interface Props {
       >
     >,
   ) => Promise<void>;
+  onRecordShift1Checkpoint?: (params: {
+    shift1ActualCash: number;
+    checkpointBy: string;
+    transferToShift2Opening: boolean;
+    printPartialTicket: boolean;
+  }) => Promise<void>;
+  onPrintShift1Checkpoint?: () => void;
   onAddMovement: (params: {
     shift: ShiftId;
     type: CashMovementType;
@@ -62,8 +73,11 @@ export function ShiftCutView({
   summary,
   movements,
   activeShift,
+  defaultValidatorName = '',
   onActiveShiftChange,
   onUpdateCashValues,
+  onRecordShift1Checkpoint,
+  onPrintShift1Checkpoint,
   onAddMovement,
   onDeleteMovement,
 }: Props) {
@@ -79,6 +93,14 @@ export function ShiftCutView({
   const [savingActual, setSavingActual] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
+  const [checkpointBy, setCheckpointBy] = useState(
+    cut.shift1CheckpointBy || cut.shift1Manager || defaultValidatorName || '',
+  );
+  const [transferCashToShift2, setTransferCashToShift2] = useState(false);
+  const [printOnCheckpoint, setPrintOnCheckpoint] = useState(true);
+  const [savingCheckpoint, setSavingCheckpoint] = useState(false);
+  const [checkpointError, setCheckpointError] = useState<string | null>(null);
+
   const [movType, setMovType] = useState<CashMovementType>('entrada');
   const [movConcept, setMovConcept] = useState('');
   const [movAmount, setMovAmount] = useState('');
@@ -91,10 +113,21 @@ export function ShiftCutView({
   useEffect(() => {
     setOpeningInput(String(shiftSummary.openingFund));
     setActualInput(shiftSummary.counted ? String(shiftSummary.actualCash) : '');
+    setCheckpointBy(cut.shift1CheckpointBy || cut.shift1Manager || defaultValidatorName || '');
+    setCheckpointError(null);
     setSavedFeedback(null);
     setShowCounter(false);
     setDenomCounts({});
-  }, [activeShift, cut.id, shiftSummary.openingFund, shiftSummary.actualCash, shiftSummary.counted]);
+  }, [
+    activeShift,
+    cut.id,
+    cut.shift1CheckpointBy,
+    cut.shift1Manager,
+    defaultValidatorName,
+    shiftSummary.openingFund,
+    shiftSummary.actualCash,
+    shiftSummary.counted,
+  ]);
 
   const counterTotal = roundMoney(
     DENOMINATIONS.reduce((acc, d) => {
@@ -141,6 +174,40 @@ export function ShiftCutView({
       setSavedFeedback('Caja final real registrada');
     } finally {
       setSavingActual(false);
+    }
+  }
+
+  async function handleShift1Checkpoint() {
+    if (isClosed || activeShift !== '1' || !onRecordShift1Checkpoint) return;
+    setCheckpointError(null);
+    const parsedRaw =
+      actualInput.trim() !== ''
+        ? parseFloat(actualInput.replace(',', '.'))
+        : summary.shift1.counted
+          ? summary.shift1.actualCash
+          : NaN;
+    if (!Number.isFinite(parsedRaw) || parsedRaw < 0) {
+      setCheckpointError('Captura primero el efectivo real contado del Turno 1.');
+      return;
+    }
+    const clamped = Math.max(0, Math.min(LIMITS.MAX_FUND, roundMoney(parsedRaw)));
+    setSavingCheckpoint(true);
+    try {
+      await onRecordShift1Checkpoint({
+        shift1ActualCash: clamped,
+        checkpointBy:
+          checkpointBy.trim() || cut.shift1Manager || defaultValidatorName || 'Responsable Turno 1',
+        transferToShift2Opening: transferCashToShift2,
+        printPartialTicket: printOnCheckpoint,
+      });
+      setActualInput(String(clamped));
+      setSavedFeedback('Checkpoint Turno 1 registrado · Jornada abierta en Turno 2');
+    } catch (err) {
+      setCheckpointError(
+        err instanceof Error ? err.message : 'No se pudo registrar el checkpoint del Turno 1.',
+      );
+    } finally {
+      setSavingCheckpoint(false);
     }
   }
 
@@ -692,11 +759,110 @@ export function ShiftCutView({
                 </p>
               </div>
             </div>
+
+            {/* Checkpoint de Turno 1: Corte parcial sin cerrar la jornada del día */}
+            {activeShift === '1' && !isClosed && onRecordShift1Checkpoint && (
+              <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <Flag className="w-4 h-4 mt-0.5 shrink-0 text-[var(--accent-primary)]" />
+                    <div>
+                      <p className="text-xs font-bold text-[var(--text-primary)]">
+                        Checkpoint Turno 1 (Cambio de Turno)
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Guarda tu arqueo de Turno 1, imprime la copia parcial y pasa automáticamente a Turno 2 sin cerrar ni bloquear la jornada.
+                      </p>
+                    </div>
+                  </div>
+                  {cut.shift1CheckpointAt && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--status-ok-bg)] text-[var(--status-ok)] border border-[var(--status-ok-border)]">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Registrado · {cut.shift1CheckpointAt}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="t1-checkpoint-by"
+                      className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1"
+                    >
+                      Responsable que entrega Turno 1
+                    </label>
+                    <input
+                      id="t1-checkpoint-by"
+                      type="text"
+                      maxLength={LIMITS.NAME_MAX}
+                      value={checkpointBy}
+                      onChange={(e) => setCheckpointBy(e.target.value)}
+                      placeholder="Nombre del cajero / encargado"
+                      className="bizu-input w-full px-3 py-2 text-xs rounded-lg"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={printOnCheckpoint}
+                        onChange={(e) => setPrintOnCheckpoint(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-[var(--accent-primary)] cursor-pointer"
+                      />
+                      <span>Imprimir copia de Ticket Parcial T1</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={transferCashToShift2}
+                        onChange={(e) => setTransferCashToShift2(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-[var(--accent-primary)] cursor-pointer"
+                      />
+                      <span>Pasar efectivo contado como fondo inicial T2</span>
+                    </label>
+                  </div>
+                </div>
+
+                {checkpointError && (
+                  <p className="text-xs font-medium text-[var(--status-danger)]">{checkpointError}</p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={savingCheckpoint}
+                    onClick={() => void handleShift1Checkpoint()}
+                    className="bizu-btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>
+                      {savingCheckpoint
+                        ? 'Registrando checkpoint...'
+                        : cut.shift1CheckpointAt
+                          ? 'Actualizar Checkpoint T1 y Pasar a Turno 2'
+                          : 'Registrar Checkpoint T1 y Pasar a Turno 2'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  {onPrintShift1Checkpoint && (
+                    <button
+                      type="button"
+                      onClick={onPrintShift1Checkpoint}
+                      className="bizu-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                      <span>Imprimir Parcial T1</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </div>
 
-      {/* Consolidado directo de ambos turnos sin filas redundantes */}
+      {/* Consolidado directo de ambos turnos con desglose por tipo de pago */}
       <section className="bizu-card rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
@@ -735,22 +901,99 @@ export function ShiftCutView({
                 </td>
               </tr>
               <tr>
-                <td className="py-2.5 px-5 text-[var(--text-secondary)]">
-                  Efectivo / Otros métodos
+                <td className="py-2.5 px-5 pl-8 text-[var(--text-secondary)]">
+                  Ventas en Efectivo
                 </td>
                 <td className="py-2.5 px-5 text-right font-mono-num text-xs">
-                  {formatCurrency(summary.shift1.cashSales)} /{' '}
-                  {formatCurrency(summary.shift1.totalSales - summary.shift1.cashSales)}
+                  {hasAmount(summary.shift1.cashSales)
+                    ? formatCurrency(summary.shift1.cashSales)
+                    : '—'}
                 </td>
                 <td className="py-2.5 px-5 text-right font-mono-num text-xs">
-                  {formatCurrency(summary.shift2.cashSales)} /{' '}
-                  {formatCurrency(summary.shift2.totalSales - summary.shift2.cashSales)}
+                  {hasAmount(summary.shift2.cashSales)
+                    ? formatCurrency(summary.shift2.cashSales)
+                    : '—'}
                 </td>
                 <td className="py-2.5 px-5 text-right font-mono-num text-xs font-semibold">
-                  {formatCurrency(summary.totalCashSales)} /{' '}
-                  {formatCurrency(summary.totalSales - summary.totalCashSales)}
+                  {formatCurrency(summary.totalCashSales)}
                 </td>
               </tr>
+              <tr>
+                <td className="py-2.5 px-5 pl-8 text-[var(--text-secondary)]">
+                  Ventas con Tarjeta
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                  {hasAmount(summary.shift1.cardSales)
+                    ? formatCurrency(summary.shift1.cardSales)
+                    : '—'}
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                  {hasAmount(summary.shift2.cardSales)
+                    ? formatCurrency(summary.shift2.cardSales)
+                    : '—'}
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs font-semibold">
+                  {formatCurrency(summary.totalCardSales)}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-2.5 px-5 pl-8 text-[var(--text-secondary)]">
+                  Ventas por Transferencia
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                  {hasAmount(summary.shift1.transferSales)
+                    ? formatCurrency(summary.shift1.transferSales)
+                    : '—'}
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                  {hasAmount(summary.shift2.transferSales)
+                    ? formatCurrency(summary.shift2.transferSales)
+                    : '—'}
+                </td>
+                <td className="py-2.5 px-5 text-right font-mono-num text-xs font-semibold">
+                  {formatCurrency(summary.totalTransferSales)}
+                </td>
+              </tr>
+              {hasAmount(summary.totalCouponSales) && (
+                <tr>
+                  <td className="py-2.5 px-5 pl-8 text-[var(--text-secondary)]">
+                    Ventas con Cupón / Vale
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                    {hasAmount(summary.shift1.couponSales)
+                      ? formatCurrency(summary.shift1.couponSales)
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                    {hasAmount(summary.shift2.couponSales)
+                      ? formatCurrency(summary.shift2.couponSales)
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs font-semibold">
+                    {formatCurrency(summary.totalCouponSales)}
+                  </td>
+                </tr>
+              )}
+              {hasAmount(summary.totalOtherSales) && (
+                <tr>
+                  <td className="py-2.5 px-5 pl-8 text-[var(--text-secondary)]">
+                    Otros métodos de pago
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                    {hasAmount(summary.shift1.otherSales)
+                      ? formatCurrency(summary.shift1.otherSales)
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs">
+                    {hasAmount(summary.shift2.otherSales)
+                      ? formatCurrency(summary.shift2.otherSales)
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 px-5 text-right font-mono-num text-xs font-semibold">
+                    {formatCurrency(summary.totalOtherSales)}
+                  </td>
+                </tr>
+              )}
               <tr>
                 <td className="py-2.5 px-5 text-[var(--text-secondary)]">
                   Salidas de caja (gastos y retiros)

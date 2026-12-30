@@ -981,25 +981,45 @@
 
   .print-only-ticket {
     display: block !important;
-    position: static !important;
-    margin: 0 auto !important;
-    padding: 4mm 3mm !important;
+    position: relative !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    margin-left: var(--ticket-print-offset-x, 0mm) !important;
+    padding: 2.5mm 1.5mm !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
     background: #FFFFFF !important;
     color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
-    font-family: 'IBM Plex Mono', 'Courier New', monospace !important;
+    font-family: 'IBM Plex Mono', 'Consolas', 'Courier New', monospace !important;
+    font-weight: 600 !important;
+    -webkit-font-smoothing: none !important;
+    text-rendering: geometricPrecision !important;
+  }
+
+  .print-only-ticket,
+  .print-only-ticket * {
+    box-sizing: border-box !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+    text-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-only-ticket,
+  .print-only-ticket *:not([data-ticket-logo]) {
+    opacity: 1 !important;
   }
 
   .print-only-ticket.ticket-80mm {
-    width: 76mm !important;
-    font-size: 11px !important;
-    line-height: 1.35 !important;
+    width: var(--ticket-print-width-80, 70mm) !important;
+    max-width: var(--ticket-print-width-80, 70mm) !important;
   }
 
   .print-only-ticket.ticket-58mm {
-    width: 54mm !important;
-    font-size: 9.5px !important;
-    line-height: 1.3 !important;
+    width: var(--ticket-print-width-58, 48mm) !important;
+    max-width: var(--ticket-print-width-58, 48mm) !important;
   }
 }

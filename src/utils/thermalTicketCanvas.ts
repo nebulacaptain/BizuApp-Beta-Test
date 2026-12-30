@@ -20,7 +20,6 @@ import {
 } from './calculations';
 import { buildTicketOutflowItems } from '../components/ThermalTicket';
 import type { CustomerReceiptData } from '../components/CustomerSaleTicket';
-import { buildSelfInvoicePortalUrl } from '../services/pacService';
 
 export interface RenderedTicketImage {
   blob: Blob;
@@ -61,16 +60,16 @@ function getMetrics(width: TicketWidth, size: TicketFontSize) {
   const baseFont =
     size === 'compact'
       ? is58
-        ? 9.5
-        : 10.5
+        ? 10.5
+        : 11.5
       : size === 'large'
         ? is58
-          ? 11.5
-          : 12.5
+          ? 12.5
+          : 13.5
         : is58
-          ? 10.5
-          : 11.5;
-  const smallFont = Math.max(8.5, baseFont - 1);
+          ? 11.5
+          : 12.5;
+  const smallFont = Math.max(10, baseFont - 0.5);
   const titleFont = baseFont + 2.5;
   const totalFont = baseFont + 1.5;
   const lineH = Math.round(baseFont * 1.42);
@@ -126,6 +125,8 @@ type DrawOp =
       height: number;
       align: 'left' | 'center' | 'right';
       grayscale?: boolean;
+      opacity?: number;
+      maxWidthRatio?: number;
     }
   | {
       kind: 'signature';
@@ -206,11 +207,20 @@ function makeFont(size: number, bold = false, italic = false): string {
   return `${style}${weight}${size}px ${MONO_FONT}`;
 }
 
+interface FreeLogoLayer {
+  img: HTMLImageElement;
+  height: number;
+  opacity: number;
+  xPercent: number;
+  yPercent: number;
+}
+
 function renderOpsToPng(
   ops: DrawOp[],
   paperW: number,
   padX: number,
   padY: number,
+  backgroundLogo?: FreeLogoLayer | null,
 ): Promise<RenderedTicketImage> {
   const contentW = paperW - padX * 2;
   const dpr = 2;
@@ -244,7 +254,14 @@ function renderOpsToPng(
         break;
       }
       case 'image': {
-        totalH += op.height + 8;
+        const maxW = contentW * (op.maxWidthRatio ?? 0.94);
+        const ratio = op.img.naturalWidth > 0 ? op.img.naturalWidth / op.img.naturalHeight : 1;
+        let drawH = op.height;
+        const drawW = drawH * ratio;
+        if (drawW > maxW) {
+          drawH = maxW / ratio;
+        }
+        totalH += drawH + 8;
         break;
       }
       case 'signature': {
@@ -276,6 +293,31 @@ function renderOpsToPng(
   ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, paperW - 1, totalH - 1);
 
+  // Optional free-positioned / watermark logo behind ticket foreground content
+  if (backgroundLogo) {
+    const ratio =
+      backgroundLogo.img.naturalWidth > 0 && backgroundLogo.img.naturalHeight > 0
+        ? backgroundLogo.img.naturalWidth / backgroundLogo.img.naturalHeight
+        : 1;
+    const maxW = paperW * 0.96;
+    let drawH = backgroundLogo.height;
+    let drawW = drawH * ratio;
+    if (drawW > maxW) {
+      drawW = maxW;
+      drawH = drawW / ratio;
+    }
+    const centerX = (paperW * Math.min(100, Math.max(0, backgroundLogo.xPercent))) / 100;
+    const centerY = (totalH * Math.min(100, Math.max(0, backgroundLogo.yPercent))) / 100;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(1, 1, paperW - 2, totalH - 2);
+    ctx.clip();
+    ctx.globalAlpha = Math.min(1, Math.max(0.05, backgroundLogo.opacity));
+    ctx.filter = 'grayscale(100%) contrast(125%)';
+    ctx.drawImage(backgroundLogo.img, centerX - drawW / 2, centerY - drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
+
   ctx.textBaseline = 'top';
   let y = padY;
 
@@ -286,7 +328,7 @@ function renderOpsToPng(
         const indent = op.indent ?? 0;
         const lines = wrapTextLines(ctx, op.text, contentW - indent, font);
         ctx.font = font;
-        ctx.fillStyle = `rgba(0,0,0,${op.alpha ?? 1})`;
+        ctx.fillStyle = '#000000';
         ctx.textAlign = op.align;
         const x =
           op.align === 'center'
@@ -304,7 +346,7 @@ function renderOpsToPng(
         const font = makeFont(op.fontSize, op.bold, false);
         const indent = op.indent ?? 0;
         ctx.font = font;
-        ctx.fillStyle = `rgba(0,0,0,${op.alpha ?? 1})`;
+        ctx.fillStyle = '#000000';
 
         const rightW = ctx.measureText(op.right).width;
         const gap = 8;
@@ -321,7 +363,7 @@ function renderOpsToPng(
       case 'divider': {
         const lineY = Math.round(y + 6) + 0.5;
         ctx.save();
-        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.strokeStyle = '#000000';
         ctx.lineWidth = 1;
         if (op.style === 'dashed') {
           ctx.setLineDash([4, 3]);
@@ -357,7 +399,7 @@ function renderOpsToPng(
         break;
       }
       case 'image': {
-        const maxW = contentW * 0.82;
+        const maxW = contentW * (op.maxWidthRatio ?? 0.94);
         const ratio = op.img.naturalWidth > 0 ? op.img.naturalWidth / op.img.naturalHeight : 1;
         let drawH = op.height;
         let drawW = drawH * ratio;
@@ -372,12 +414,15 @@ function renderOpsToPng(
               ? paperW - padX - drawW
               : (paperW - drawW) / 2;
         ctx.save();
+        if (typeof op.opacity === 'number') {
+          ctx.globalAlpha = Math.min(1, Math.max(0.05, op.opacity));
+        }
         if (op.grayscale) {
           ctx.filter = 'grayscale(100%) contrast(125%)';
         }
         ctx.drawImage(op.img, drawX, y, drawW, drawH);
         ctx.restore();
-        y += op.height + 8;
+        y += drawH + 8;
         break;
       }
       case 'signature': {
@@ -563,9 +608,10 @@ export async function renderClosingThermalTicketPng(params: {
       ops.push({
         kind: 'image',
         img: logoImg,
-        height: Math.min(84, Math.max(24, config.logoHeightPx || 44)),
+        height: Math.min(140, Math.max(24, config.logoHeightPx || 44)),
         align: logoAlign,
         grayscale: true,
+        opacity: Math.min(100, Math.max(5, config.logoOpacity ?? 100)) / 100,
       });
     }
   }
@@ -757,9 +803,6 @@ export async function renderCustomerSaleTicketPng(params: {
     receipt,
     width,
     config = DEFAULT_TICKET_CUSTOMIZATION,
-    enableSelfInvoiceQr = false,
-    selfInvoiceBaseUrl = '',
-    issuerFiscal,
   } = params;
 
   const m = getMetrics(width, config.fontSize);
@@ -775,17 +818,32 @@ export async function renderCustomerSaleTicketPng(params: {
     (config.showBranchAddress ? receipt.branchAddress?.trim() || '' : '');
 
   const ops: DrawOp[] = [];
+  let backgroundLogo: FreeLogoLayer | null = null;
+  const resolvedLogoHeight = Math.min(220, Math.max(24, config.logoHeightPx || 44));
+  const resolvedLogoOpacity = Math.min(100, Math.max(5, config.logoOpacity ?? 100)) / 100;
 
   if (config.showLogo && config.logoDataUrl) {
     const logoImg = await loadImageElement(config.logoDataUrl);
     if (logoImg) {
-      ops.push({
-        kind: 'image',
-        img: logoImg,
-        height: Math.min(84, Math.max(24, config.logoHeightPx || 44)),
-        align: logoAlign,
-        grayscale: true,
-      });
+      if ((config.logoPositionMode ?? 'header') === 'free') {
+        backgroundLogo = {
+          img: logoImg,
+          height: resolvedLogoHeight,
+          opacity: resolvedLogoOpacity,
+          xPercent: Math.min(100, Math.max(0, config.logoPosXPercent ?? 50)),
+          yPercent: Math.min(100, Math.max(0, config.logoPosYPercent ?? 35)),
+        };
+      } else {
+        ops.push({
+          kind: 'image',
+          img: logoImg,
+          height: resolvedLogoHeight,
+          align: logoAlign,
+          grayscale: true,
+          opacity: resolvedLogoOpacity,
+          maxWidthRatio: 0.94,
+        });
+      }
     }
   }
 
@@ -1094,65 +1152,6 @@ export async function renderCustomerSaleTicketPng(params: {
     }
   }
 
-  // Optional self-invoice QR
-  const selfInvoiceInfo =
-    !receipt.isPrecheck && enableSelfInvoiceQr && metadata.total > 0
-      ? buildSelfInvoicePortalUrl({
-          baseUrl: selfInvoiceBaseUrl,
-          folio: receipt.folio,
-          date: receipt.date,
-          total: metadata.total,
-          branchName: receipt.branchName,
-          businessName: config.businessName.trim() || 'POS & Data',
-          issuerRfc: issuerFiscal?.rfc,
-          issuerName: issuerFiscal?.name,
-          issuerRegimen: issuerFiscal?.regimen,
-          issuerCp: issuerFiscal?.cp,
-        })
-      : null;
-
-  if (selfInvoiceInfo?.url) {
-    try {
-      const QRCode = await import('qrcode');
-      const qrUrl = await QRCode.toDataURL(selfInvoiceInfo.url, {
-        width: 160,
-        margin: 1,
-        color: { dark: '#000000', light: '#FFFFFF' },
-      });
-      const qrImg = await loadImageElement(qrUrl);
-      ops.push({ kind: 'divider', style: 'dashed' });
-      ops.push({
-        kind: 'text',
-        text: 'AUTOFACTURA CFDI 4.0',
-        fontSize: m.smallFont,
-        lineHeight: m.smallLineH,
-        bold: true,
-        align: 'center',
-      });
-      ops.push({
-        kind: 'text',
-        text: `Folio: ${selfInvoiceInfo.code} · Ticket: ${receipt.folio}`,
-        fontSize: m.smallFont,
-        lineHeight: m.smallLineH,
-        alpha: 0.9,
-        align: 'center',
-      });
-      if (qrImg) {
-        ops.push({ kind: 'image', img: qrImg, height: 88, align: 'center' });
-      }
-      ops.push({
-        kind: 'text',
-        text: 'Escanea para generar tu XML y PDF',
-        fontSize: m.smallFont,
-        lineHeight: m.smallLineH,
-        alpha: 0.8,
-        align: 'center',
-      });
-    } catch {
-      // ignore QR failure
-    }
-  }
-
   if (config.showAppBrandFooter) {
     ops.push({ kind: 'spacer', height: 4 });
     ops.push({
@@ -1160,12 +1159,11 @@ export async function renderCustomerSaleTicketPng(params: {
       text: `${businessName} · POS & Data`,
       fontSize: m.smallFont,
       lineHeight: m.smallLineH,
-      alpha: 0.7,
       align: 'center',
     });
   }
 
-  return renderOpsToPng(ops, m.paperW, m.padX, m.padY);
+  return renderOpsToPng(ops, m.paperW, m.padX, m.padY, backgroundLogo);
 }
 
 export async function copyThermalTicketImageToClipboard(

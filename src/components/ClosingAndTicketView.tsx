@@ -287,6 +287,11 @@ export function ClosingAndTicketView({
               <span className="text-[var(--text-secondary)]">
                 <strong className="text-[var(--text-primary)]">Turno 1</strong> ·{' '}
                 {cut.shift1Manager || 'Sin responsable'}
+                {cut.shift1CheckpointAt && (
+                  <span className="ml-1.5 text-[11px] font-semibold text-[var(--status-ok)]">
+                    · Checkpoint {cut.shift1CheckpointAt}
+                  </span>
+                )}
               </span>
               <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                 {summary.shift1.counted

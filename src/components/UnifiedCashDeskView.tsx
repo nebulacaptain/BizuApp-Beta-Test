@@ -44,6 +44,7 @@ import {
 } from '../utils/calculations';
 import { compressImageFile, type ProcessedAttachment } from '../utils/media';
 import { playActionChime, type AppPreferences } from '../utils/appPreferences';
+import { CutHistoryCalendarPicker } from './CutHistoryCalendarPicker';
 
 interface Props {
   cut: DailyCut | null;
@@ -755,20 +756,14 @@ export function UnifiedCashDeskView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Selector de jornada rápido si hay varias */}
-          {cuts.length > 1 && (
-            <select
-              aria-label="Cambiar jornada activa"
-              value={cut.id}
-              onChange={(e) => onSelectCut(e.target.value)}
-              className="bizu-input px-3 py-2 text-xs font-medium rounded-lg cursor-pointer"
-            >
-              {cuts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {formatDateShortEs(c.date)} · {c.status === 'cerrado' ? 'Cerrada' : 'Abierta'}
-                </option>
-              ))}
-            </select>
+          {/* Selector de fecha por calendario */}
+          {cuts.length > 0 && (
+            <CutHistoryCalendarPicker
+              cuts={cuts}
+              selectedCutId={cut.id}
+              onSelectCut={onSelectCut}
+              label="Calendario"
+            />
           )}
 
           {/* Selector de turno */}

@@ -40,6 +40,60 @@ export function getNextPatchVersion(currentVersion: string): string {
 
 export const PATCH_NOTES: PatchNoteRelease[] = [
   {
+    version: '1.0.2',
+    date: '2026-12-30',
+    title: 'Comanda persistente, calibración 80mm, checkpoint de Turno 1, Libreta unificada y calendario en Caja',
+    changes: [
+      {
+        kind: 'improved',
+        text: 'La comanda actual del POS se mantiene viva en memoria y por mesa al cambiar de pestaña, sin perder productos ni notas en curso.',
+      },
+      {
+        kind: 'added',
+        text: 'Calibración de impresora térmica 80mm/58mm en Diseño de Tickets (ancho imprimible en mm, desplazamiento horizontal y alineación a la izquierda sin recortes ni escalado).',
+      },
+      {
+        kind: 'added',
+        text: 'Checkpoint de Turno 1 en Corte de Caja: registra el conteo real, imprime ticket parcial de Turno 1 y pasa automáticamente a Turno 2 manteniendo la jornada abierta.',
+      },
+      {
+        kind: 'changed',
+        text: 'Libreta del Día en modo "Ambos" ahora consolida Turno 1 + Turno 2 en una sola cuenta y una sola hoja (cierre, comandas y captura PNG).',
+      },
+      {
+        kind: 'changed',
+        text: 'Entradas y Salidas ahora incluye selector de fecha por calendario interactivo en lugar de lista desplegable.',
+      },
+      {
+        kind: 'improved',
+        text: 'Consolidado del día (Turno 1 vs Turno 2) en Corte de Caja ahora desglosa las ventas por tipo de pago (Efectivo, Tarjeta, Transferencia y otros).',
+      },
+      {
+        kind: 'added',
+        text: 'Logo personalizable en el ticket del cliente: mayor tamaño (hasta 220 px), control de opacidad (5% a 100%) y modo de posición libre arrastrable tipo marca de agua en vista previa, impresión y copia de imagen.',
+      },
+    ],
+  },
+  {
+    version: '1.0.1',
+    date: '2026-12-29',
+    title: 'Tickets sin QR XML/PDF, borrador persistente en POS e impresión térmica nítida',
+    changes: [
+      {
+        kind: 'removed',
+        text: 'Se eliminó por completo el código QR de Autofactura (XML/PDF) de los tickets y de su exportación como imagen.',
+      },
+      {
+        kind: 'improved',
+        text: 'La orden en curso del POS ahora se conserva automáticamente al cambiar a otras pestañas y solo se borra al cobrar, guardar cuenta o vaciar el carrito.',
+      },
+      {
+        kind: 'improved',
+        text: 'Impresión térmica optimizada en negro sólido 100% (sin tramado gris) y tipografía más legible y gruesa en encabezados, productos, extras y notas.',
+      },
+    ],
+  },
+  {
     version: '1.0.0',
     date: '2026-12-28',
     title: 'Lanzamiento oficial consolidado v1.0.0',

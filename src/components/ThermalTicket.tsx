@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type {
   CashMovementRecord,
   DailyCut,
@@ -27,6 +28,7 @@ interface Props {
   width: TicketWidth;
   includeExpensesDetail: boolean;
   config?: TicketCustomization;
+  scope?: 'day' | 'shift1';
   isPrintMount?: boolean;
 }
 
@@ -77,26 +79,26 @@ const hasAmount = (v: number) => Math.abs(v) >= 0.005;
 function getDividerClass(style: TicketSeparatorStyle): string {
   switch (style) {
     case 'solid':
-      return 'border-b border-solid border-black/80';
+      return 'border-b border-solid border-black';
     case 'dotted':
-      return 'border-b border-dotted border-black/85';
+      return 'border-b border-dotted border-black';
     case 'double':
-      return 'border-b-[3px] border-double border-black/85';
+      return 'border-b-[3px] border-double border-black';
     case 'dashed':
     default:
-      return 'border-b border-dashed border-black/80';
+      return 'border-b border-dashed border-black';
   }
 }
 
 function getCutFontClass(width: TicketWidth, size: TicketFontSize): string {
   const is58 = width === '58mm';
   if (size === 'compact') {
-    return is58 ? 'text-[8.5px] leading-[1.25]' : 'text-[10px] leading-[1.3]';
+    return is58 ? 'text-[10.5px] leading-[1.3]' : 'text-[11.5px] leading-[1.32]';
   }
   if (size === 'large') {
-    return is58 ? 'text-[10.5px] leading-[1.38]' : 'text-[12px] leading-[1.42]';
+    return is58 ? 'text-[12.5px] leading-[1.38]' : 'text-[13.5px] leading-[1.42]';
   }
-  return is58 ? 'text-[9.5px] leading-[1.3]' : 'text-[11px] leading-[1.35]';
+  return is58 ? 'text-[11.5px] leading-[1.34]' : 'text-[12.5px] leading-[1.36]';
 }
 
 function TicketRow({
@@ -199,9 +201,17 @@ export function ThermalTicket({
   width,
   includeExpensesDetail,
   config = DEFAULT_TICKET_CUSTOMIZATION,
+  scope = 'day',
   isPrintMount = false,
 }: Props) {
-  const outflowItems = buildTicketOutflowItems(expenses, movements);
+  const isShift1Checkpoint = scope === 'shift1';
+  const scopedExpenses = isShift1Checkpoint
+    ? expenses.filter((e) => e.shift === '1')
+    : expenses;
+  const scopedMovements = isShift1Checkpoint
+    ? movements.filter((m) => m.shift === '1')
+    : movements;
+  const outflowItems = buildTicketOutflowItems(scopedExpenses, scopedMovements);
   const widthClass =
     width === '80mm'
       ? isPrintMount
@@ -216,7 +226,9 @@ export function ThermalTicket({
   const alignClass = config.headerAlign === 'left' ? 'text-left' : 'text-center';
 
   const businessName = config.businessName.trim() || 'POS & DATA';
-  const cutTitle = config.cutTitle.trim() || 'CORTE DE CAJA DIARIO';
+  const cutTitle = isShift1Checkpoint
+    ? 'CORTE PARCIAL · TURNO 1'
+    : config.cutTitle.trim() || 'CORTE DE CAJA DIARIO';
   const signatureLabel = config.cutSignatureLabel.trim() || `Firma de Conformidad · ${businessName}`;
 
   const totalWithdrawalsAndDeposits = summary.totalWithdrawals + summary.totalDeposits;
@@ -229,8 +241,17 @@ export function ThermalTicket({
     hasAmount(totalWithdrawalsAndDeposits) ||
     anyCounted;
 
+  const printCalibrationStyle = isPrintMount
+    ? ({
+        '--ticket-print-width-80': `${config.printableWidthMm80 ?? 70}mm`,
+        '--ticket-print-width-58': `${config.printableWidthMm58 ?? 48}mm`,
+        '--ticket-print-offset-x': `${config.printOffsetXMm ?? 0}mm`,
+      } as CSSProperties)
+    : undefined;
+
   return (
     <div
+      style={printCalibrationStyle}
       className={`${
         isPrintMount
           ? `hidden print-only-ticket ${widthClass}`
@@ -250,11 +271,15 @@ export function ThermalTicket({
             }`}
           >
             <img
+              data-ticket-logo="true"
               src={config.logoDataUrl}
               alt={businessName}
               referrerPolicy="no-referrer"
-              style={{ height: `${config.logoHeightPx}px` }}
-              className="w-auto max-w-[82%] object-contain grayscale contrast-125"
+              style={{
+                height: `${Math.min(140, Math.max(24, config.logoHeightPx || 44))}px`,
+                opacity: Math.min(100, Math.max(5, config.logoOpacity ?? 100)) / 100,
+              }}
+              className="w-auto max-w-[94%] object-contain grayscale contrast-125"
             />
           </div>
         )}
@@ -265,23 +290,37 @@ export function ThermalTicket({
         >
           {businessName}
         </div>
-        {config.subtitle.trim() && <div className="opacity-85">{config.subtitle.trim()}</div>}
-        <div className="font-semibold">{cutTitle}</div>
-        {config.showBranchName && <div>Sucursal: {cut.branchName}</div>}
+        {config.subtitle.trim() && <div className="font-semibold text-black">{config.subtitle.trim()}</div>}
+        <div className="font-bold text-black">{cutTitle}</div>
+        {config.showBranchName && <div className="font-semibold text-black">Sucursal: {cut.branchName}</div>}
         {config.customAddress.trim() && (
-          <div className="opacity-85 whitespace-pre-line">{config.customAddress.trim()}</div>
+          <div className="font-medium text-black whitespace-pre-line">{config.customAddress.trim()}</div>
         )}
-        {config.phone.trim() && <div className="opacity-85">{config.phone.trim()}</div>}
-        {config.rfcOrTaxId.trim() && <div className="opacity-85">{config.rfcOrTaxId.trim()}</div>}
-        {config.showDateTime && <div>Fecha: {formatDateShortEs(cut.date)}</div>}
-        <div>Estado: {cut.status === 'cerrado' ? 'CERRADO / VALIDADO' : 'ABIERTO (BORRADOR)'}</div>
+        {config.phone.trim() && <div className="font-medium text-black">{config.phone.trim()}</div>}
+        {config.rfcOrTaxId.trim() && <div className="font-medium text-black">{config.rfcOrTaxId.trim()}</div>}
+        {config.showDateTime && <div className="font-medium text-black">Fecha: {formatDateShortEs(cut.date)}</div>}
+        <div className="font-semibold text-black">
+          Estado:{' '}
+          {isShift1Checkpoint
+            ? 'CHECKPOINT T1 · JORNADA ABIERTA'
+            : cut.status === 'cerrado'
+              ? 'CERRADO / VALIDADO'
+              : 'ABIERTO (BORRADOR)'}
+        </div>
       </div>
 
-      {/* Turno 1 (se omite si no tiene conceptos registrados) */}
+      {/* Turno 1 (se omite si no tiene conceptos registrados, excepto en ticket parcial T1) */}
       <ShiftTicketBlock shift={summary.shift1} divider={divider} />
 
-      {/* Turno 2 (se omite si no tiene conceptos registrados) */}
-      <ShiftTicketBlock shift={summary.shift2} divider={divider} />
+      {cut.shift1CheckpointAt && (
+        <div className={`py-1 ${divider} text-[10.5px] font-semibold text-black`}>
+          <div>Checkpoint T1: {cut.shift1CheckpointAt}</div>
+          {cut.shift1CheckpointBy && <div>Entrego T1: {cut.shift1CheckpointBy}</div>}
+        </div>
+      )}
+
+      {/* Turno 2 (solo en corte del día completo) */}
+      {!isShift1Checkpoint && <ShiftTicketBlock shift={summary.shift2} divider={divider} />}
 
       {/* Detalle de Salidas opcional (solo concepto y precio total) */}
       {includeExpensesDetail && outflowItems.length > 0 && (
@@ -296,73 +335,75 @@ export function ThermalTicket({
         </div>
       )}
 
-      {/* Resumen Consolidado Final (solo conceptos distintos de 0) */}
-      <div className={`py-2 ${divider} space-y-0.5`}>
-        <div className="font-bold text-center mb-1">RESUMEN CONSOLIDADO DEL DIA</div>
-        {!hasSummaryRows ? (
-          <div className="text-center opacity-75 py-1">Sin movimientos registrados</div>
-        ) : (
-          <>
-            {summary.totalOrderCount > 0 && (
-              <TicketRow label="Comandas totales" value={String(summary.totalOrderCount)} />
-            )}
-            {hasAmount(summary.totalCashSales) && (
-              <TicketRow label="Efvo T1 + T2" value={formatCurrency(summary.totalCashSales)} bold />
-            )}
-            {hasAmount(summary.totalCardSales) && (
-              <TicketRow label="Tarjeta T1 + T2" value={formatCurrency(summary.totalCardSales)} />
-            )}
-            {hasAmount(summary.totalTransferSales) && (
-              <TicketRow
-                label="Transfer. T1 + T2"
-                value={formatCurrency(summary.totalTransferSales)}
-              />
-            )}
-            {hasAmount(summary.totalCouponSales) && (
-              <TicketRow label="Cupon T1 + T2" value={formatCurrency(summary.totalCouponSales)} />
-            )}
-            {hasAmount(summary.totalOtherSales) && (
-              <TicketRow label="Otros T1 + T2" value={formatCurrency(summary.totalOtherSales)} />
-            )}
-            {hasAmount(summary.totalSales) && (
-              <TicketRow label="VENTA TOTAL DIA" value={formatCurrency(summary.totalSales)} bold />
-            )}
-            {hasAmount(summary.totalCashEntries) && (
-              <TicketRow
-                label="(+) Entradas/Rep"
-                value={formatCurrency(summary.totalCashEntries)}
-              />
-            )}
-            {hasAmount(summary.totalExpenses) && (
-              <TicketRow
-                label="COMPRAS TOTALES"
-                value={formatCurrency(summary.totalExpenses)}
-                bold
-              />
-            )}
-            {hasAmount(totalWithdrawalsAndDeposits) && (
-              <TicketRow
-                label="Retiros + Depos."
-                value={formatCurrency(totalWithdrawalsAndDeposits)}
-              />
-            )}
-            {anyCounted && (
-              <TicketRow
-                label="Dif. Neta Caja"
-                value={
-                  Math.abs(summary.totalDifference) < 0.005
-                    ? 'OK ($0.00)'
-                    : formatSignedCurrency(summary.totalDifference)
-                }
-                bold
-              />
-            )}
-          </>
-        )}
-      </div>
+      {/* Resumen Consolidado Final (solo en corte completo del día) */}
+      {!isShift1Checkpoint && (
+        <div className={`py-2 ${divider} space-y-0.5`}>
+          <div className="font-bold text-center mb-1">RESUMEN CONSOLIDADO DEL DIA</div>
+          {!hasSummaryRows ? (
+            <div className="text-center font-medium text-black py-1">Sin movimientos registrados</div>
+          ) : (
+            <>
+              {summary.totalOrderCount > 0 && (
+                <TicketRow label="Comandas totales" value={String(summary.totalOrderCount)} />
+              )}
+              {hasAmount(summary.totalCashSales) && (
+                <TicketRow label="Efvo T1 + T2" value={formatCurrency(summary.totalCashSales)} bold />
+              )}
+              {hasAmount(summary.totalCardSales) && (
+                <TicketRow label="Tarjeta T1 + T2" value={formatCurrency(summary.totalCardSales)} />
+              )}
+              {hasAmount(summary.totalTransferSales) && (
+                <TicketRow
+                  label="Transfer. T1 + T2"
+                  value={formatCurrency(summary.totalTransferSales)}
+                />
+              )}
+              {hasAmount(summary.totalCouponSales) && (
+                <TicketRow label="Cupon T1 + T2" value={formatCurrency(summary.totalCouponSales)} />
+              )}
+              {hasAmount(summary.totalOtherSales) && (
+                <TicketRow label="Otros T1 + T2" value={formatCurrency(summary.totalOtherSales)} />
+              )}
+              {hasAmount(summary.totalSales) && (
+                <TicketRow label="VENTA TOTAL DIA" value={formatCurrency(summary.totalSales)} bold />
+              )}
+              {hasAmount(summary.totalCashEntries) && (
+                <TicketRow
+                  label="(+) Entradas/Rep"
+                  value={formatCurrency(summary.totalCashEntries)}
+                />
+              )}
+              {hasAmount(summary.totalExpenses) && (
+                <TicketRow
+                  label="COMPRAS TOTALES"
+                  value={formatCurrency(summary.totalExpenses)}
+                  bold
+                />
+              )}
+              {hasAmount(totalWithdrawalsAndDeposits) && (
+                <TicketRow
+                  label="Retiros + Depos."
+                  value={formatCurrency(totalWithdrawalsAndDeposits)}
+                />
+              )}
+              {anyCounted && (
+                <TicketRow
+                  label="Dif. Neta Caja"
+                  value={
+                    Math.abs(summary.totalDifference) < 0.005
+                      ? 'OK ($0.00)'
+                      : formatSignedCurrency(summary.totalDifference)
+                  }
+                  bold
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Observaciones */}
-      {cut.observations.trim() && (
+      {!isShift1Checkpoint && cut.observations.trim() && (
         <div className={`py-1.5 ${divider}`}>
           <div className="font-bold">OBSERVACIONES:</div>
           <div className="whitespace-pre-wrap break-words">{cut.observations.trim()}</div>
@@ -371,21 +412,32 @@ export function ThermalTicket({
 
       {/* Validación y Una Sola Firma */}
       <div className="pt-3 space-y-3 text-center">
-        {cut.status === 'cerrado' && (
+        {!isShift1Checkpoint && cut.status === 'cerrado' && (
           <div className="text-left space-y-0.5">
             <div>Valido: {cut.closedBy}</div>
             <div>Cierre: {cut.closedAt}</div>
           </div>
         )}
+        {isShift1Checkpoint && (
+          <div className="text-center font-bold text-[10.5px] text-black">
+            Jornada abierta · Continúa Turno 2
+          </div>
+        )}
         {config.showCutSignatureLine && (
           <>
-            <div className="pt-8 border-b border-black/80" />
-            <div className="text-[9.5px]">{signatureLabel}</div>
+            <div className="pt-8 border-b border-black" />
+            <div className="text-[11px] font-semibold text-black">
+              {isShift1Checkpoint ? 'Firma Entrega Turno 1' : signatureLabel}
+            </div>
           </>
         )}
 
         {config.showAppBrandFooter && (
-          <div className="pt-2 text-[9px] opacity-80">*** FIN DEL CORTE · POS &amp; DATA ***</div>
+          <div className="pt-2 text-[10.5px] font-semibold text-black">
+            {isShift1Checkpoint
+              ? '*** CHECKPOINT TURNO 1 · POS & DATA ***'
+              : '*** FIN DEL CORTE · POS & DATA ***'}
+          </div>
         )}
       </div>
     </div>

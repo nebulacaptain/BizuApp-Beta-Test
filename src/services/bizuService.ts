@@ -437,6 +437,46 @@ export async function updateDailyCutCashValues(
   }
 }
 
+export async function recordShift1Checkpoint(
+  cutId: string,
+  params: {
+    shift1ActualCash: number;
+    checkpointBy: string;
+    shift2OpeningFund?: number;
+  },
+): Promise<{ checkpointAt: string; checkpointBy: string }> {
+  const path = `dailyCuts/${cutId}`;
+  const cleanBy = sanitizeText(params.checkpointBy, LIMITS.NAME_MAX) || 'Responsable Turno 1';
+  const now = new Date();
+  const checkpointAt = `${now.toLocaleDateString('es-MX')} ${now.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })}`.slice(0, 40);
+
+  const payload: Record<string, unknown> = {
+    shift1ActualCash: Math.max(0, Math.min(LIMITS.MAX_FUND, roundMoney(params.shift1ActualCash))),
+    shift1Counted: true,
+    shift1CheckpointAt: checkpointAt,
+    shift1CheckpointBy: cleanBy,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (params.shift2OpeningFund !== undefined) {
+    payload.shift2OpeningFund = Math.max(
+      0,
+      Math.min(LIMITS.MAX_FUND, roundMoney(params.shift2OpeningFund)),
+    );
+  }
+
+  try {
+    await updateDoc(doc(db, 'dailyCuts', cutId), payload);
+    return { checkpointAt, checkpointBy: cleanBy };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateDailyCutObservations(
   cutId: string,
   observations: string,

@@ -233,6 +233,18 @@
         "shift2Counted": {
           "type": "boolean"
         },
+        "shift1CheckpointAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Fecha y hora del corte parcial (checkpoint) del Turno 1 sin cerrar la jornada."
+        },
+        "shift1CheckpointBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Responsable que validó el checkpoint del Turno 1."
+        },
         "observations": {
           "type": "string",
           "minLength": 0,

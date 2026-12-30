@@ -302,20 +302,54 @@ interface OutflowLine {
 
 interface SheetData {
   shiftSummary: ShiftSummary;
+  isUnifiedDay?: boolean;
   outflows: OutflowLine[];
   outflowsTotal: number;
   entries: CashMovementRecord[];
+}
+
+export function buildUnifiedDayNotebookSummary(
+  cut: DailyCut,
+  summary: DaySummary,
+): ShiftSummary {
+  const managers = [cut.shift1Manager, cut.shift2Manager]
+    .map((m) => m.trim())
+    .filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+  return {
+    shift: '1',
+    managerName: managers.join(' / '),
+    openingFund: roundMoney(summary.shift1.openingFund + summary.shift2.openingFund),
+    cashSales: summary.totalCashSales,
+    cardSales: summary.totalCardSales,
+    transferSales: summary.totalTransferSales,
+    couponSales: summary.totalCouponSales,
+    otherSales: summary.totalOtherSales,
+    nonCashSales: summary.totalNonCashSales,
+    totalSales: summary.totalSales,
+    orderCount: summary.totalOrderCount,
+    cashEntries: summary.totalCashEntries,
+    expenses: summary.totalExpenses,
+    expenseCount: summary.totalExpenseCount,
+    withdrawals: summary.totalWithdrawals,
+    deposits: summary.totalDeposits,
+    totalOutflows: summary.totalOutflows,
+    expectedCash: summary.totalExpectedCash,
+    actualCash: summary.totalActualCash,
+    counted: summary.shift1.counted || summary.shift2.counted,
+    difference: summary.totalDifference,
+  };
 }
 
 function buildSheetData(
   shiftSummary: ShiftSummary,
   expenses: ExpenseRecord[],
   movements: CashMovementRecord[],
+  isUnifiedDay = false,
 ): SheetData {
   const outflows: OutflowLine[] = [
     ...expenses.map((e) => ({
       time: e.time,
-      kind: e.category || 'Compra',
+      kind: isUnifiedDay ? `T${e.shift} · ${e.category || 'Compra'}` : e.category || 'Compra',
       concept: e.concept,
       amount: e.amount,
     })),
@@ -323,7 +357,9 @@ function buildSheetData(
       .filter((m) => m.type === 'retiro' || m.type === 'deposito')
       .map((m) => ({
         time: m.time,
-        kind: CASH_MOVEMENT_LABELS[m.type],
+        kind: isUnifiedDay
+          ? `T${m.shift} · ${CASH_MOVEMENT_LABELS[m.type]}`
+          : CASH_MOVEMENT_LABELS[m.type],
         concept: m.concept,
         amount: m.amount,
       })),
@@ -335,7 +371,7 @@ function buildSheetData(
 
   const outflowsTotal = roundMoney(outflows.reduce((acc, item) => acc + item.amount, 0));
 
-  return { shiftSummary, outflows, outflowsTotal, entries };
+  return { shiftSummary, isUnifiedDay, outflows, outflowsTotal, entries };
 }
 
 function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
@@ -517,7 +553,9 @@ function drawNotebookSheet(
   ctx.font = `700 26px ${fontFamily}`;
   ctx.fillStyle = palette.inkPrimary;
   ctx.textAlign = 'left';
-  const shiftTitle = `${brandTitle} · Turno ${shiftSummary.shift}`;
+  const shiftTitle = sheet.isUnifiedDay
+    ? `${brandTitle} · Jornada Completa`
+    : `${brandTitle} · Turno ${shiftSummary.shift}`;
   const trimmedTitle = truncateText(ctx, shiftTitle, contentWidth * 0.56);
   ctx.fillText(trimmedTitle, contentLeft, y);
 
@@ -525,7 +563,11 @@ function drawNotebookSheet(
   ctx.font = `400 18px ${fontFamily}`;
   ctx.fillStyle = palette.inkMuted;
   ctx.fillText(
-    shiftSummary.shift === '1' ? ' (Matutino)' : ' (Vespertino)',
+    sheet.isUnifiedDay
+      ? ' (T1 + T2)'
+      : shiftSummary.shift === '1'
+        ? ' (Matutino)'
+        : ' (Vespertino)',
     contentLeft + titleW + 4,
     y,
   );
@@ -573,17 +615,18 @@ function drawNotebookSheet(
   const rightColLeft = dividerX + 24;
   const rightColWidth = contentRight - rightColLeft;
 
-  // LEFT COLUMN: Ventas del Turno
+  // LEFT COLUMN: Ventas del Turno / Día
   let ly = colTop;
+  const salesHeading = sheet.isUnifiedDay ? 'Ventas del Día (T1 + T2)' : 'Ventas del Turno';
   ctx.textAlign = 'left';
   ctx.font = `700 20px ${fontFamily}`;
   ctx.fillStyle = palette.inkPrimary;
-  ctx.fillText('Ventas del Turno', contentLeft, ly);
+  ctx.fillText(salesHeading, contentLeft, ly);
   ctx.strokeStyle = palette.inkRule;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(contentLeft, ly + 4);
-  ctx.lineTo(contentLeft + ctx.measureText('Ventas del Turno').width, ly + 4);
+  ctx.lineTo(contentLeft + ctx.measureText(salesHeading).width, ly + 4);
   ctx.stroke();
 
   ly += 36;
@@ -1042,7 +1085,16 @@ export async function renderNotebookScreenshotBlob(params: {
   }
 
   const sheets: SheetData[] = [];
-  if (scope === '1' || scope === 'ambos') {
+  if (scope === 'ambos') {
+    sheets.push(
+      buildSheetData(
+        buildUnifiedDayNotebookSummary(cut, summary),
+        expenses,
+        movements,
+        true,
+      ),
+    );
+  } else if (scope === '1') {
     sheets.push(
       buildSheetData(
         summary.shift1,
@@ -1050,8 +1102,7 @@ export async function renderNotebookScreenshotBlob(params: {
         movements.filter((m) => m.shift === '1'),
       ),
     );
-  }
-  if (scope === '2' || scope === 'ambos') {
+  } else {
     sheets.push(
       buildSheetData(
         summary.shift2,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { TicketWidth } from '../types/bizu';
 import {
   DEFAULT_QUOTE_IMAGE_CUSTOMIZATION,
@@ -140,8 +140,17 @@ export function QuoteThermalTicket({
     .filter(Boolean)
     .join('\n');
 
+  const printCalibrationStyle = isPrintMount
+    ? ({
+        '--ticket-print-width-80': `${ticketConfig.printableWidthMm80 ?? 70}mm`,
+        '--ticket-print-width-58': `${ticketConfig.printableWidthMm58 ?? 48}mm`,
+        '--ticket-print-offset-x': `${ticketConfig.printOffsetXMm ?? 0}mm`,
+      } as CSSProperties)
+    : undefined;
+
   return (
     <div
+      style={printCalibrationStyle}
       className={`${
         isPrintMount
           ? `hidden print-only-ticket ${widthClass}`

@@ -7,6 +7,7 @@ import {
   Copy,
   ImagePlus,
   LayoutList,
+  Move,
   Printer,
   QrCode,
   ReceiptText,
@@ -611,12 +612,12 @@ export function TicketCustomizer({
                   </p>
                 )}
 
-                {/* Posición del logo (Izquierda / Centro / Derecha) */}
+                {/* Posición del logo (Izquierda / Centro / Derecha / Libre) */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
                   <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Posición del logotipo en el ticket
                   </span>
-                  <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                  <div className="inline-flex flex-wrap p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                     {(
                       [
                         { id: 'left', label: 'Izquierda', Icon: AlignLeft },
@@ -624,12 +625,20 @@ export function TicketCustomizer({
                         { id: 'right', label: 'Derecha', Icon: AlignRight },
                       ] as const
                     ).map(({ id, label, Icon }) => {
-                      const active = (config.logoAlign ?? 'center') === id;
+                      const active =
+                        (config.logoPositionMode ?? 'header') === 'header' &&
+                        (config.logoAlign ?? 'center') === id;
                       return (
                         <button
                           key={id}
                           type="button"
-                          onClick={() => updateField('logoAlign', id)}
+                          onClick={() =>
+                            onChange({
+                              ...config,
+                              logoPositionMode: 'header',
+                              logoAlign: id,
+                            })
+                          }
                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
                             active
                               ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
@@ -641,48 +650,190 @@ export function TicketCustomizer({
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewMode('cliente');
+                        onChange({
+                          ...config,
+                          logoPositionMode: 'free',
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                        (config.logoPositionMode ?? 'header') === 'free'
+                          ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Move className="w-3.5 h-3.5" />
+                      <span>Libre</span>
+                    </button>
                   </div>
                 </div>
 
                 {config.logoDataUrl && (
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center pt-2 border-t border-[var(--border-subtle)]">
-                    <div className="sm:col-span-5 flex items-center gap-3">
-                      <div className="h-14 w-24 rounded-lg bg-white border border-black/15 flex items-center justify-center p-1.5 shrink-0">
-                        <img
-                          src={config.logoDataUrl}
-                          alt="Vista previa de logotipo"
-                          referrerPolicy="no-referrer"
-                          className="max-h-full max-w-full object-contain grayscale contrast-125"
-                        />
+                  <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                      <div className="sm:col-span-5 flex items-center gap-3">
+                        <div className="h-14 w-24 rounded-lg bg-white border border-black/15 flex items-center justify-center p-1.5 shrink-0">
+                          <img
+                            src={config.logoDataUrl}
+                            alt="Vista previa de logotipo"
+                            referrerPolicy="no-referrer"
+                            style={{ opacity: Math.min(100, Math.max(5, config.logoOpacity ?? 100)) / 100 }}
+                            className="max-h-full max-w-full object-contain grayscale contrast-125"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-[var(--text-primary)] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={config.showLogo}
+                            onChange={(e) => updateField('showLogo', e.target.checked)}
+                            className="w-4 h-4 accent-[var(--accent-primary)] cursor-pointer"
+                          />
+                          Mostrar logo
+                        </label>
                       </div>
-                      <label className="flex items-center gap-2 text-xs text-[var(--text-primary)] cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={config.showLogo}
-                          onChange={(e) => updateField('showLogo', e.target.checked)}
-                          className="w-4 h-4 accent-[var(--accent-primary)] cursor-pointer"
-                        />
-                        Mostrar logo
-                      </label>
+
+                      <div className="sm:col-span-7 space-y-2.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[var(--text-secondary)]">Tamaño / altura del logo</span>
+                            <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                              {config.logoHeightPx} px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={24}
+                            max={220}
+                            step={2}
+                            value={config.logoHeightPx}
+                            onChange={(e) => updateField('logoHeightPx', Number(e.target.value))}
+                            className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[var(--text-secondary)]">Opacidad del logo</span>
+                            <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                              {config.logoOpacity ?? 100}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={5}
+                            max={100}
+                            step={5}
+                            value={config.logoOpacity ?? 100}
+                            onChange={(e) => updateField('logoOpacity', Number(e.target.value))}
+                            className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                          />
+                          <p className="text-[10px] text-[var(--text-muted)]">
+                            En imagen digital la transparencia es suave; en papel térmico se imprime como marca de agua punteada sin aclarar el texto.
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="sm:col-span-7 space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[var(--text-secondary)]">Altura del logo</span>
-                        <span className="font-mono-num font-bold text-[var(--accent-primary)]">
-                          {config.logoHeightPx} px
-                        </span>
+                    {(config.logoPositionMode ?? 'header') === 'free' && (
+                      <div className="p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                            <Move className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                            Posición libre en el ticket del cliente
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChange({
+                                  ...config,
+                                  logoPositionMode: 'free',
+                                  logoPosXPercent: 50,
+                                  logoPosYPercent: 45,
+                                  logoOpacity: Math.min(config.logoOpacity ?? 100, 20),
+                                })
+                              }
+                              className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Marca de agua centro
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChange({
+                                  ...config,
+                                  logoPositionMode: 'free',
+                                  logoPosXPercent: 18,
+                                  logoPosYPercent: 10,
+                                })
+                              }
+                              className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Arriba izq.
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChange({
+                                  ...config,
+                                  logoPositionMode: 'free',
+                                  logoPosXPercent: 50,
+                                  logoPosYPercent: 86,
+                                })
+                              }
+                              className="px-2 py-0.5 text-[10px] font-semibold rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Pie de ticket
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[var(--text-secondary)]">Posición horizontal (X)</span>
+                              <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                                {config.logoPosXPercent ?? 50}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={config.logoPosXPercent ?? 50}
+                              onChange={(e) => updateField('logoPosXPercent', Number(e.target.value))}
+                              className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[var(--text-secondary)]">Posición vertical (Y)</span>
+                              <span className="font-mono-num font-bold text-[var(--accent-primary)]">
+                                {config.logoPosYPercent ?? 35}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={config.logoPosYPercent ?? 35}
+                              onChange={(e) => updateField('logoPosYPercent', Number(e.target.value))}
+                              className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                            />
+                          </div>
+                        </div>
+
+                        <p className="text-[10px] text-[var(--text-muted)]">
+                          Arrastra el logo directamente con el mouse o el dedo sobre la vista previa del ticket del cliente, o ajústalo con los controles X / Y.
+                        </p>
                       </div>
-                      <input
-                        type="range"
-                        min={24}
-                        max={76}
-                        step={2}
-                        value={config.logoHeightPx}
-                        onChange={(e) => updateField('logoHeightPx', Number(e.target.value))}
-                        className="w-full accent-[var(--accent-primary)] cursor-pointer"
-                      />
-                    </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1126,6 +1277,103 @@ export function TicketCustomizer({
                 </div>
               </div>
 
+              {/* Calibración de impresora térmica (ancho útil y desplazamiento) */}
+              <div className="p-4 rounded-xl bizu-subtle space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      Calibración de Impresora Térmica ({ticketWidth})
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                      Alinea al borde izquierdo y ajusta el ancho imprimible real. Si corta números a la derecha, reduce el ancho 1–2 mm.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...config,
+                        printableWidthMm80: 70,
+                        printableWidthMm58: 48,
+                        printOffsetXMm: 0,
+                      })
+                    }
+                    className="text-xs font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Restablecer ({ticketWidth === '80mm' ? '70 mm' : '48 mm'} / 0 mm)
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--text-secondary)]">
+                        Ancho real imprimible
+                      </span>
+                      <span className="font-mono-num font-bold text-[var(--text-primary)]">
+                        {ticketWidth === '80mm'
+                          ? `${config.printableWidthMm80 ?? 70} mm`
+                          : `${config.printableWidthMm58 ?? 48} mm`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Ancho real imprimible en milímetros"
+                      min={ticketWidth === '80mm' ? 60 : 42}
+                      max={ticketWidth === '80mm' ? 76 : 54}
+                      step={0.5}
+                      value={
+                        ticketWidth === '80mm'
+                          ? (config.printableWidthMm80 ?? 70)
+                          : (config.printableWidthMm58 ?? 48)
+                      }
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (ticketWidth === '80mm') {
+                          updateField('printableWidthMm80', val);
+                        } else {
+                          updateField('printableWidthMm58', val);
+                        }
+                      }}
+                      className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono-num">
+                      <span>{ticketWidth === '80mm' ? '60 mm (más angosto)' : '42 mm'}</span>
+                      <span>Recomendado: {ticketWidth === '80mm' ? '70 mm' : '48 mm'}</span>
+                      <span>{ticketWidth === '80mm' ? '76 mm' : '54 mm'}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--text-secondary)]">
+                        Desplazamiento horizontal
+                      </span>
+                      <span className="font-mono-num font-bold text-[var(--text-primary)]">
+                        {(config.printOffsetXMm ?? 0) > 0
+                          ? `+${config.printOffsetXMm} mm`
+                          : `${config.printOffsetXMm ?? 0} mm`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Desplazamiento horizontal en milímetros"
+                      min={-6}
+                      max={8}
+                      step={0.5}
+                      value={config.printOffsetXMm ?? 0}
+                      onChange={(e) => updateField('printOffsetXMm', parseFloat(e.target.value))}
+                      className="w-full accent-[var(--accent-primary)] cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono-num">
+                      <span>-6 mm (izq.)</span>
+                      <span>0 mm (borde izq.)</span>
+                      <span>+8 mm (der.)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               {/* Tamaño de letra */}
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-[var(--text-secondary)]">
@@ -1281,12 +1529,36 @@ export function TicketCustomizer({
               </div>
             </div>
 
+            {previewMode === 'cliente' &&
+              config.showLogo &&
+              config.logoDataUrl &&
+              (config.logoPositionMode ?? 'header') === 'free' && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary-border)] text-[11px] text-[var(--accent-primary)] font-medium">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Move className="w-3.5 h-3.5 shrink-0" />
+                    Arrastra el logo directamente sobre el ticket para colocarlo donde quieras.
+                  </span>
+                  <span className="font-mono-num shrink-0">
+                    X:{config.logoPosXPercent ?? 50}% · Y:{config.logoPosYPercent ?? 35}%
+                  </span>
+                </div>
+              )}
+
             <div className="py-4 px-2 rounded-lg bg-black/25 overflow-x-auto max-h-[560px] overflow-y-auto">
               {previewMode === 'cliente' ? (
                 <CustomerSaleTicket
                   receipt={sampleCustomerReceipt}
                   width={ticketWidth}
                   config={config}
+                  interactiveLogoDrag={true}
+                  onLogoPositionChange={(xPercent, yPercent) =>
+                    onChange({
+                      ...config,
+                      logoPositionMode: 'free',
+                      logoPosXPercent: xPercent,
+                      logoPosYPercent: yPercent,
+                    })
+                  }
                 />
               ) : (
                 <ThermalTicket

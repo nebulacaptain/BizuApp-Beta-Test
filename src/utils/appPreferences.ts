@@ -17,7 +17,7 @@ import {
   type ThermalPrinterConfig,
 } from '../types/bizu';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.2';
 
 export type UiDensity = 'comfortable' | 'compact';
 
@@ -218,6 +218,7 @@ export type TicketSeparatorStyle = 'dashed' | 'solid' | 'dotted' | 'double';
 export type TicketFontSize = 'compact' | 'normal' | 'large';
 export type TicketHeaderAlign = 'center' | 'left';
 export type TicketLogoAlign = 'left' | 'center' | 'right';
+export type TicketLogoPositionMode = 'header' | 'free';
 
 export interface TicketCustomization {
   // Identidad y encabezado
@@ -225,6 +226,10 @@ export interface TicketCustomization {
   logoDataUrl: string | null;
   logoHeightPx: number;
   logoAlign: TicketLogoAlign;
+  logoOpacity?: number;
+  logoPositionMode?: TicketLogoPositionMode;
+  logoPosXPercent?: number;
+  logoPosYPercent?: number;
   businessName: string;
   subtitle: string;
   customerTitle: string;
@@ -263,6 +268,11 @@ export interface TicketCustomization {
   separatorStyle: TicketSeparatorStyle;
   fontSize: TicketFontSize;
   uppercaseBusinessName: boolean;
+
+  // Calibración física de impresora térmica (evita recortes a la derecha)
+  printableWidthMm80?: number;
+  printableWidthMm58?: number;
+  printOffsetXMm?: number;
 }
 
 export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
@@ -270,6 +280,10 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   logoDataUrl: null,
   logoHeightPx: 44,
   logoAlign: 'center',
+  logoOpacity: 100,
+  logoPositionMode: 'header',
+  logoPosXPercent: 50,
+  logoPosYPercent: 35,
   businessName: 'POS & Data',
   subtitle: '',
   customerTitle: 'TICKET DE COMPRA',
@@ -305,6 +319,10 @@ export const DEFAULT_TICKET_CUSTOMIZATION: TicketCustomization = {
   separatorStyle: 'dashed',
   fontSize: 'normal',
   uppercaseBusinessName: true,
+
+  printableWidthMm80: 70,
+  printableWidthMm58: 48,
+  printOffsetXMm: 0,
 };
 
 export type QuoteImageTheme =
@@ -538,7 +556,7 @@ export const DEFAULT_PAC_CONFIG: PacIntegrationConfig = {
   provider: 'facturapi',
   sandboxMode: true,
   apiKey: '',
-  enableTicketSelfInvoiceQr: true,
+  enableTicketSelfInvoiceQr: false,
   publicPortalBaseUrl: '',
   defaultProductKeySat: '90101501', // Servicios de restaurantes / cafeterías
   defaultUnitKeySat: 'E48', // Unidad de servicio
@@ -874,19 +892,39 @@ export function sanitizeTicketCustomization(
       ? raw.logoDataUrl.slice(0, 180_000)
       : null;
   const rawHeight = Number(raw.logoHeightPx);
+  const rawOpacity = Number(raw.logoOpacity);
+  const rawPosX = Number(raw.logoPosXPercent);
+  const rawPosY = Number(raw.logoPosYPercent);
   const allowedLogoAligns: TicketLogoAlign[] = ['left', 'center', 'right'];
+  const allowedLogoPositionModes: TicketLogoPositionMode[] = ['header', 'free'];
 
   return {
     showLogo: cleanBool(raw.showLogo, d.showLogo),
     logoDataUrl: rawLogo,
     logoHeightPx:
-      Number.isFinite(rawHeight) && rawHeight >= 24 && rawHeight <= 80
+      Number.isFinite(rawHeight) && rawHeight >= 24 && rawHeight <= 220
         ? Math.round(rawHeight)
         : d.logoHeightPx,
     logoAlign:
       raw.logoAlign && allowedLogoAligns.includes(raw.logoAlign)
         ? raw.logoAlign
         : d.logoAlign,
+    logoOpacity:
+      Number.isFinite(rawOpacity) && rawOpacity >= 5 && rawOpacity <= 100
+        ? Math.round(rawOpacity)
+        : (d.logoOpacity ?? 100),
+    logoPositionMode:
+      raw.logoPositionMode && allowedLogoPositionModes.includes(raw.logoPositionMode)
+        ? raw.logoPositionMode
+        : (d.logoPositionMode ?? 'header'),
+    logoPosXPercent:
+      Number.isFinite(rawPosX) && rawPosX >= 0 && rawPosX <= 100
+        ? Math.round(rawPosX)
+        : (d.logoPosXPercent ?? 50),
+    logoPosYPercent:
+      Number.isFinite(rawPosY) && rawPosY >= 0 && rawPosY <= 100
+        ? Math.round(rawPosY)
+        : (d.logoPosYPercent ?? 35),
     businessName: (() => {
       const cleaned = cleanStr(raw.businessName, d.businessName, 60).trim();
       const lower = cleaned.toLowerCase();
@@ -948,6 +986,18 @@ export function sanitizeTicketCustomization(
     fontSize:
       raw.fontSize && ALLOWED_FONT_SIZES.includes(raw.fontSize) ? raw.fontSize : d.fontSize,
     uppercaseBusinessName: cleanBool(raw.uppercaseBusinessName, d.uppercaseBusinessName),
+    printableWidthMm80: (() => {
+      const n = Number(raw.printableWidthMm80);
+      return Number.isFinite(n) && n >= 60 && n <= 76 ? Math.round(n * 2) / 2 : (d.printableWidthMm80 ?? 70);
+    })(),
+    printableWidthMm58: (() => {
+      const n = Number(raw.printableWidthMm58);
+      return Number.isFinite(n) && n >= 42 && n <= 54 ? Math.round(n * 2) / 2 : (d.printableWidthMm58 ?? 48);
+    })(),
+    printOffsetXMm: (() => {
+      const n = Number(raw.printOffsetXMm);
+      return Number.isFinite(n) && n >= -6 && n <= 8 ? Math.round(n * 2) / 2 : (d.printOffsetXMm ?? 0);
+    })(),
   };
 }
 

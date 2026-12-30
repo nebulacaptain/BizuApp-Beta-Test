@@ -184,6 +184,7 @@ service cloud.firestore {
           'shift1OpeningFund', 'shift2OpeningFund',
           'shift1ActualCash', 'shift2ActualCash',
           'shift1Counted', 'shift2Counted',
+          'shift1CheckpointAt', 'shift1CheckpointBy',
           'observations', 'status', 'closedBy', 'closedAt',
           'createdAt', 'updatedAt'
         ])
@@ -200,6 +201,8 @@ service cloud.firestore {
         && isValidNumberRange(data.shift2ActualCash, 0, 10000000)
         && data.shift1Counted is bool
         && data.shift2Counted is bool
+        && (!('shift1CheckpointAt' in data) || (data.shift1CheckpointAt is string && data.shift1CheckpointAt.size() <= 40))
+        && (!('shift1CheckpointBy' in data) || (data.shift1CheckpointBy is string && data.shift1CheckpointBy.size() <= 80))
         && data.observations is string && data.observations.size() <= 1500
         && data.status is string && data.status in ['abierto', 'cerrado']
         && data.closedBy is string && data.closedBy.size() <= 80
@@ -1772,7 +1775,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['shift1Manager', 'shift2Manager', 'updatedAt'])
           )
           ||
-          // Action: Update Opening Funds & Actual Cash Counts while Open
+          // Action: Update Opening Funds, Actual Cash Counts & Turno 1 Checkpoint while Open
           (
             existing().status == 'abierto'
             && incoming().status == 'abierto'
@@ -1780,6 +1783,7 @@ service cloud.firestore {
               'shift1OpeningFund', 'shift2OpeningFund',
               'shift1ActualCash', 'shift2ActualCash',
               'shift1Counted', 'shift2Counted',
+              'shift1CheckpointAt', 'shift1CheckpointBy',
               'updatedAt'
             ])
           )

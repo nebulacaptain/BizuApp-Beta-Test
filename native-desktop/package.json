@@ -1,8 +1,8 @@
 {
   "name": "posdata-windows",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "author": "POS & Data",
-  "description": "POS & Data v1.0.0 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
+  "description": "POS & Data v1.0.2 - Punto de Venta y Control Operativo (Windows .exe con impresion termica ESC/POS raw y respaldo local)",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -64,7 +64,7 @@
       "createStartMenuShortcut": true,
       "menuCategory": "POS & Data",
       "shortcutName": "POS & Data",
-      "uninstallDisplayName": "POS & Data 1.0.0",
+      "uninstallDisplayName": "POS & Data 1.0.2",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "license": "build/LICENCIA-ES.txt",

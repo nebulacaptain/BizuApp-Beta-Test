@@ -32,7 +32,7 @@ const TXT_DB_PATH = path.join(DATA_DIR, 'POSData-BaseDeDatos.txt');
 const LEGACY_TXT_DB_PATH = path.join(app.getPath('documents'), 'BizuApp', 'BizuApp-BaseDeDatos.txt');
 const WEB_DIST_DIR = path.resolve(__dirname, 'web-dist');
 const WEB_DIST_PREFIX = WEB_DIST_DIR + path.sep;
-const APP_VERSION = app.getVersion() || '1.0.0';
+const APP_VERSION = app.getVersion() || '1.0.2';
 const GITHUB_REPO = (process.env.POSDATA_GITHUB_REPO || 'nebulacaptain/BizuApp-Beta-Test').trim();
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 // URL de producción (se actualiza tras desplegar Cloud Run; sobreescribible vía POSDATA_APP_URL)
@@ -721,6 +721,7 @@ ipcMain.handle('bizu:silentPrint', async (evt, deviceName) => {
       silent: true,
       printBackground: true,
       margins: { marginType: 'none' },
+      scaleFactor: 100,
       ...(deviceName ? { deviceName: String(deviceName) } : {}),
     };
     mainWindow.webContents.print(printOpts, (success) => {
@@ -756,6 +757,7 @@ ipcMain.handle('bizu:printEscPosRaw', async (evt, params) => {
       silent: true,
       printBackground: true,
       margins: { marginType: 'none' },
+      scaleFactor: 100,
       ...(deviceName ? { deviceName } : {}),
     };
     mainWindow.webContents.print(printOpts, (success, failureReason) => {

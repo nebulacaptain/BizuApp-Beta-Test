@@ -369,6 +369,8 @@ export default function App() {
   const isLegacyTheme = theme === 'legacy';
 
   const [selectedCutId, setSelectedCutId] = useState<string | null>(null);
+  const [posHasVisited, setPosHasVisited] = useState(false);
+  const [cutTicketScopeToPrint, setCutTicketScopeToPrint] = useState<'day' | 'shift1'>('day');
   const pendingCreatedCutIdRef = useRef<string | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
@@ -405,6 +407,11 @@ export default function App() {
     [activeOperatorSession, securitySettings, employees],
   );
   const [activeTab, setActiveTab] = useState<NavTab>('menu');
+  useEffect(() => {
+    if (activeTab === 'pos') {
+      setPosHasVisited(true);
+    }
+  }, [activeTab]);
   const [activeShift, setActiveShift] = useState<ShiftId>('1');
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [branchLockNotice, setBranchLockNotice] = useState<string | null>(null);
@@ -2178,7 +2185,16 @@ export default function App() {
     setPrepTicketToPrint(null);
     setQuoteToPrint(null);
     setCustomerReceiptToPrint(null);
+    setCutTicketScopeToPrint('day');
     triggerThermalPrint();
+  }
+
+  function handlePrintShift1CheckpointTicket() {
+    setPrepTicketToPrint(null);
+    setQuoteToPrint(null);
+    setCustomerReceiptToPrint(null);
+    setCutTicketScopeToPrint('shift1');
+    triggerThermalPrint(() => setCutTicketScopeToPrint('day'));
   }
 
   function handlePrintCustomerReceipt(receipt: CustomerReceiptData) {
@@ -2945,301 +2961,12 @@ export default function App() {
           )}
 
           <Suspense fallback={<ViewLoadingFallback />}>
-          {effectiveTab === 'menu' ? (
-            <MainMenuGrid
-              activeBranch={activeBranch}
-              activeCut={activeCut}
-              daySummary={daySummary}
-              productsCount={products.filter((p) => p.active).length}
-              openAccountsCount={openAccountsCount}
-              occupiedTablesCount={occupiedTablesCount}
-              pendingDeliveryCount={pendingDeliveryCount}
-              quotesCount={branchQuotes.length}
-              pendingPrepCount={pendingPrepCount}
-              pendingCfdiCount={pendingCfdiCount}
-              pendingReceivablesCount={pendingReceivablesCount}
-              lowStockCount={lowStockCount}
-              businessSector={preferences.businessSector}
-              isLegacy={isLegacyTheme}
-              hasOpenShift={Boolean(openBranchCut)}
-              allowedModules={resolvedPermissions}
-              onSelectSection={handleSelectSectionGuarded}
-              onRestrictedClick={(key, label) => handleRestrictedAccess(key, label)}
-              onOpenShift={handleHomeOpenShift}
-              onCloseShift={handleHomeCloseShift}
-              onLockBranch={() => {
-                if (resolvedPermissions.sucursal === false) {
-                  handleRestrictedAccess('sucursal', 'Cambiar Sucursal');
-                  return;
-                }
-                handleLockBranch();
-              }}
-            />
-          ) : effectiveTab === 'caja' ? (
-            <UnifiedCashDeskView
-                cut={activeCut}
-                summary={daySummary}
-                cuts={branchCuts}
-                activeBranch={activeBranch}
-                employees={employees}
-                orders={orders}
-                expenses={expenses}
-                movements={movements}
-                activeShift={activeShift}
-                preferences={preferences}
-                onActiveShiftChange={setActiveShift}
-                onSelectCut={(cutId) => {
-                  pendingCreatedCutIdRef.current = null;
-                  setSelectedCutId(cutId);
-                }}
-                onCreateCut={async (params) => {
-                  await safeRun(async () => {
-                    await createValidatedDailyCut(params);
-                    setActiveTab('caja');
-                  }, true);
-                }}
-                onAddOrder={async (params) => {
-                  if (!activeCut) return;
-                  await safeRun(async () => {
-                    const useOfflineFolio = !navigator.onLine;
-                    const resolvedFolio = useOfflineFolio
-                      ? generateCollisionFreeFolio({
-                          prefix: 'COM',
-                          branchName: activeBranch.name,
-                          branchId: activeBranch.id,
-                          registerCode: preferences.registerCode,
-                        })
-                      : params.folio;
-                    const orderPayload = { ...params, folio: resolvedFolio };
-                    if (useOfflineFolio) {
-                      await enqueueOfflineOp({
-                        kind: 'order',
-                        label: orderPayload.description || `Comanda ${resolvedFolio}`,
-                        amount: orderPayload.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: resolvedFolio,
-                        payload: orderPayload as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        'entrada',
-                        `Guardado offline (${resolvedFolio})`,
-                        'Sin internet: se sincronizará automáticamente al reconectar.',
-                        { amount: orderPayload.amount },
-                      );
-                      return;
-                    }
-                    try {
-                      await bizuService.createOrder(uid, activeCut.id, orderPayload);
-                    } catch (err) {
-                      if (!isLikelyNetworkError(err)) throw err;
-                      const safeFolio = generateCollisionFreeFolio({
-                        prefix: 'COM',
-                        branchName: activeBranch.name,
-                        branchId: activeBranch.id,
-                        registerCode: preferences.registerCode,
-                      });
-                      await enqueueOfflineOp({
-                        kind: 'order',
-                        label: orderPayload.description || `Comanda ${safeFolio}`,
-                        amount: orderPayload.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: safeFolio,
-                        payload: { ...orderPayload, folio: safeFolio } as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        'entrada',
-                        `Encolado offline (${safeFolio})`,
-                        'Red inestable: operación protegida en cola local IndexedDB.',
-                        { amount: orderPayload.amount },
-                      );
-                      return;
-                    }
-                    notifyOtherDevices(
-                      'cash_entry',
-                      'entrada',
-                      `Entrada ${resolvedFolio}`,
-                      `${params.description || 'Venta registrada'} · Turno ${params.shift}`,
-                      { amount: params.amount },
-                    );
-                  }, true);
-                }}
-                onDeleteOrder={async (orderId) => {
-                  if (!activeCut) return;
-                  const targetOrder = orders.find((o) => o.id === orderId);
-                  const approval = await requestPinAuthorization(
-                    `Cancelar venta cerrada ${targetOrder?.folio || orderId}`,
-                    'encargado',
-                    {
-                      sensitiveKey: 'cancelar_venta_cerrada',
-                      affectedAmount: targetOrder?.amount,
-                      referenceFolio: targetOrder?.folio,
-                    },
-                  );
-                  if (!approval) return;
-                  await safeRun(async () => {
-                    await bizuService.deleteOrder(activeCut.id, orderId);
-                    logAudit(
-                      'cancelar_venta_cerrada',
-                      `Venta ${targetOrder?.folio || orderId} cancelada (${targetOrder?.description || 'Caja'})`,
-                      {
-                        amount: targetOrder?.amount ?? 0,
-                        authorizedBy: approval.name,
-                        authorizerRole: approval.role,
-                        reason: approval.reason,
-                        referenceFolio: targetOrder?.folio,
-                      },
-                    );
-                  });
-                }}
-                onAddExpense={async (params) => {
-                  if (!activeCut) return;
-                  await safeRun(async () => {
-                    if (!navigator.onLine) {
-                      const safeFolio = generateCollisionFreeFolio({
-                        prefix: 'GAS',
-                        branchName: activeBranch.name,
-                        branchId: activeBranch.id,
-                        registerCode: preferences.registerCode,
-                      });
-                      await enqueueOfflineOp({
-                        kind: 'expense',
-                        label: `${params.concept} (${params.category})`,
-                        amount: params.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: safeFolio,
-                        payload: {
-                          ...params,
-                          folio: safeFolio,
-                          attachment: null,
-                        } as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        'salida',
-                        `Gasto guardado offline (${safeFolio})`,
-                        'Se sincronizará automáticamente al volver internet.',
-                        { amount: params.amount },
-                      );
-                      return;
-                    }
-                    await bizuService.createExpenseWithReceipt(uid, activeCut.id, params);
-                    notifyOtherDevices(
-                      'cash_exit',
-                      'salida',
-                      `Salida ${params.folio}`,
-                      `${params.concept} (${params.category}) · Turno ${params.shift}`,
-                      { amount: params.amount },
-                    );
-                  }, true);
-                }}
-                onDeleteExpense={async (expense) => {
-                  if (!activeCut) return;
-                  await safeRun(async () => {
-                    await bizuService.deleteExpense(activeCut.id, expense.id, expense.hasAttachment);
-                  });
-                }}
-                onAddMovement={async (params) => {
-                  if (!activeCut) return;
-                  await safeRun(async () => {
-                    if (!navigator.onLine) {
-                      const safeFolio = generateCollisionFreeFolio({
-                        prefix: 'MOV',
-                        branchName: activeBranch.name,
-                        branchId: activeBranch.id,
-                        registerCode: preferences.registerCode,
-                      });
-                      await enqueueOfflineOp({
-                        kind: 'cash_movement',
-                        label: `${params.concept} (${params.type})`,
-                        amount: params.amount,
-                        branchId: activeBranch.id,
-                        cutId: activeCut.id,
-                        folio: safeFolio,
-                        payload: params as unknown as Record<string, unknown>,
-                      });
-                      pushNotification(
-                        params.type === 'entrada' ? 'entrada' : 'salida',
-                        `Movimiento guardado offline (${safeFolio})`,
-                        'Se sincronizará automáticamente al volver internet.',
-                        { amount: params.amount },
-                      );
-                      return;
-                    }
-                    await bizuService.createCashMovement(uid, activeCut.id, params);
-                    notifyOtherDevices(
-                      params.type === 'entrada' ? 'cash_entry' : 'cash_exit',
-                      params.type === 'entrada' ? 'entrada' : 'salida',
-                      params.type === 'entrada'
-                        ? 'Reposición de efectivo'
-                        : params.type === 'retiro'
-                          ? 'Retiro de caja'
-                          : 'Depósito registrado',
-                      `${params.concept} · Turno ${params.shift}`,
-                      { amount: params.amount },
-                    );
-                  }, true);
-                }}
-                onDeleteMovement={async (movementId) => {
-                  if (!activeCut) return;
-                  const targetMov = movements.find((m) => m.id === movementId);
-                  const approval = await requestPinAuthorization(
-                    `Eliminar movimiento de caja (${targetMov?.concept || movementId})`,
-                    'encargado',
-                    {
-                      sensitiveKey: 'eliminar_pago',
-                      affectedAmount: targetMov?.amount,
-                    },
-                  );
-                  if (!approval) return;
-                  await safeRun(async () => {
-                    await bizuService.deleteCashMovement(activeCut.id, movementId);
-                    logAudit(
-                      'eliminar_pago',
-                      `Movimiento eliminado: ${targetMov?.concept || movementId}`,
-                      {
-                        amount: targetMov?.amount ?? 0,
-                        authorizedBy: approval.name,
-                        authorizerRole: approval.role,
-                        reason: approval.reason,
-                      },
-                    );
-                  });
-                }}
-                onGoToShiftCut={(shift) => {
-                  setActiveShift(shift);
-                  setActiveTab('corte');
-                }}
-                onGoToNotebook={() => setActiveTab('notebook')}
-                onGoToHistory={() => setActiveTab('historial')}
-                onReopenCut={async () => {
-                  if (!activeCut) return;
-                  if (!ensureCanReopenCut(activeCut.id)) return;
-                  const approval = await requestPinAuthorization(
-                    `Reabrir jornada cerrada (${activeCut.date})`,
-                    'encargado',
-                    { sensitiveKey: 'reabrir_cuenta', referenceFolio: activeCut.date },
-                  );
-                  if (!approval) return;
-                  await safeRun(async () => {
-                    await bizuService.reopenDailyCut(activeCut.id);
-                    logAudit('reapertura_jornada', `Jornada ${activeCut.date} reabierta desde Caja`, {
-                      authorizedBy: approval.name,
-                      authorizerRole: approval.role,
-                      reason: approval.reason,
-                      referenceFolio: activeCut.date,
-                    });
-                    notifyOtherDevices(
-                      'shift_cut',
-                      'cuenta',
-                      'Jornada reabierta',
-                      `${activeBranch.name} · ${activeCut.date}`,
-                    );
-                  });
-                }}
-              />
-            ) : effectiveTab === 'pos' ? (
+          {/* Keep PointOfSaleView mounted once visited so active comanda state never clears when switching tabs */}
+          {(effectiveTab === 'pos' || posHasVisited) && (
+            <div
+              className={effectiveTab === 'pos' ? '' : 'hidden'}
+              aria-hidden={effectiveTab !== 'pos'}
+            >
               <PointOfSaleView
                 cut={activeCut}
                 activeBranch={activeBranch}
@@ -3702,6 +3429,302 @@ export default function App() {
                     count = await bizuService.seedDefaultCafeModifiers(uid, modifierGroups);
                   }, true);
                   return count;
+                }}
+              />
+            </div>
+          )}
+          {effectiveTab === 'pos' ? null : effectiveTab === 'menu' ? (
+            <MainMenuGrid
+              activeBranch={activeBranch}
+              activeCut={activeCut}
+              daySummary={daySummary}
+              productsCount={products.filter((p) => p.active).length}
+              openAccountsCount={openAccountsCount}
+              occupiedTablesCount={occupiedTablesCount}
+              pendingDeliveryCount={pendingDeliveryCount}
+              quotesCount={branchQuotes.length}
+              pendingPrepCount={pendingPrepCount}
+              pendingCfdiCount={pendingCfdiCount}
+              pendingReceivablesCount={pendingReceivablesCount}
+              lowStockCount={lowStockCount}
+              businessSector={preferences.businessSector}
+              isLegacy={isLegacyTheme}
+              hasOpenShift={Boolean(openBranchCut)}
+              allowedModules={resolvedPermissions}
+              onSelectSection={handleSelectSectionGuarded}
+              onRestrictedClick={(key, label) => handleRestrictedAccess(key, label)}
+              onOpenShift={handleHomeOpenShift}
+              onCloseShift={handleHomeCloseShift}
+              onLockBranch={() => {
+                if (resolvedPermissions.sucursal === false) {
+                  handleRestrictedAccess('sucursal', 'Cambiar Sucursal');
+                  return;
+                }
+                handleLockBranch();
+              }}
+            />
+          ) : effectiveTab === 'caja' ? (
+            <UnifiedCashDeskView
+                cut={activeCut}
+                summary={daySummary}
+                cuts={branchCuts}
+                activeBranch={activeBranch}
+                employees={employees}
+                orders={orders}
+                expenses={expenses}
+                movements={movements}
+                activeShift={activeShift}
+                preferences={preferences}
+                onActiveShiftChange={setActiveShift}
+                onSelectCut={(cutId) => {
+                  pendingCreatedCutIdRef.current = null;
+                  setSelectedCutId(cutId);
+                }}
+                onCreateCut={async (params) => {
+                  await safeRun(async () => {
+                    await createValidatedDailyCut(params);
+                    setActiveTab('caja');
+                  }, true);
+                }}
+                onAddOrder={async (params) => {
+                  if (!activeCut) return;
+                  await safeRun(async () => {
+                    const useOfflineFolio = !navigator.onLine;
+                    const resolvedFolio = useOfflineFolio
+                      ? generateCollisionFreeFolio({
+                          prefix: 'COM',
+                          branchName: activeBranch.name,
+                          branchId: activeBranch.id,
+                          registerCode: preferences.registerCode,
+                        })
+                      : params.folio;
+                    const orderPayload = { ...params, folio: resolvedFolio };
+                    if (useOfflineFolio) {
+                      await enqueueOfflineOp({
+                        kind: 'order',
+                        label: orderPayload.description || `Comanda ${resolvedFolio}`,
+                        amount: orderPayload.amount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: resolvedFolio,
+                        payload: orderPayload as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        'entrada',
+                        `Guardado offline (${resolvedFolio})`,
+                        'Sin internet: se sincronizará automáticamente al reconectar.',
+                        { amount: orderPayload.amount },
+                      );
+                      return;
+                    }
+                    try {
+                      await bizuService.createOrder(uid, activeCut.id, orderPayload);
+                    } catch (err) {
+                      if (!isLikelyNetworkError(err)) throw err;
+                      const safeFolio = generateCollisionFreeFolio({
+                        prefix: 'COM',
+                        branchName: activeBranch.name,
+                        branchId: activeBranch.id,
+                        registerCode: preferences.registerCode,
+                      });
+                      await enqueueOfflineOp({
+                        kind: 'order',
+                        label: orderPayload.description || `Comanda ${safeFolio}`,
+                        amount: orderPayload.amount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: safeFolio,
+                        payload: { ...orderPayload, folio: safeFolio } as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        'entrada',
+                        `Encolado offline (${safeFolio})`,
+                        'Red inestable: operación protegida en cola local IndexedDB.',
+                        { amount: orderPayload.amount },
+                      );
+                      return;
+                    }
+                    notifyOtherDevices(
+                      'cash_entry',
+                      'entrada',
+                      `Entrada ${resolvedFolio}`,
+                      `${params.description || 'Venta registrada'} · Turno ${params.shift}`,
+                      { amount: params.amount },
+                    );
+                  }, true);
+                }}
+                onDeleteOrder={async (orderId) => {
+                  if (!activeCut) return;
+                  const targetOrder = orders.find((o) => o.id === orderId);
+                  const approval = await requestPinAuthorization(
+                    `Cancelar venta cerrada ${targetOrder?.folio || orderId}`,
+                    'encargado',
+                    {
+                      sensitiveKey: 'cancelar_venta_cerrada',
+                      affectedAmount: targetOrder?.amount,
+                      referenceFolio: targetOrder?.folio,
+                    },
+                  );
+                  if (!approval) return;
+                  await safeRun(async () => {
+                    await bizuService.deleteOrder(activeCut.id, orderId);
+                    logAudit(
+                      'cancelar_venta_cerrada',
+                      `Venta ${targetOrder?.folio || orderId} cancelada (${targetOrder?.description || 'Caja'})`,
+                      {
+                        amount: targetOrder?.amount ?? 0,
+                        authorizedBy: approval.name,
+                        authorizerRole: approval.role,
+                        reason: approval.reason,
+                        referenceFolio: targetOrder?.folio,
+                      },
+                    );
+                  });
+                }}
+                onAddExpense={async (params) => {
+                  if (!activeCut) return;
+                  await safeRun(async () => {
+                    if (!navigator.onLine) {
+                      const safeFolio = generateCollisionFreeFolio({
+                        prefix: 'GAS',
+                        branchName: activeBranch.name,
+                        branchId: activeBranch.id,
+                        registerCode: preferences.registerCode,
+                      });
+                      await enqueueOfflineOp({
+                        kind: 'expense',
+                        label: `${params.concept} (${params.category})`,
+                        amount: params.amount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: safeFolio,
+                        payload: {
+                          ...params,
+                          folio: safeFolio,
+                          attachment: null,
+                        } as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        'salida',
+                        `Gasto guardado offline (${safeFolio})`,
+                        'Se sincronizará automáticamente al volver internet.',
+                        { amount: params.amount },
+                      );
+                      return;
+                    }
+                    await bizuService.createExpenseWithReceipt(uid, activeCut.id, params);
+                    notifyOtherDevices(
+                      'cash_exit',
+                      'salida',
+                      `Salida ${params.folio}`,
+                      `${params.concept} (${params.category}) · Turno ${params.shift}`,
+                      { amount: params.amount },
+                    );
+                  }, true);
+                }}
+                onDeleteExpense={async (expense) => {
+                  if (!activeCut) return;
+                  await safeRun(async () => {
+                    await bizuService.deleteExpense(activeCut.id, expense.id, expense.hasAttachment);
+                  });
+                }}
+                onAddMovement={async (params) => {
+                  if (!activeCut) return;
+                  await safeRun(async () => {
+                    if (!navigator.onLine) {
+                      const safeFolio = generateCollisionFreeFolio({
+                        prefix: 'MOV',
+                        branchName: activeBranch.name,
+                        branchId: activeBranch.id,
+                        registerCode: preferences.registerCode,
+                      });
+                      await enqueueOfflineOp({
+                        kind: 'cash_movement',
+                        label: `${params.concept} (${params.type})`,
+                        amount: params.amount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: safeFolio,
+                        payload: params as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        params.type === 'entrada' ? 'entrada' : 'salida',
+                        `Movimiento guardado offline (${safeFolio})`,
+                        'Se sincronizará automáticamente al volver internet.',
+                        { amount: params.amount },
+                      );
+                      return;
+                    }
+                    await bizuService.createCashMovement(uid, activeCut.id, params);
+                    notifyOtherDevices(
+                      params.type === 'entrada' ? 'cash_entry' : 'cash_exit',
+                      params.type === 'entrada' ? 'entrada' : 'salida',
+                      params.type === 'entrada'
+                        ? 'Reposición de efectivo'
+                        : params.type === 'retiro'
+                          ? 'Retiro de caja'
+                          : 'Depósito registrado',
+                      `${params.concept} · Turno ${params.shift}`,
+                      { amount: params.amount },
+                    );
+                  }, true);
+                }}
+                onDeleteMovement={async (movementId) => {
+                  if (!activeCut) return;
+                  const targetMov = movements.find((m) => m.id === movementId);
+                  const approval = await requestPinAuthorization(
+                    `Eliminar movimiento de caja (${targetMov?.concept || movementId})`,
+                    'encargado',
+                    {
+                      sensitiveKey: 'eliminar_pago',
+                      affectedAmount: targetMov?.amount,
+                    },
+                  );
+                  if (!approval) return;
+                  await safeRun(async () => {
+                    await bizuService.deleteCashMovement(activeCut.id, movementId);
+                    logAudit(
+                      'eliminar_pago',
+                      `Movimiento eliminado: ${targetMov?.concept || movementId}`,
+                      {
+                        amount: targetMov?.amount ?? 0,
+                        authorizedBy: approval.name,
+                        authorizerRole: approval.role,
+                        reason: approval.reason,
+                      },
+                    );
+                  });
+                }}
+                onGoToShiftCut={(shift) => {
+                  setActiveShift(shift);
+                  setActiveTab('corte');
+                }}
+                onGoToNotebook={() => setActiveTab('notebook')}
+                onGoToHistory={() => setActiveTab('historial')}
+                onReopenCut={async () => {
+                  if (!activeCut) return;
+                  if (!ensureCanReopenCut(activeCut.id)) return;
+                  const approval = await requestPinAuthorization(
+                    `Reabrir jornada cerrada (${activeCut.date})`,
+                    'encargado',
+                    { sensitiveKey: 'reabrir_cuenta', referenceFolio: activeCut.date },
+                  );
+                  if (!approval) return;
+                  await safeRun(async () => {
+                    await bizuService.reopenDailyCut(activeCut.id);
+                    logAudit('reapertura_jornada', `Jornada ${activeCut.date} reabierta desde Caja`, {
+                      authorizedBy: approval.name,
+                      authorizerRole: approval.role,
+                      reason: approval.reason,
+                      referenceFolio: activeCut.date,
+                    });
+                    notifyOtherDevices(
+                      'shift_cut',
+                      'cuenta',
+                      'Jornada reabierta',
+                      `${activeBranch.name} · ${activeCut.date}`,
+                    );
+                  });
                 }}
               />
             ) : effectiveTab === 'mesas' ? (
@@ -4880,12 +4903,36 @@ export default function App() {
                 summary={daySummary}
                 movements={movements}
                 activeShift={activeShift}
+                defaultValidatorName={resolvedDisplayName || activeOperatorName || ''}
                 onActiveShiftChange={setActiveShift}
                 onUpdateCashValues={async (values) => {
                   await safeRun(async () => {
                     await bizuService.updateDailyCutCashValues(activeCut.id, values);
                   });
                 }}
+                onRecordShift1Checkpoint={async (params) => {
+                  await safeRun(async () => {
+                    const res = await bizuService.recordShift1Checkpoint(activeCut.id, {
+                      shift1ActualCash: params.shift1ActualCash,
+                      checkpointBy: params.checkpointBy,
+                      ...(params.transferToShift2Opening
+                        ? { shift2OpeningFund: params.shift1ActualCash }
+                        : {}),
+                    });
+                    notifyOtherDevices(
+                      'shift_cut',
+                      'cuenta',
+                      'Checkpoint Turno 1 registrado',
+                      `${activeBranch.name} · ${res.checkpointBy} (${res.checkpointAt}) · Jornada abierta en Turno 2`,
+                      { amount: params.shift1ActualCash },
+                    );
+                    if (params.printPartialTicket) {
+                      handlePrintShift1CheckpointTicket();
+                    }
+                    setActiveShift('2');
+                  }, true);
+                }}
+                onPrintShift1Checkpoint={handlePrintShift1CheckpointTicket}
                 onAddMovement={async (params) => {
                   await safeRun(async () => {
                     if (!navigator.onLine) {
@@ -5097,6 +5144,7 @@ export default function App() {
             branchName={activeBranch.name}
             businessName={preferences.businessName || 'POS & Data'}
             width={ticketWidth}
+            ticketConfig={preferences.ticketConfig}
             isPrintMount
           />
         ) : quoteToPrint ? (
@@ -5135,6 +5183,7 @@ export default function App() {
               width={ticketWidth}
               includeExpensesDetail={includeExpensesOnTicket}
               config={preferences.ticketConfig}
+              scope={cutTicketScopeToPrint}
               isPrintMount
             />
           )

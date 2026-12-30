@@ -1,14 +1,17 @@
+import type React from 'react';
 import {
   parsePrepTicketItems,
   type PrepTicketRecord,
   type TicketWidth,
 } from '../types/bizu';
+import type { TicketCustomization } from '../utils/appPreferences';
 
 interface KitchenPrepTicketProps {
   ticket: PrepTicketRecord;
   branchName: string;
   businessName: string;
   width: TicketWidth;
+  ticketConfig?: TicketCustomization;
   isPrintMount?: boolean;
 }
 
@@ -17,16 +20,35 @@ export function KitchenPrepTicket({
   branchName,
   businessName,
   width,
+  ticketConfig,
   isPrintMount = false,
 }: KitchenPrepTicketProps) {
   const items = parsePrepTicketItems(ticket.itemsJson);
-  const widthClass = width === '58mm' ? 'w-[58mm] text-[11px]' : 'w-[80mm] text-[12px]';
+  const widthClass =
+    width === '58mm'
+      ? isPrintMount
+        ? 'ticket-58mm text-[11px]'
+        : 'w-[58mm] text-[11px]'
+      : isPrintMount
+        ? 'ticket-80mm text-[12px]'
+        : 'w-[80mm] text-[12px]';
+
+  const printCalibrationStyle = isPrintMount
+    ? ({
+        '--ticket-print-width-80': `${ticketConfig?.printableWidthMm80 ?? 70}mm`,
+        '--ticket-print-width-58': `${ticketConfig?.printableWidthMm58 ?? 48}mm`,
+        '--ticket-print-offset-x': `${ticketConfig?.printOffsetXMm ?? 0}mm`,
+      } as React.CSSProperties)
+    : undefined;
 
   return (
     <div
-      className={`bizu-thermal-ticket ${widthClass} mx-auto bg-white text-black font-mono leading-snug p-2.5 ${
-        isPrintMount ? '' : 'border border-neutral-300 shadow-sm rounded'
-      }`}
+      style={printCalibrationStyle}
+      className={`bizu-thermal-ticket ${
+        isPrintMount
+          ? `hidden print-only-ticket ${widthClass}`
+          : `${widthClass} mx-auto border border-neutral-300 shadow-sm rounded p-2.5`
+      } bg-white text-black font-mono leading-snug`}
     >
       <div className="text-center border-b-2 border-dashed border-black pb-1.5 mb-2">
         <div className="text-[10px] uppercase tracking-widest font-bold">

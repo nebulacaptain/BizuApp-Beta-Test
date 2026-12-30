@@ -1251,8 +1251,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is reset to consolidated 1.0.0 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.0');
+test('version is bumped to 1.0.2 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.2');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1267,23 +1267,23 @@ test('version is reset to consolidated 1.0.0 and GitHub-linked update comparison
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.0');
-  assert.equal(desktopPkg.version, '1.0.0');
-  assert.equal(androidPkg.version, '1.0.0');
-  assert.equal(versionManifest.version, '1.0.0');
+  assert.equal(rootPkg.version, '1.0.2');
+  assert.equal(desktopPkg.version, '1.0.2');
+  assert.equal(androidPkg.version, '1.0.2');
+  assert.equal(versionManifest.version, '1.0.2');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
-  assert.ok(compareSemver('1.0.1', '1.0.0') > 0);
+  assert.ok(compareSemver('1.0.2', '1.0.1') > 0);
   assert.ok(compareSemver('1.1.0', '1.0.9') > 0);
   assert.equal(compareSemver('v1.0.0', '1.0.0'), 0);
   assert.ok(compareSemver('0.9.9', '1.0.0') < 0);
 
   assert.equal(
     isRemoteUpdateNewer({
-      currentVersion: '1.0.0',
-      currentBuildId: '1.0.0-r10-abc12345',
-      remoteVersion: '1.0.1',
-      remoteBuildId: '1.0.1-r11-def67890',
+      currentVersion: '1.0.1',
+      currentBuildId: '1.0.1-r10-abc12345',
+      remoteVersion: '1.0.2',
+      remoteBuildId: '1.0.2-r11-def67890',
     }),
     true,
   );
@@ -1477,7 +1477,7 @@ test('TicketCustomizer includes 2 additional presets and supports left/center/ri
     'TicketCustomizer must expose Restaurante / Comanda and Ejecutivo / Fiscal presets',
   );
   assert.ok(
-    customizerSrc.includes("updateField('logoAlign'") &&
+    (customizerSrc.includes("updateField('logoAlign'") || customizerSrc.includes('logoAlign: id')) &&
       customizerSrc.includes('Izquierda') &&
       customizerSrc.includes('Centro') &&
       customizerSrc.includes('Derecha'),
@@ -1740,8 +1740,9 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
   assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
 
-  assert.equal(PATCH_NOTES.length, 1, 'All patch notes should be encapsulated into consolidated v1.0.0');
-  assert.equal(PATCH_NOTES[0].version, '1.0.0');
+  assert.equal(PATCH_NOTES[0].version, '1.0.2');
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.1'));
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
 
   const settingsSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
@@ -1920,7 +1921,141 @@ test('consolidated v1.0.0 simplifies DETALLE DE SALIDAS (no GTO/time) and wires 
   assert.ok(posSrc.includes('copyThermalTicketImageToClipboard'));
 });
 
+test('v1.0.1 removes XML/PDF self-invoice QR, persists POS draft across tab switches, and enforces solid-black thermal printing', () => {
+  const saleTicketSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CustomerSaleTicket.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    !saleTicketSrc.includes('AUTOFACTURA CFDI 4.0') &&
+      !saleTicketSrc.includes('Escanea para generar tu XML y PDF'),
+    'CustomerSaleTicket must not render XML/PDF self-invoice QR block',
+  );
+  assert.ok(
+    !saleTicketSrc.includes('opacity-85') && !saleTicketSrc.includes('opacity-80'),
+    'CustomerSaleTicket must not use gray translucent opacity on thermal print text',
+  );
 
+  const canvasSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/utils/thermalTicketCanvas.ts'),
+    'utf8',
+  );
+  assert.ok(
+    !canvasSrc.includes('AUTOFACTURA CFDI 4.0') &&
+      !canvasSrc.includes('Escanea para generar tu XML y PDF'),
+    'thermalTicketCanvas must not render XML/PDF self-invoice QR block',
+  );
 
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+  assert.ok(cssSrc.includes('.print-only-ticket *'));
+  assert.ok(cssSrc.includes('opacity: 1 !important;'));
+  assert.ok(cssSrc.includes('color: #000000 !important;'));
 
+  const posSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'),
+    'utf8',
+  );
+  assert.ok(posSrc.includes('loadPosComposerDraft'));
+  assert.ok(posSrc.includes('savePosComposerDraft'));
+  assert.ok(posSrc.includes('clearPosComposerDraft'));
+});
 
+test('v1.0.2 keeps POS mounted + table drafts, calibrates 80mm thermal alignment, adds Turno 1 checkpoint, unifies Libreta Ambos, adds Caja calendar, and splits Consolidado by payment method', () => {
+  // 1. POS persistent mount + per-table draft persistence
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(appSrc.includes('posHasVisited') && appSrc.includes("activeTab === 'pos'"));
+  assert.ok(appSrc.includes("className={effectiveTab === 'pos' ? '' : 'hidden'}"));
+  assert.equal(
+    (appSrc.match(/<PointOfSaleView/g) || []).length,
+    1,
+    'App.tsx must mount exactly one persistent PointOfSaleView instance',
+  );
+
+  const posSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'),
+    'utf8',
+  );
+  assert.ok(posSrc.includes('activeTableId?: string | null'));
+  assert.ok(posSrc.includes('getPosDraftStorageKey(branchId, tableId)'));
+  assert.ok(posSrc.includes('loadPosComposerDraft(activeBranch.id, activeTableId)'));
+
+  // 2. 80mm / 58mm flush-left alignment, safe default printable width, calibration sliders & Electron scaleFactor 100
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+  assert.ok(cssSrc.includes('margin-left: var(--ticket-print-offset-x, 0mm) !important;'));
+  assert.ok(cssSrc.includes('width: var(--ticket-print-width-80, 70mm) !important;'));
+  assert.ok(cssSrc.includes('width: var(--ticket-print-width-58, 48mm) !important;'));
+
+  const customizerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TicketCustomizer.tsx'),
+    'utf8',
+  );
+  assert.ok(customizerSrc.includes('Calibración de Impresora Térmica'));
+  assert.ok(customizerSrc.includes('printableWidthMm80') && customizerSrc.includes('printOffsetXMm'));
+
+  const electronMainSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'native-desktop/main.cjs'),
+    'utf8',
+  );
+  assert.ok(electronMainSrc.includes('scaleFactor: 100'));
+
+  // 3. Turno 1 checkpoint without closing the day + Firestore rules + partial ticket
+  const shiftCutSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ShiftCutView.tsx'),
+    'utf8',
+  );
+  assert.ok(shiftCutSrc.includes('onRecordShift1Checkpoint'));
+  assert.ok(shiftCutSrc.includes('Checkpoint Turno 1'));
+
+  const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  assert.ok(rulesSrc.includes('shift1CheckpointAt') && rulesSrc.includes('shift1CheckpointBy'));
+
+  const thermalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ThermalTicket.tsx'),
+    'utf8',
+  );
+  assert.ok(thermalSrc.includes('CORTE PARCIAL · TURNO 1'));
+
+  // 4. Unified single-sheet Libreta del Día ("ambos")
+  const notebookCanvasSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/utils/notebookCanvas.ts'),
+    'utf8',
+  );
+  assert.ok(notebookCanvasSrc.includes('buildUnifiedDayNotebookSummary'));
+  assert.ok(notebookCanvasSrc.includes('Jornada Completa'));
+  const notebookViewSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/NotebookPreviewView.tsx'),
+    'utf8',
+  );
+  assert.ok(notebookViewSrc.includes('buildUnifiedDayNotebookSummary'));
+  assert.ok(notebookViewSrc.includes('Jornada Completa'));
+
+  // 5. Calendar picker in Entradas y Salidas (UnifiedCashDeskView)
+  const cashDeskSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/UnifiedCashDeskView.tsx'),
+    'utf8',
+  );
+  assert.ok(cashDeskSrc.includes('CutHistoryCalendarPicker'));
+
+  // 6. Consolidado Turno 1 vs Turno 2 separated by payment method
+  assert.ok(shiftCutSrc.includes('Ventas en Efectivo'));
+  assert.ok(shiftCutSrc.includes('Ventas con Tarjeta'));
+  assert.ok(shiftCutSrc.includes('Ventas por Transferencia'));
+
+  // 7. Customer ticket logo: larger size (up to 220px), opacity (5-100%), draggable free position & PNG/print support
+  assert.ok(cssSrc.includes('*:not([data-ticket-logo])'));
+  assert.ok(customizerSrc.includes('max={220}') && customizerSrc.includes('logoOpacity'));
+  assert.ok(customizerSrc.includes('logoPositionMode') && customizerSrc.includes('interactiveLogoDrag'));
+
+  const saleTicketSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CustomerSaleTicket.tsx'),
+    'utf8',
+  );
+  assert.ok(saleTicketSrc.includes('data-ticket-logo="true"'));
+  assert.ok(saleTicketSrc.includes('handleLogoPointerDown') && saleTicketSrc.includes('logoPosXPercent'));
+
+  const ticketCanvasSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/utils/thermalTicketCanvas.ts'),
+    'utf8',
+  );
+  assert.ok(ticketCanvasSrc.includes('backgroundLogo') && ticketCanvasSrc.includes('ctx.globalAlpha'));
+});

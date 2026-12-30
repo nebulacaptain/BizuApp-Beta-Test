@@ -297,6 +297,165 @@ interface CartLine {
   manualPriceOverride?: boolean;
 }
 
+export interface PosComposerDraft {
+  cart: CartLine[];
+  editingAccountId: string | null;
+  activeTableId?: string | null;
+  accountName: string;
+  selectedCustomerId: string;
+  accountNotes: string;
+  discountType: 'none' | 'percent' | 'amount';
+  discountInput: string;
+  tipInput: string;
+  sellerEmployeeId: string;
+  activeSeatNumber: number;
+  useStoreCredit: boolean;
+  useLoyaltyPoints: boolean;
+}
+
+const POS_DRAFT_STORAGE_PREFIX = 'posdata_pos_draft_v1_';
+
+export function getPosDraftStorageKey(branchId: string, tableId?: string | null): string {
+  const base = `${POS_DRAFT_STORAGE_PREFIX}${branchId || 'default'}`;
+  return tableId ? `${base}__tbl_${tableId}` : base;
+}
+
+export function loadPosComposerDraft(
+  branchId: string,
+  tableId?: string | null,
+): PosComposerDraft | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(getPosDraftStorageKey(branchId, tableId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PosComposerDraft> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const validCart: CartLine[] = Array.isArray(parsed.cart)
+      ? parsed.cart
+          .filter(
+            (l): l is CartLine =>
+              Boolean(l) &&
+              typeof l === 'object' &&
+              typeof l.lineId === 'string' &&
+              typeof l.productId === 'string' &&
+              typeof l.name === 'string' &&
+              typeof l.qty === 'number' &&
+              Number.isFinite(l.qty) &&
+              l.qty > 0 &&
+              typeof l.unitFinalPrice === 'number' &&
+              Number.isFinite(l.unitFinalPrice),
+          )
+          .map((l) => {
+            const category = typeof l.category === 'string' ? l.category : 'General';
+            const course: ServiceCourse =
+              l.course === 'bebidas' ||
+              l.course === '1er_tiempo' ||
+              l.course === '2do_tiempo' ||
+              l.course === 'postre'
+                ? l.course
+                : inferDefaultCourse(category);
+            return {
+              lineId: l.lineId,
+              productId: l.productId,
+              sku: typeof l.sku === 'string' ? l.sku : '',
+              name: l.name,
+              category,
+              unitCost:
+                typeof l.unitCost === 'number' && Number.isFinite(l.unitCost) ? l.unitCost : 0,
+              qty: l.qty,
+              modifiers: Array.isArray(l.modifiers) ? l.modifiers : [],
+              note: typeof l.note === 'string' ? l.note : '',
+              unitFinalPrice: l.unitFinalPrice,
+              course,
+              seatNumber:
+                typeof l.seatNumber === 'number' &&
+                Number.isFinite(l.seatNumber) &&
+                l.seatNumber >= 1
+                  ? Math.floor(l.seatNumber)
+                  : 1,
+              sentToKitchen: Boolean(l.sentToKitchen),
+              ...(l.manualPriceOverride ? { manualPriceOverride: true } : {}),
+            };
+          })
+      : [];
+
+    const discountType =
+      parsed.discountType === 'percent' || parsed.discountType === 'amount'
+        ? parsed.discountType
+        : 'none';
+
+    return {
+      cart: validCart,
+      editingAccountId:
+        typeof parsed.editingAccountId === 'string' && parsed.editingAccountId.trim()
+          ? parsed.editingAccountId
+          : null,
+      activeTableId:
+        typeof parsed.activeTableId === 'string' && parsed.activeTableId.trim()
+          ? parsed.activeTableId
+          : null,
+      accountName: typeof parsed.accountName === 'string' ? parsed.accountName : '',
+      selectedCustomerId:
+        typeof parsed.selectedCustomerId === 'string' ? parsed.selectedCustomerId : '',
+      accountNotes: typeof parsed.accountNotes === 'string' ? parsed.accountNotes : '',
+      discountType,
+      discountInput: typeof parsed.discountInput === 'string' ? parsed.discountInput : '',
+      tipInput: typeof parsed.tipInput === 'string' ? parsed.tipInput : '',
+      sellerEmployeeId:
+        typeof parsed.sellerEmployeeId === 'string' ? parsed.sellerEmployeeId : '',
+      activeSeatNumber:
+        typeof parsed.activeSeatNumber === 'number' &&
+        Number.isFinite(parsed.activeSeatNumber) &&
+        parsed.activeSeatNumber >= 1
+          ? Math.floor(parsed.activeSeatNumber)
+          : 1,
+      useStoreCredit: Boolean(parsed.useStoreCredit),
+      useLoyaltyPoints: Boolean(parsed.useLoyaltyPoints),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function savePosComposerDraft(
+  branchId: string,
+  draft: PosComposerDraft,
+  tableId?: string | null,
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const key = getPosDraftStorageKey(branchId, tableId);
+  const isEmpty =
+    draft.cart.length === 0 &&
+    !draft.editingAccountId &&
+    !draft.accountName.trim() &&
+    !draft.selectedCustomerId &&
+    !draft.accountNotes.trim() &&
+    !draft.discountInput.trim() &&
+    !draft.tipInput.trim();
+  try {
+    if (isEmpty) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(draft));
+    }
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+}
+
+export function clearPosComposerDraft(branchId: string, tableId?: string | null): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(getPosDraftStorageKey(branchId, tableId));
+    if (tableId) {
+      window.localStorage.removeItem(getPosDraftStorageKey(branchId));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function inferDefaultCourse(category: string): ServiceCourse {
   const norm = category.toLowerCase();
   if (
@@ -395,22 +554,37 @@ export function PointOfSaleView({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Restore any in-progress POS order draft for this branch (including active table drafts)
+  const initialDraftRef = useRef<PosComposerDraft | null | undefined>(undefined);
+  if (initialDraftRef.current === undefined) {
+    initialDraftRef.current = loadPosComposerDraft(activeBranch.id, activeTableId);
+  }
+  const initialDraft = initialDraftRef.current;
+
   // Active Account / Tab state
-  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
-  const [accountName, setAccountName] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [accountNotes, setAccountNotes] = useState('');
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(
+    () => initialDraft?.editingAccountId ?? null,
+  );
+  const [accountName, setAccountName] = useState(() => initialDraft?.accountName ?? '');
+  const [selectedCustomerId, setSelectedCustomerId] = useState(
+    () => initialDraft?.selectedCustomerId ?? '',
+  );
+  const [accountNotes, setAccountNotes] = useState(() => initialDraft?.accountNotes ?? '');
   const [savingAccount, setSavingAccount] = useState(false);
   const [accountFeedback, setAccountFeedback] = useState<string | null>(null);
 
   // Cart & Discount
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [discountType, setDiscountType] = useState<'none' | 'percent' | 'amount'>('none');
-  const [discountInput, setDiscountInput] = useState('');
+  const [cart, setCart] = useState<CartLine[]>(() => initialDraft?.cart ?? []);
+  const [discountType, setDiscountType] = useState<'none' | 'percent' | 'amount'>(
+    () => initialDraft?.discountType ?? 'none',
+  );
+  const [discountInput, setDiscountInput] = useState(() => initialDraft?.discountInput ?? '');
   const [editingNoteLineId, setEditingNoteLineId] = useState<string | null>(null);
   const [editingPriceLineId, setEditingPriceLineId] = useState<string | null>(null);
   const [editingPriceInput, setEditingPriceInput] = useState('');
-  const [activeSeatNumber, setActiveSeatNumber] = useState<number>(1);
+  const [activeSeatNumber, setActiveSeatNumber] = useState<number>(
+    () => initialDraft?.activeSeatNumber ?? 1,
+  );
   const [salonOpMode, setSalonOpMode] = useState<SalonOperationMode | null>(null);
 
   // Modifier selector modal
@@ -471,10 +645,71 @@ export function PointOfSaleView({
 
   // Promotions, Loyalty Wallet, Tips & Seller Assignment
   const [promoDismissed, setPromoDismissed] = useState(false);
-  const [useStoreCredit, setUseStoreCredit] = useState(false);
-  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false);
-  const [tipInput, setTipInput] = useState('');
-  const [sellerEmployeeId, setSellerEmployeeId] = useState('');
+  const [useStoreCredit, setUseStoreCredit] = useState(() => initialDraft?.useStoreCredit ?? false);
+  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(
+    () => initialDraft?.useLoyaltyPoints ?? false,
+  );
+  const [tipInput, setTipInput] = useState(() => initialDraft?.tipInput ?? '');
+  const [sellerEmployeeId, setSellerEmployeeId] = useState(
+    () => initialDraft?.sellerEmployeeId ?? '',
+  );
+
+  // Persist POS order draft automatically (for both counter and active table) so switching tabs never loses typed order items
+  const prevBranchIdRef = useRef(activeBranch.id);
+  useEffect(() => {
+    if (prevBranchIdRef.current !== activeBranch.id) {
+      prevBranchIdRef.current = activeBranch.id;
+      const nextDraft = loadPosComposerDraft(activeBranch.id, activeTableId);
+      setEditingAccountId(nextDraft?.editingAccountId ?? null);
+      setAccountName(nextDraft?.accountName ?? '');
+      setSelectedCustomerId(nextDraft?.selectedCustomerId ?? '');
+      setAccountNotes(nextDraft?.accountNotes ?? '');
+      setCart(nextDraft?.cart ?? []);
+      setDiscountType(nextDraft?.discountType ?? 'none');
+      setDiscountInput(nextDraft?.discountInput ?? '');
+      setTipInput(nextDraft?.tipInput ?? '');
+      setSellerEmployeeId(nextDraft?.sellerEmployeeId ?? '');
+      setActiveSeatNumber(nextDraft?.activeSeatNumber ?? 1);
+      setUseStoreCredit(nextDraft?.useStoreCredit ?? false);
+      setUseLoyaltyPoints(nextDraft?.useLoyaltyPoints ?? false);
+      return;
+    }
+
+    savePosComposerDraft(
+      activeBranch.id,
+      {
+        cart,
+        editingAccountId,
+        activeTableId,
+        accountName,
+        selectedCustomerId,
+        accountNotes,
+        discountType,
+        discountInput,
+        tipInput,
+        sellerEmployeeId,
+        activeSeatNumber,
+        useStoreCredit,
+        useLoyaltyPoints,
+      },
+      activeTableId,
+    );
+  }, [
+    activeBranch.id,
+    activeTableId,
+    cart,
+    editingAccountId,
+    accountName,
+    selectedCustomerId,
+    accountNotes,
+    discountType,
+    discountInput,
+    tipInput,
+    sellerEmployeeId,
+    activeSeatNumber,
+    useStoreCredit,
+    useLoyaltyPoints,
+  ]);
   const [drawerBusy, setDrawerBusy] = useState(false);
 
   const isClosed = cut?.status === 'cerrado';
@@ -734,6 +969,7 @@ export function PointOfSaleView({
     setTipInput('');
     setActiveSeatNumber(1);
     lastLoadedTableRef.current = null;
+    clearPosComposerDraft(activeBranch.id, activeTableId);
     if (onClearActiveTable) onClearActiveTable();
   }
 
@@ -777,6 +1013,32 @@ export function PointOfSaleView({
     const loadKey = `${table.id}::${table.accountId}`;
     if (lastLoadedTableRef.current === loadKey) return;
     lastLoadedTableRef.current = loadKey;
+
+    // Preserve any unsaved draft items already typed for this table before falling back to stored account / blank cart
+    const savedTableDraft = loadPosComposerDraft(activeBranch.id, table.id);
+    const hasUnsavedTableWork =
+      Boolean(savedTableDraft) &&
+      (savedTableDraft!.cart.length > 0 ||
+        Boolean(savedTableDraft!.accountNotes.trim()) ||
+        Boolean(savedTableDraft!.discountInput.trim()) ||
+        Boolean(savedTableDraft!.tipInput.trim()));
+    if (hasUnsavedTableWork && savedTableDraft) {
+      setEditingAccountId(table.accountId || savedTableDraft.editingAccountId || null);
+      setAccountName(savedTableDraft.accountName.trim() || table.name);
+      setSelectedCustomerId(savedTableDraft.selectedCustomerId);
+      setAccountNotes(savedTableDraft.accountNotes);
+      setCart(savedTableDraft.cart);
+      setDiscountType(savedTableDraft.discountType);
+      setDiscountInput(savedTableDraft.discountInput);
+      setTipInput(savedTableDraft.tipInput);
+      setSellerEmployeeId(savedTableDraft.sellerEmployeeId);
+      setActiveSeatNumber(savedTableDraft.activeSeatNumber);
+      setUseStoreCredit(savedTableDraft.useStoreCredit);
+      setUseLoyaltyPoints(savedTableDraft.useLoyaltyPoints);
+      setViewMode('pos');
+      return;
+    }
+
     if (table.accountId) {
       const linkedAcc = posAccounts.find((a) => a.id === table.accountId && a.status === 'abierta');
       if (linkedAcc) {
@@ -792,7 +1054,7 @@ export function PointOfSaleView({
     setDiscountType('none');
     setDiscountInput('');
     setViewMode('pos');
-  }, [activeTableId, floorTables, posAccounts]);
+  }, [activeBranch.id, activeTableId, floorTables, posAccounts]);
 
   function buildItemSnapshotsFromLines(lines: CartLine[]): PosOrderItemSnapshot[] {
     return lines.map((l) => ({

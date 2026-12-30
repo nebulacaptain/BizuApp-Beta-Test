@@ -203,6 +203,8 @@ export interface DailyCut {
   shift2ActualCash: number;
   shift1Counted: boolean;
   shift2Counted: boolean;
+  shift1CheckpointAt?: string;
+  shift1CheckpointBy?: string;
   observations: string;
   status: CutStatus;
   closedBy: string;

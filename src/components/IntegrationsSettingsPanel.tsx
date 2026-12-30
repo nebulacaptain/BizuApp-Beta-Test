@@ -257,21 +257,9 @@ export function IntegrationsSettingsPanel({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-          <label className="sm:col-span-6 flex items-center gap-2.5 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences.pacConfig.enableTicketSelfInvoiceQr}
-              onChange={(e) => updatePac({ enableTicketSelfInvoiceQr: e.target.checked })}
-              className="w-4 h-4 accent-[var(--accent-primary)]"
-            />
-            <span className="text-xs font-semibold text-[var(--text-primary)]">
-              Imprimir Folio y Código QR de Autofactura (/autofactura) en todos los tickets cobrados
-            </span>
-          </label>
-
-          <label className="sm:col-span-6 space-y-1">
+          <label className="sm:col-span-12 space-y-1">
             <span className="text-xs font-semibold text-[var(--text-secondary)]">
-              URL pública opcional para QR (vacío = usa dominio actual)
+              URL pública opcional del portal de autofacturación (vacío = usa dominio actual)
             </span>
             <input
               type="url"
@@ -597,7 +585,7 @@ export function IntegrationsSettingsPanel({
               }
             >
               {bridgeHealth.ok
-                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Servidor HTTP v${bridgeHealth.version || '1.0.0'}`}) · SAT: ${bridgeHealth.capabilities?.satPacProxyConfigured ? 'OK' : 'Pendiente'}, Terminales: ${bridgeHealth.capabilities?.terminalProxyConfigured ? 'OK' : 'Pendiente'}, Delivery HMAC: ${bridgeHealth.capabilities?.deliveryWebhookSecretConfigured ? 'OK' : 'Pendiente'}.`
+                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Servidor HTTP v${bridgeHealth.version || '1.0.2'}`}) · SAT: ${bridgeHealth.capabilities?.satPacProxyConfigured ? 'OK' : 'Pendiente'}, Terminales: ${bridgeHealth.capabilities?.terminalProxyConfigured ? 'OK' : 'Pendiente'}, Delivery HMAC: ${bridgeHealth.capabilities?.deliveryWebhookSecretConfigured ? 'OK' : 'Pendiente'}.`
                 : bridgeHealth.error}
             </div>
           )}

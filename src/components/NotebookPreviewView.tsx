@@ -41,6 +41,7 @@ import {
   roundMoney,
 } from '../utils/calculations';
 import {
+  buildUnifiedDayNotebookSummary,
   DEFAULT_NOTEBOOK_CUSTOMIZATION,
   loadNotebookCustomization,
   renderNotebookScreenshotBlob,
@@ -347,6 +348,7 @@ function NotebookPage({
   style,
   businessName,
   hasRealData,
+  isUnifiedDay = false,
   onGoToShiftCut,
 }: {
   cut: DailyCut;
@@ -356,6 +358,7 @@ function NotebookPage({
   style: NotebookCustomization;
   businessName: string;
   hasRealData: boolean;
+  isUnifiedDay?: boolean;
   onGoToShiftCut: (shift: ShiftId) => void;
 }) {
   const weekday = getWeekdayEs(cut.date);
@@ -377,7 +380,7 @@ function NotebookPage({
         ...shiftExpenses.map((e) => ({
           id: `exp_${e.id}`,
           time: e.time,
-          kind: e.category || 'Compra',
+          kind: isUnifiedDay ? `T${e.shift} · ${e.category || 'Compra'}` : e.category || 'Compra',
           concept: e.concept,
           amount: e.amount,
         })),
@@ -386,12 +389,14 @@ function NotebookPage({
           .map((m) => ({
             id: `mov_${m.id}`,
             time: m.time,
-            kind: CASH_MOVEMENT_LABELS[m.type],
+            kind: isUnifiedDay
+              ? `T${m.shift} · ${CASH_MOVEMENT_LABELS[m.type]}`
+              : CASH_MOVEMENT_LABELS[m.type],
             concept: m.concept,
             amount: m.amount,
           })),
       ].sort((a, b) => a.time.localeCompare(b.time)),
-    [shiftExpenses, shiftMovements],
+    [shiftExpenses, shiftMovements, isUnifiedDay],
   );
 
   const entriesList = useMemo(
@@ -484,10 +489,21 @@ function NotebookPage({
                 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight"
                 style={{ fontFamily: palette.fontFamily }}
               >
-                {brandTitle} · Turno {shiftSummary.shift}{' '}
-                <span className="text-lg sm:text-xl font-normal" style={{ color: palette.inkMuted }}>
-                  ({shiftSummary.shift === '1' ? 'Matutino' : 'Vespertino'})
-                </span>
+                {isUnifiedDay ? (
+                  <>
+                    {brandTitle} · Jornada Completa{' '}
+                    <span className="text-lg sm:text-xl font-normal" style={{ color: palette.inkMuted }}>
+                      (T1 + T2)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {brandTitle} · Turno {shiftSummary.shift}{' '}
+                    <span className="text-lg sm:text-xl font-normal" style={{ color: palette.inkMuted }}>
+                      ({shiftSummary.shift === '1' ? 'Matutino' : 'Vespertino'})
+                    </span>
+                  </>
+                )}
               </h3>
               <p className="text-sm sm:text-base" style={{ color: palette.inkMuted }}>
                 Sucursal:{' '}
@@ -528,7 +544,7 @@ function NotebookPage({
               className="text-xl font-bold underline decoration-2 underline-offset-4 mb-2.5"
               style={{ textDecorationColor: palette.inkRule, fontFamily: palette.fontFamily }}
             >
-              Ventas del Turno
+              {isUnifiedDay ? 'Ventas del Día (T1 + T2)' : 'Ventas del Turno'}
             </h4>
 
             <div className="space-y-1 text-lg">
@@ -888,6 +904,7 @@ function NotebookOrdersPage({
   style,
   businessName,
   ordersLabelPlural,
+  isUnifiedDay = false,
 }: {
   cut: DailyCut;
   shiftSummary: ShiftSummary;
@@ -895,6 +912,7 @@ function NotebookOrdersPage({
   style: NotebookCustomization;
   businessName: string;
   ordersLabelPlural: string;
+  isUnifiedDay?: boolean;
 }) {
   const weekday = getWeekdayEs(cut.date);
   const formattedDate = formatDateShortEs(cut.date);
@@ -989,7 +1007,9 @@ function NotebookOrdersPage({
                 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight"
                 style={{ fontFamily: palette.fontFamily }}
               >
-                {ordersLabelPlural} Cerradas · Turno {shiftSummary.shift}
+                {isUnifiedDay
+                  ? `${ordersLabelPlural} Cerradas · Día Completo (T1 + T2)`
+                  : `${ordersLabelPlural} Cerradas · Turno ${shiftSummary.shift}`}
               </h3>
               <p className="text-sm sm:text-base" style={{ color: palette.inkMuted }}>
                 {brandTitle} · Sucursal:{' '}
@@ -1019,7 +1039,9 @@ function NotebookOrdersPage({
 
         {sortedOrders.length === 0 ? (
           <p className="text-lg italic py-8 text-center" style={{ color: palette.inkMuted }}>
-            Sin {ordersLabelPlural.toLowerCase()} cerradas en el Turno {shiftSummary.shift}.
+            {isUnifiedDay
+              ? `Sin ${ordersLabelPlural.toLowerCase()} cerradas en el día.`
+              : `Sin ${ordersLabelPlural.toLowerCase()} cerradas en el Turno ${shiftSummary.shift}.`}
           </p>
         ) : (
           <div className="space-y-2">
@@ -1053,7 +1075,7 @@ function NotebookOrdersPage({
                       <span className="font-bold tabular-nums text-base">{ord.folio}</span>
                     </div>
                     <span className="text-xs tabular-nums" style={{ color: palette.inkMuted }}>
-                      {ord.time}
+                      {isUnifiedDay ? `T${ord.shift} · ${ord.time}` : ord.time}
                     </span>
                   </div>
 
@@ -1197,6 +1219,10 @@ export function NotebookPreviewView({
   const shift2Movements = useMemo(
     () => effectiveMovements.filter((m) => m.shift === '2'),
     [effectiveMovements],
+  );
+  const unifiedDaySummary = useMemo(
+    () => buildUnifiedDayNotebookSummary(effectiveCut, effectiveSummary),
+    [effectiveCut, effectiveSummary],
   );
 
   function updateStyle<K extends keyof NotebookCustomization>(
@@ -1872,66 +1898,72 @@ export function NotebookPreviewView({
         )}
       </div>
 
-      {/* Hojas del Cuaderno */}
-      <div
-        className={`pb-4 ${
-          scope === 'ambos'
-            ? 'grid grid-cols-1 2xl:grid-cols-2 gap-7 items-start'
-            : 'space-y-6'
-        }`}
-      >
+      {/* Hojas del Cuaderno (en "Ambos" se unifica todo el día en una sola hoja y cuenta) */}
+      <div className="pb-4 space-y-6">
         {pageMode === 'resumen' ? (
-          <>
-            {(scope === '1' || scope === 'ambos') && (
-              <NotebookPage
-                cut={effectiveCut}
-                shiftSummary={effectiveSummary.shift1}
-                shiftExpenses={shift1Expenses}
-                shiftMovements={shift1Movements}
-                style={style}
-                businessName={businessName}
-                hasRealData={hasRealData}
-                onGoToShiftCut={onGoToShiftCut}
-              />
-            )}
-
-            {(scope === '2' || scope === 'ambos') && (
-              <NotebookPage
-                cut={effectiveCut}
-                shiftSummary={effectiveSummary.shift2}
-                shiftExpenses={shift2Expenses}
-                shiftMovements={shift2Movements}
-                style={style}
-                businessName={businessName}
-                hasRealData={hasRealData}
-                onGoToShiftCut={onGoToShiftCut}
-              />
-            )}
-          </>
+          scope === 'ambos' ? (
+            <NotebookPage
+              cut={effectiveCut}
+              shiftSummary={unifiedDaySummary}
+              shiftExpenses={effectiveExpenses}
+              shiftMovements={effectiveMovements}
+              style={style}
+              businessName={businessName}
+              hasRealData={hasRealData}
+              isUnifiedDay
+              onGoToShiftCut={onGoToShiftCut}
+            />
+          ) : scope === '1' ? (
+            <NotebookPage
+              cut={effectiveCut}
+              shiftSummary={effectiveSummary.shift1}
+              shiftExpenses={shift1Expenses}
+              shiftMovements={shift1Movements}
+              style={style}
+              businessName={businessName}
+              hasRealData={hasRealData}
+              onGoToShiftCut={onGoToShiftCut}
+            />
+          ) : (
+            <NotebookPage
+              cut={effectiveCut}
+              shiftSummary={effectiveSummary.shift2}
+              shiftExpenses={shift2Expenses}
+              shiftMovements={shift2Movements}
+              style={style}
+              businessName={businessName}
+              hasRealData={hasRealData}
+              onGoToShiftCut={onGoToShiftCut}
+            />
+          )
+        ) : scope === 'ambos' ? (
+          <NotebookOrdersPage
+            cut={effectiveCut}
+            shiftSummary={unifiedDaySummary}
+            shiftOrders={effectiveOrders}
+            style={style}
+            businessName={businessName}
+            ordersLabelPlural={sectorCfg.ordersLabel}
+            isUnifiedDay
+          />
+        ) : scope === '1' ? (
+          <NotebookOrdersPage
+            cut={effectiveCut}
+            shiftSummary={effectiveSummary.shift1}
+            shiftOrders={shift1Orders}
+            style={style}
+            businessName={businessName}
+            ordersLabelPlural={sectorCfg.ordersLabel}
+          />
         ) : (
-          <>
-            {(scope === '1' || scope === 'ambos') && (
-              <NotebookOrdersPage
-                cut={effectiveCut}
-                shiftSummary={effectiveSummary.shift1}
-                shiftOrders={shift1Orders}
-                style={style}
-                businessName={businessName}
-                ordersLabelPlural={sectorCfg.ordersLabel}
-              />
-            )}
-
-            {(scope === '2' || scope === 'ambos') && (
-              <NotebookOrdersPage
-                cut={effectiveCut}
-                shiftSummary={effectiveSummary.shift2}
-                shiftOrders={shift2Orders}
-                style={style}
-                businessName={businessName}
-                ordersLabelPlural={sectorCfg.ordersLabel}
-              />
-            )}
-          </>
+          <NotebookOrdersPage
+            cut={effectiveCut}
+            shiftSummary={effectiveSummary.shift2}
+            shiftOrders={shift2Orders}
+            style={style}
+            businessName={businessName}
+            ordersLabelPlural={sectorCfg.ordersLabel}
+          />
         )}
       </div>
 
