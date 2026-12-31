@@ -77,6 +77,19 @@ interface Props {
     paymentDetail: string;
     amount: number;
   }) => Promise<void>;
+  onAddSplitOrders?: (
+    legs: {
+      folio: string;
+      shift: ShiftId;
+      time: string;
+      description: string;
+      paymentMethod: ActivePaymentMethod;
+      paymentDetail: string;
+      amount: number;
+    }[],
+    baseFolio: string,
+    totalAmount: number,
+  ) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onAddExpense: (params: {
     folio: string;
@@ -110,6 +123,24 @@ type EntryKind = 'venta' | 'reposicion';
 type ExitKind = 'compra' | 'retiro' | 'deposito';
 type FeedFilter = 'all' | 'entrada' | 'salida';
 type FeedScope = 'shift' | 'day';
+type CashDeskPaymentChoice = ActivePaymentMethod | 'mixto';
+
+interface CashDeskMixLeg {
+  id: string;
+  method: ActivePaymentMethod;
+  amountStr: string;
+  detail: string;
+}
+
+function buildDefaultCashDeskMixLegs(total: number): CashDeskMixLeg[] {
+  const safe = Number.isFinite(total) && total > 0 ? roundMoney(total) : 0;
+  const half = roundMoney(safe / 2);
+  const rest = roundMoney(Math.max(0, safe - half));
+  return [
+    { id: 'cd_mix_1', method: 'tarjeta', amountStr: safe > 0 ? String(half) : '', detail: '' },
+    { id: 'cd_mix_2', method: 'efectivo', amountStr: safe > 0 ? String(rest) : '', detail: '' },
+  ];
+}
 
 interface UnifiedEntryItem {
   id: string;
@@ -141,6 +172,7 @@ export function UnifiedCashDeskView({
   onSelectCut,
   onCreateCut,
   onAddOrder,
+  onAddSplitOrders,
   onDeleteOrder,
   onAddExpense,
   onDeleteExpense,
@@ -176,10 +208,11 @@ export function UnifiedCashDeskView({
 
   const [amountInput, setAmountInput] = useState('');
   const [receivedInput, setReceivedInput] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<ActivePaymentMethod>(
+  const [paymentMethod, setPaymentMethod] = useState<CashDeskPaymentChoice>(
     preferences.defaultPaymentMethod,
   );
   const [paymentDetail, setPaymentDetail] = useState('');
+  const [mixLegs, setMixLegs] = useState<CashDeskMixLeg[]>(() => buildDefaultCashDeskMixLegs(0));
   const [concept, setConcept] = useState('');
   const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0]);
   const [receiptNote, setReceiptNote] = useState('');
@@ -211,6 +244,7 @@ export function UnifiedCashDeskView({
     setReceivedInput('');
     setConcept('');
     setPaymentDetail('');
+    setMixLegs(buildDefaultCashDeskMixLegs(0));
     setReceiptNote('');
     setPhotoAttachment(null);
     setFormError(null);
@@ -250,18 +284,146 @@ export function UnifiedCashDeskView({
     return Number.isFinite(n) ? roundMoney(n) : NaN;
   }, [receivedInput]);
 
+  const parsedMixLegs = useMemo(
+    () =>
+      mixLegs.map((leg) => {
+        const parsed = parseFloat(leg.amountStr.replace(',', '.'));
+        return {
+          ...leg,
+          amount: Number.isFinite(parsed) && parsed > 0 ? roundMoney(parsed) : 0,
+        };
+      }),
+    [mixLegs],
+  );
+
+  const mixAssignedTotal = useMemo(
+    () => roundMoney(parsedMixLegs.reduce((acc, leg) => acc + leg.amount, 0)),
+    [parsedMixLegs],
+  );
+
+  const mixUnassigned = useMemo(() => {
+    const target = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
+    return roundMoney(target - mixAssignedTotal);
+  }, [parsedAmount, mixAssignedTotal]);
+
+  const mixCashPortion = useMemo(
+    () =>
+      roundMoney(
+        parsedMixLegs
+          .filter((leg) => leg.method === 'efectivo')
+          .reduce((acc, leg) => acc + leg.amount, 0),
+      ),
+    [parsedMixLegs],
+  );
+
+  const cashTargetForChange =
+    paymentMethod === 'efectivo'
+      ? parsedAmount
+      : paymentMethod === 'mixto' && mixCashPortion > 0
+        ? mixCashPortion
+        : NaN;
+
   const changeDue = useMemo(() => {
     if (
       direction !== 'entrada' ||
       entryKind !== 'venta' ||
-      paymentMethod !== 'efectivo' ||
-      !Number.isFinite(parsedAmount) ||
+      !Number.isFinite(cashTargetForChange) ||
+      cashTargetForChange <= 0 ||
       !Number.isFinite(parsedReceived)
     ) {
       return null;
     }
-    return roundMoney(parsedReceived - parsedAmount);
-  }, [direction, entryKind, paymentMethod, parsedAmount, parsedReceived]);
+    return roundMoney(parsedReceived - cashTargetForChange);
+  }, [direction, entryKind, cashTargetForChange, parsedReceived]);
+
+  function handleSelectPaymentMethod(next: CashDeskPaymentChoice) {
+    setPaymentMethod(next);
+    setFormError(null);
+    if (next === 'mixto') {
+      const target = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
+      const sum = roundMoney(
+        mixLegs.reduce((acc, l) => acc + Math.max(0, roundMoney(parseFloat(l.amountStr.replace(',', '.')) || 0)), 0),
+      );
+      if (mixLegs.length < 2 || (target > 0 && Math.abs(sum - target) > 0.01)) {
+        setMixLegs(buildDefaultCashDeskMixLegs(target));
+      }
+    }
+  }
+
+  function handleMixLegMethod(legId: string, method: ActivePaymentMethod) {
+    setMixLegs((prev) =>
+      prev.map((leg) =>
+        leg.id === legId ? { ...leg, method, detail: method === 'otro' ? leg.detail : '' } : leg,
+      ),
+    );
+    setFormError(null);
+  }
+
+  function handleMixLegDetail(legId: string, detail: string) {
+    setMixLegs((prev) => prev.map((leg) => (leg.id === legId ? { ...leg, detail } : leg)));
+  }
+
+  function handleMixLegAmount(legId: string, amountStr: string) {
+    setMixLegs((prev) => {
+      const idx = prev.findIndex((leg) => leg.id === legId);
+      if (idx === -1) return prev;
+      const next = prev.map((leg) => (leg.id === legId ? { ...leg, amountStr } : leg));
+      const target = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
+      if (next.length === 2 && idx === 0 && target > 0) {
+        const parsed = roundMoney(parseFloat(amountStr.replace(',', '.')) || 0);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= target) {
+          next[1] = { ...next[1], amountStr: String(roundMoney(Math.max(0, target - parsed))) };
+        }
+      }
+      return next;
+    });
+    setFormError(null);
+  }
+
+  function handleAssignMixRemaining(legId: string) {
+    const target = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
+    if (target <= 0) return;
+    setMixLegs((prev) => {
+      const othersSum = roundMoney(
+        prev
+          .filter((leg) => leg.id !== legId)
+          .reduce((acc, leg) => acc + Math.max(0, roundMoney(parseFloat(leg.amountStr.replace(',', '.')) || 0)), 0),
+      );
+      const needed = roundMoney(Math.max(0, target - othersSum));
+      return prev.map((leg) => (leg.id === legId ? { ...leg, amountStr: String(needed) } : leg));
+    });
+    setFormError(null);
+  }
+
+  function handleAddMixLeg() {
+    setMixLegs((prev) => {
+      if (prev.length >= 6) return prev;
+      const candidateOrder: ActivePaymentMethod[] = [
+        'transferencia',
+        'efectivo',
+        'tarjeta',
+        'cupon',
+        'otro',
+      ];
+      const used = new Set(prev.map((l) => l.method));
+      const nextMethod = candidateOrder.find((m) => !used.has(m)) ?? 'tarjeta';
+      return [
+        ...prev,
+        {
+          id: `cd_mix_${Date.now()}_${prev.length + 1}`,
+          method: nextMethod,
+          amountStr: mixUnassigned > 0 ? String(mixUnassigned) : '',
+          detail: '',
+        },
+      ];
+    });
+    setFormError(null);
+  }
+
+  function handleRemoveMixLeg(legId: string) {
+    setMixLegs((prev) => (prev.length <= 2 ? prev : prev.filter((leg) => leg.id !== legId)));
+    setFormError(null);
+  }
 
   const activeShiftSummary = summary
     ? activeShift === '1'
@@ -420,6 +582,66 @@ export function UnifiedCashDeskView({
     const nowTime = getCurrentHHMM();
 
     if (direction === 'entrada' && entryKind === 'venta') {
+      if (paymentMethod === 'mixto') {
+        const activeLegs = parsedMixLegs.filter((leg) => leg.amount >= 0.01);
+        if (activeLegs.length < 2) {
+          setFormError('En pago dividido captura al menos 2 métodos con monto mayor a $0.00.');
+          return;
+        }
+        if (activeLegs.some((leg) => leg.method === 'otro' && !leg.detail.trim())) {
+          setFormError('Especifica cuál fue el método de pago en "Otros".');
+          return;
+        }
+        if (Math.abs(mixUnassigned) >= 0.01) {
+          setFormError(
+            mixUnassigned > 0
+              ? `Faltan ${formatCurrency(mixUnassigned)} por asignar entre los métodos de pago.`
+              : `La suma de los métodos excede el total por ${formatCurrency(Math.abs(mixUnassigned))}.`,
+          );
+          return;
+        }
+        submittingRef.current = true;
+        setSubmitting(true);
+        try {
+          const baseFolio = nextOrderFolio(orders);
+          const cleanConcept = concept.trim();
+          const legsPayload = activeLegs.map((leg, i) => ({
+            folio: `${baseFolio}-P${i + 1}`.slice(0, 32),
+            shift: activeShift,
+            time: nowTime,
+            description: cleanConcept
+              ? `${cleanConcept} (Pago ${i + 1}/${activeLegs.length})`.slice(0, LIMITS.DESCRIPTION_MAX)
+              : `Pago dividido ${i + 1}/${activeLegs.length}`,
+            paymentMethod: leg.method,
+            paymentDetail: leg.method === 'otro' ? leg.detail.trim() : '',
+            amount: leg.amount,
+          }));
+          if (onAddSplitOrders) {
+            await onAddSplitOrders(legsPayload, baseFolio, parsedAmount);
+          } else {
+            for (const legPayload of legsPayload) {
+              await onAddOrder(legPayload);
+            }
+          }
+          if (preferences.soundEnabled) playActionChime('entrada');
+          setAmountInput('');
+          setReceivedInput('');
+          setConcept('');
+          setPaymentDetail('');
+          setMixLegs(buildDefaultCashDeskMixLegs(0));
+          setSuccessMsg(
+            `Entrada dividida registrada (${baseFolio} · ${formatCurrency(parsedAmount)} en ${activeLegs.length} métodos)`,
+          );
+          amountRef.current?.focus();
+        } catch (err) {
+          setFormError(err instanceof Error ? err.message : 'No se pudo registrar la entrada dividida.');
+        } finally {
+          submittingRef.current = false;
+          setSubmitting(false);
+        }
+        return;
+      }
+
       if (paymentMethod === 'otro' && !paymentDetail.trim()) {
         setFormError('Especifica cuál fue el método de pago en "Otros".');
         return;
@@ -1045,7 +1267,7 @@ export function UnifiedCashDeskView({
                   <span className="block text-xs font-semibold text-[var(--text-secondary)]">
                     Método de pago
                   </span>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 2xl:grid-cols-6 gap-1.5">
                     {PRIMARY_PAYMENT_METHODS.map((method) => {
                       const active = paymentMethod === method;
                       return (
@@ -1053,7 +1275,7 @@ export function UnifiedCashDeskView({
                           key={method}
                           type="button"
                           disabled={isClosed || submitting}
-                          onClick={() => setPaymentMethod(method)}
+                          onClick={() => handleSelectPaymentMethod(method)}
                           className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap truncate ${
                             active
                               ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
@@ -1064,8 +1286,127 @@ export function UnifiedCashDeskView({
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      disabled={isClosed || submitting}
+                      onClick={() => handleSelectPaymentMethod('mixto')}
+                      className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                        paymentMethod === 'mixto'
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      Mixto
+                    </button>
                   </div>
                 </div>
+
+                {paymentMethod === 'mixto' && (
+                  <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--accent-primary-border)] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        Pago dividido ({mixLegs.length} métodos)
+                      </span>
+                      <span
+                        className={`font-mono-num font-bold ${
+                          Number.isFinite(parsedAmount) && parsedAmount > 0 && Math.abs(mixUnassigned) < 0.01
+                            ? 'text-[var(--status-ok)]'
+                            : 'text-[var(--status-warn)]'
+                        }`}
+                      >
+                        {!Number.isFinite(parsedAmount) || parsedAmount <= 0
+                          ? 'Ingresa el monto total arriba'
+                          : Math.abs(mixUnassigned) < 0.01
+                            ? `Cuadrado (${formatCurrency(mixAssignedTotal)})`
+                            : mixUnassigned > 0
+                              ? `Falta ${formatCurrency(mixUnassigned)}`
+                              : `Excede ${formatCurrency(Math.abs(mixUnassigned))}`}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {mixLegs.map((leg, idx) => (
+                        <div key={leg.id} className="space-y-1.5">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                            <select
+                              aria-label={`Método de pago dividido ${idx + 1}`}
+                              disabled={isClosed || submitting}
+                              value={leg.method}
+                              onChange={(e) =>
+                                handleMixLegMethod(leg.id, e.target.value as ActivePaymentMethod)
+                              }
+                              className="bizu-input px-2.5 py-2 text-xs font-semibold rounded-lg flex-1 min-w-[110px]"
+                            >
+                              {PRIMARY_PAYMENT_METHODS.map((m) => (
+                                <option key={m} value={m}>
+                                  {PAYMENT_METHOD_LABELS[m]}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="0.01"
+                              disabled={isClosed || submitting}
+                              aria-label={`Monto dividido ${idx + 1}`}
+                              value={leg.amountStr}
+                              onChange={(e) => handleMixLegAmount(leg.id, e.target.value)}
+                              placeholder="0.00"
+                              className="bizu-input w-28 px-2.5 py-2 text-sm font-mono-num font-bold rounded-lg text-right"
+                            />
+                            {Number.isFinite(parsedAmount) &&
+                              parsedAmount > 0 &&
+                              Math.abs(mixUnassigned) >= 0.01 && (
+                                <button
+                                  type="button"
+                                  disabled={isClosed || submitting}
+                                  onClick={() => handleAssignMixRemaining(leg.id)}
+                                  className="px-2 py-2 text-[11px] font-bold rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] hover:opacity-90 shrink-0 cursor-pointer"
+                                >
+                                  Resto
+                                </button>
+                              )}
+                            {mixLegs.length > 2 && (
+                              <button
+                                type="button"
+                                disabled={isClosed || submitting}
+                                onClick={() => handleRemoveMixLeg(leg.id)}
+                                aria-label="Quitar método dividido"
+                                className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer shrink-0"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                          {leg.method === 'otro' && (
+                            <input
+                              type="text"
+                              maxLength={LIMITS.PAYMENT_DETAIL_MAX}
+                              disabled={isClosed || submitting}
+                              value={leg.detail}
+                              onChange={(e) => handleMixLegDetail(leg.id, e.target.value)}
+                              placeholder="Especificar método (ej. Vales, Uber Eats, Rappi)..."
+                              className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {mixLegs.length < 6 && (
+                      <button
+                        type="button"
+                        disabled={isClosed || submitting}
+                        onClick={handleAddMixLeg}
+                        className="text-xs font-semibold text-[var(--accent-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Agregar otro método
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {paymentMethod === 'otro' && (
                   <div>
@@ -1088,14 +1429,17 @@ export function UnifiedCashDeskView({
                   </div>
                 )}
 
-                {paymentMethod === 'efectivo' && (
+                {(paymentMethod === 'efectivo' ||
+                  (paymentMethod === 'mixto' && mixCashPortion > 0)) && (
                   <div className="grid grid-cols-2 gap-3 items-end">
                     <div>
                       <label
                         htmlFor="unified-received"
                         className="block text-xs font-medium text-[var(--text-muted)] mb-1"
                       >
-                        Pagó con (opcional)
+                        {paymentMethod === 'mixto'
+                          ? `Pagó en efectivo (parte ${formatCurrency(mixCashPortion)})`
+                          : 'Pagó con (opcional)'}
                       </label>
                       <input
                         id="unified-received"

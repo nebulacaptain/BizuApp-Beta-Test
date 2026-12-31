@@ -580,6 +580,62 @@ export async function createOrder(
   }
 }
 
+export async function createSplitOrders(
+  uid: string,
+  cutId: string,
+  legs: {
+    folio: string;
+    shift: ShiftId;
+    time: string;
+    description: string;
+    paymentMethod: ActivePaymentMethod;
+    paymentDetail: string;
+    amount: number;
+  }[],
+): Promise<string[]> {
+  if (!Array.isArray(legs) || legs.length === 0) {
+    throw new Error('Debes incluir al menos un método de pago válido.');
+  }
+
+  const batch = writeBatch(db);
+  const createdIds: string[] = [];
+
+  for (const leg of legs) {
+    const cleanAmount = roundMoney(leg.amount);
+    if (!(cleanAmount >= 0.01 && cleanAmount <= LIMITS.MAX_AMOUNT)) {
+      throw new Error('Cada parte del pago dividido debe ser mayor a $0.00.');
+    }
+    const id = generateSafeId('ord');
+    createdIds.push(id);
+    const cleanFolio = leg.folio.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'CMD-001';
+    const cleanTime = sanitizeHHMM(leg.time);
+    const cleanDetail =
+      leg.paymentMethod === 'otro'
+        ? sanitizeText(leg.paymentDetail, LIMITS.PAYMENT_DETAIL_MAX)
+        : '';
+
+    batch.set(doc(db, 'dailyCuts', cutId, 'orders', id), {
+      ownerId: uid,
+      cutId,
+      folio: cleanFolio,
+      shift: leg.shift,
+      time: cleanTime,
+      description: sanitizeText(leg.description, LIMITS.DESCRIPTION_MAX),
+      paymentMethod: leg.paymentMethod,
+      paymentDetail: cleanDetail,
+      amount: cleanAmount,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return createdIds;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `dailyCuts/${cutId}/orders`);
+  }
+}
+
 export async function updateOrder(
   cutId: string,
   orderId: string,

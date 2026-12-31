@@ -377,7 +377,7 @@ export const TopCommandBar = memo(function TopCommandBar({
                 <img
                   src={businessLogoDataUrl}
                   alt={displayBrand}
-                  className="h-9 sm:h-10 w-auto max-w-[112px] object-contain block"
+                  className="h-9 sm:h-10 w-auto max-w-[72px] lg:max-w-[112px] object-contain block"
                 />
               ) : (
                 <BusinessProvisionalLogo className="w-9 h-9 sm:w-10 sm:h-10" />
@@ -466,13 +466,13 @@ export const TopCommandBar = memo(function TopCommandBar({
             </button>
 
             {/* Tablet/Desktop grouped action controls (md+) */}
-            <div className="hidden md:flex items-center justify-end gap-1.5 lg:gap-2 shrink-0">
+            <div className="hidden md:flex items-center justify-end gap-1 lg:gap-2 shrink-0">
               {/* Compact tablet clock pill (md..xl) so time is always visible with zero collisions */}
               <button
                 type="button"
                 onClick={toggleClockFormat}
                 title="Clic para cambiar entre formato 24h y 12h"
-                className="inline-flex xl:hidden items-center gap-1 px-2.5 h-9 rounded-lg bg-[var(--bg-subtle)]/90 border border-[var(--border-subtle)] hover:border-[var(--accent-secondary)] text-xs font-mono-num font-bold text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex xl:hidden items-center gap-1 px-2 lg:px-2.5 h-9 rounded-lg bg-[var(--bg-subtle)]/90 border border-[var(--border-subtle)] hover:border-[var(--accent-secondary)] text-xs font-mono-num font-bold text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>
                   {clockParts.hours}:{clockParts.minutes}
@@ -500,9 +500,11 @@ export const TopCommandBar = memo(function TopCommandBar({
                 <button
                   type="button"
                   onClick={onGoToOpenCaja}
-                  className="bizu-btn-primary bizu-hud-bevel inline-flex items-center justify-center gap-1.5 px-3 h-9 text-xs font-bold tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
+                  className="bizu-btn-primary bizu-hud-bevel inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 h-9 text-xs font-bold tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>Abrir Caja</span>
+                  <span>
+                    <span className="hidden lg:inline">Abrir </span>Caja
+                  </span>
                 </button>
               )}
 

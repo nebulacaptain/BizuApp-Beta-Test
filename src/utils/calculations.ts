@@ -147,7 +147,15 @@ export function generateSafeId(prefix: string): string {
 export function nextOrderFolio(existingOrders: OrderRecord[]): string {
   let maxNum = 0;
   for (const o of existingOrders) {
-    const match = o.folio.match(/(\d+)$/);
+    const raw = (o.folio || '').trim().toUpperCase();
+    if (!raw) continue;
+    // Ignore collision-free offline folios (e.g. POS-CB-C1-241706-01) so they don't distort sequential folios
+    if (/^[A-Z]{2,4}-[A-Z0-9]{1,3}-[A-Z0-9]{1,5}-\d{6}-\d{2}(?:-[A-Z0-9]+)?$/.test(raw)) {
+      continue;
+    }
+    // Strip split-payment suffixes (-A, -B, -P1, -P2, etc.) before reading the sequential counter
+    const base = raw.replace(/-(?:[A-Z]|P\d+)$/, '');
+    const match = base.match(/(\d+)$/);
     if (match) {
       const n = parseInt(match[1], 10);
       if (n > maxNum) maxNum = n;
@@ -264,6 +272,23 @@ export function computeDaySummary(
   const shift1 = computeShiftSummary('1', cut, orders, expenses, movements);
   const shift2 = computeShiftSummary('2', cut, orders, expenses, movements);
 
+  // When Turno 2 opens with Turno 1's counted cash (checkpoint/rollover), avoid double-counting the same drawer cash in day totals
+  const isShiftCashRollover =
+    shift1.counted &&
+    shift1.actualCash > 0 &&
+    shift2.openingFund > 0 &&
+    Math.abs(shift2.openingFund - shift1.actualCash) < 0.01;
+
+  const totalExpectedCash = isShiftCashRollover
+    ? roundMoney(shift1.expectedCash + shift2.expectedCash - shift2.openingFund)
+    : roundMoney(shift1.expectedCash + shift2.expectedCash);
+
+  const totalActualCash = isShiftCashRollover
+    ? shift2.counted
+      ? shift2.actualCash
+      : shift1.actualCash
+    : roundMoney(shift1.actualCash + shift2.actualCash);
+
   return {
     shift1,
     shift2,
@@ -281,8 +306,8 @@ export function computeDaySummary(
     totalWithdrawals: roundMoney(shift1.withdrawals + shift2.withdrawals),
     totalDeposits: roundMoney(shift1.deposits + shift2.deposits),
     totalOutflows: roundMoney(shift1.totalOutflows + shift2.totalOutflows),
-    totalExpectedCash: roundMoney(shift1.expectedCash + shift2.expectedCash),
-    totalActualCash: roundMoney(shift1.actualCash + shift2.actualCash),
+    totalExpectedCash,
+    totalActualCash,
     totalDifference: roundMoney(shift1.difference + shift2.difference),
   };
 }

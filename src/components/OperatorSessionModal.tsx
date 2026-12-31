@@ -12,7 +12,12 @@ import {
   X,
 } from 'lucide-react';
 import { type Employee, type OperatorRole } from '../types/bizu';
-import { verifyBranchPasscode } from '../utils/crypto';
+import {
+  clearPasscodeFailures,
+  getPasscodeLockoutRemainingMs,
+  recordPasscodeFailure,
+  verifyBranchPasscode,
+} from '../utils/crypto';
 import {
   getEmployeeRoleDisplayName,
   getSessionRoleDisplayName,
@@ -112,6 +117,15 @@ export function OperatorSessionModal({
 
     if (selectedId === 'owner') {
       if (hasOwnerPassword) {
+        const lockKey = 'operator_owner';
+        const lockedMs = getPasscodeLockoutRemainingMs(lockKey);
+        if (lockedMs > 0) {
+          setError(
+            `Demasiados intentos fallidos. Espera ${Math.max(1, Math.ceil(lockedMs / 1000))}s antes de reintentar.`,
+          );
+          setPassword('');
+          return;
+        }
         if (!password.trim()) {
           setError('Ingresa la contraseña del Dueño / Administrador.');
           return;
@@ -124,10 +138,16 @@ export function OperatorSessionModal({
             securitySettings.ownerPasscodeHash!,
           );
           if (!ok) {
-            setError('Contraseña del Dueño incorrecta.');
+            const failRes = recordPasscodeFailure(lockKey);
+            setError(
+              failRes.lockedMs > 0
+                ? `Demasiados intentos fallidos. Bloqueado por ${Math.ceil(failRes.lockedMs / 1000)}s.`
+                : `Contraseña del Dueño incorrecta (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+            );
             setPassword('');
             return;
           }
+          clearPasscodeFailures(lockKey);
         } finally {
           setBusy(false);
         }
@@ -148,6 +168,15 @@ export function OperatorSessionModal({
 
     const empHasPassword = Boolean(selectedEmployee.pinSalt && selectedEmployee.pinHash);
     if (empHasPassword) {
+      const lockKey = `operator_emp_${selectedEmployee.id}`;
+      const lockedMs = getPasscodeLockoutRemainingMs(lockKey);
+      if (lockedMs > 0) {
+        setError(
+          `Demasiados intentos fallidos para ${selectedEmployee.name}. Espera ${Math.max(1, Math.ceil(lockedMs / 1000))}s.`,
+        );
+        setPassword('');
+        return;
+      }
       if (!password.trim()) {
         setError(`Ingresa la contraseña o PIN de ${selectedEmployee.name}.`);
         return;
@@ -160,10 +189,16 @@ export function OperatorSessionModal({
           selectedEmployee.pinHash!,
         );
         if (!ok) {
-          setError(`Contraseña incorrecta para ${selectedEmployee.name}.`);
+          const failRes = recordPasscodeFailure(lockKey);
+          setError(
+            failRes.lockedMs > 0
+              ? `Demasiados intentos fallidos. Bloqueado por ${Math.ceil(failRes.lockedMs / 1000)}s.`
+              : `Contraseña incorrecta para ${selectedEmployee.name} (te quedan ${failRes.remainingBeforeLock} intento${failRes.remainingBeforeLock === 1 ? '' : 's'}).`,
+          );
           setPassword('');
           return;
         }
+        clearPasscodeFailures(lockKey);
       } finally {
         setBusy(false);
       }
@@ -215,7 +250,7 @@ export function OperatorSessionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm no-print"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm no-print"
       role="dialog"
       aria-modal="true"
       aria-label="Gestor de usuario y contraseñas"

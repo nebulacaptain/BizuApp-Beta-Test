@@ -2485,11 +2485,43 @@ export default function App() {
     if (!uid) throw new Error('Inicia sesión para sincronizar operaciones pendientes.');
     const payload = op.payload;
     if (op.kind === 'pos_sale') {
-      await bizuService.createPosSaleOrders(
-        uid,
-        op.cutId,
-        payload as Parameters<typeof bizuService.createPosSaleOrders>[2],
-      );
+      const salePayload = payload as Parameters<typeof bizuService.createPosSaleOrders>[2] & {
+        soldItemsForStock?: { productId: string; qty: number }[];
+        kardexMeta?: { branchId: string; operatorName: string; date: string; time: string };
+      };
+      await bizuService.createPosSaleOrders(uid, op.cutId, salePayload);
+      if (Array.isArray(salePayload.soldItemsForStock) && salePayload.soldItemsForStock.length > 0) {
+        const kardexCtx = {
+          uid,
+          branchId: salePayload.kardexMeta?.branchId || op.branchId,
+          reference: salePayload.baseFolio || op.folio,
+          operatorName: salePayload.kardexMeta?.operatorName || activeOperatorName,
+          date: salePayload.kardexMeta?.date || getTodayIsoDate(),
+          time: salePayload.kardexMeta?.time || salePayload.time || getCurrentHHMM(),
+        };
+        try {
+          const { lowStockAlerts } = await bizuService.decrementProductsStockBatch(
+            products,
+            salePayload.soldItemsForStock,
+            kardexCtx,
+          );
+          const { lowStockAlerts: recipeLowAlerts } = await extService.deductRecipeIngredientsOnSale(
+            products,
+            salePayload.soldItemsForStock,
+            kardexCtx,
+          );
+          for (const low of [...lowStockAlerts, ...recipeLowAlerts]) {
+            notifyOtherDevices(
+              'inventory',
+              'alerta',
+              `Stock bajo: ${low.name}`,
+              `Quedan ${low.stock} unidad(es) en inventario (mínimo ${low.minStock}).`,
+            );
+          }
+        } catch {
+          // Non-blocking stock sync after order commit so financial ledger is never re-duplicated
+        }
+      }
       return;
     }
     if (op.kind === 'order') {
@@ -2498,6 +2530,15 @@ export default function App() {
         op.cutId,
         payload as Parameters<typeof bizuService.createOrder>[2],
       );
+      return;
+    }
+    if (op.kind === 'split_orders') {
+      const splitPayload = payload as {
+        legs?: Parameters<typeof bizuService.createSplitOrders>[2];
+      };
+      if (Array.isArray(splitPayload.legs) && splitPayload.legs.length > 0) {
+        await bizuService.createSplitOrders(uid, op.cutId, splitPayload.legs);
+      }
       return;
     }
     if (op.kind === 'expense') {
@@ -3032,6 +3073,46 @@ export default function App() {
                       reopenedCount: params.reopenedCount,
                     };
 
+                    const triggerLocalHardwareForSale = (folioForArea: string) => {
+                      // Auto-open RJ11 cash drawer on cash sales when enabled (works offline via local bridge/USB)
+                      if (
+                        preferences.autoOpenCashDrawer &&
+                        params.payments.some((p) => p.method === 'efectivo')
+                      ) {
+                        void printerRouterService.kickCashDrawer(preferences).catch(() => {
+                          // Non-blocking hardware pulse
+                        });
+                      }
+                      // Silent multi-area ESC/POS ticket routing by product category (works on local LAN without internet)
+                      if (preferences.autoRoutePrintsByCategory && params.metadata.items.length > 0) {
+                        void printerRouterService
+                          .routeOrderItemsToAreaPrinters({
+                            preferences,
+                            businessName: preferences.businessName || 'POS & Data',
+                            folio: folioForArea,
+                            accountName: params.accountName || folioForArea,
+                            time: params.time,
+                            items: params.metadata.items,
+                          })
+                          .catch(() => {
+                            // Non-blocking background area print
+                          });
+                      }
+                    };
+
+                    const offlineStockSnapshot =
+                      params.soldItemsForStock && params.soldItemsForStock.length > 0
+                        ? {
+                            soldItemsForStock: params.soldItemsForStock,
+                            kardexMeta: {
+                              branchId: activeBranch.id,
+                              operatorName: activeOperatorName,
+                              date: activeCut.date,
+                              time: params.time,
+                            },
+                          }
+                        : {};
+
                     if (params.payments.length === 0) {
                       createdIds = [];
                       notifyOtherDevices(
@@ -3049,13 +3130,17 @@ export default function App() {
                         branchId: activeBranch.id,
                         cutId: activeCut.id,
                         folio: resolvedBaseFolio,
-                        payload: salePayload as unknown as Record<string, unknown>,
+                        payload: {
+                          ...salePayload,
+                          ...offlineStockSnapshot,
+                        } as unknown as Record<string, unknown>,
                       });
                       createdIds = [queued.id];
+                      triggerLocalHardwareForSale(resolvedBaseFolio);
                       pushNotification(
                         'pos',
                         `Cobro POS offline (${resolvedBaseFolio})`,
-                        'Guardado en cola local IndexedDB con folio único sin colisión.',
+                        'Guardado en cola local IndexedDB; inventario y venta se sincronizarán al reconectar.',
                         { amount: totalPaid },
                       );
                       return;
@@ -3080,13 +3165,15 @@ export default function App() {
                           payload: {
                             ...salePayload,
                             baseFolio: safeFolio,
+                            ...offlineStockSnapshot,
                           } as unknown as Record<string, unknown>,
                         });
                         createdIds = [queued.id];
+                        triggerLocalHardwareForSale(safeFolio);
                         pushNotification(
                           'pos',
                           `Cobro protegido offline (${safeFolio})`,
-                          'Se detectó caída de red; la venta se sincronizará automáticamente al reconectar.',
+                          'Se detectó caída de red; venta e inventario se sincronizarán automáticamente al reconectar.',
                           { amount: totalPaid },
                         );
                         return;
@@ -3101,31 +3188,7 @@ export default function App() {
                       );
                     }
 
-                    // Auto-open RJ11 cash drawer on cash sales when enabled
-                    if (
-                      preferences.autoOpenCashDrawer &&
-                      params.payments.some((p) => p.method === 'efectivo')
-                    ) {
-                      void printerRouterService.kickCashDrawer(preferences).catch(() => {
-                        // Non-blocking hardware pulse
-                      });
-                    }
-
-                    // Silent multi-area ESC/POS ticket routing by product category (zero extra POS clicks)
-                    if (preferences.autoRoutePrintsByCategory && params.metadata.items.length > 0) {
-                      void printerRouterService
-                        .routeOrderItemsToAreaPrinters({
-                          preferences,
-                          businessName: preferences.businessName || 'POS & Data',
-                          folio: params.baseFolio,
-                          accountName: params.accountName || params.baseFolio,
-                          time: params.time,
-                          items: params.metadata.items,
-                        })
-                        .catch(() => {
-                          // Non-blocking background area print
-                        });
-                    }
+                    triggerLocalHardwareForSale(params.baseFolio);
 
                     if (params.metadata.discountAmount > 0) {
                       logAudit(
@@ -3544,12 +3607,88 @@ export default function App() {
                       );
                       return;
                     }
-                    notifyOtherDevices(
+                      notifyOtherDevices(
                       'cash_entry',
                       'entrada',
                       `Entrada ${resolvedFolio}`,
                       `${params.description || 'Venta registrada'} · Turno ${params.shift}`,
                       { amount: params.amount },
+                    );
+                  }, true);
+                }}
+                onAddSplitOrders={async (legs, baseFolio, totalAmount) => {
+                  if (!activeCut || legs.length === 0) return;
+                  await safeRun(async () => {
+                    const useOffline = !navigator.onLine;
+                    const resolvedBase = useOffline
+                      ? generateCollisionFreeFolio({
+                          prefix: 'COM',
+                          branchName: activeBranch.name,
+                          branchId: activeBranch.id,
+                          registerCode: preferences.registerCode,
+                        })
+                      : baseFolio;
+                    const preparedLegs = legs.map((leg, i) => ({
+                      ...leg,
+                      folio: useOffline
+                        ? `${resolvedBase}-P${i + 1}`.slice(0, 32)
+                        : leg.folio,
+                    }));
+                    if (useOffline) {
+                      await enqueueOfflineOp({
+                        kind: 'split_orders',
+                        label: `Entrada dividida ${resolvedBase} (${preparedLegs.length} métodos)`,
+                        amount: totalAmount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: resolvedBase,
+                        payload: { legs: preparedLegs } as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        'entrada',
+                        `Entrada dividida offline (${resolvedBase})`,
+                        'Sin internet: se sincronizará completa en un solo lote al reconectar.',
+                        { amount: totalAmount },
+                      );
+                      return;
+                    }
+                    try {
+                      await bizuService.createSplitOrders(uid, activeCut.id, preparedLegs);
+                    } catch (err) {
+                      if (!isLikelyNetworkError(err)) throw err;
+                      const safeBase = generateCollisionFreeFolio({
+                        prefix: 'COM',
+                        branchName: activeBranch.name,
+                        branchId: activeBranch.id,
+                        registerCode: preferences.registerCode,
+                      });
+                      const fallbackLegs = legs.map((leg, i) => ({
+                        ...leg,
+                        folio: `${safeBase}-P${i + 1}`.slice(0, 32),
+                      }));
+                      await enqueueOfflineOp({
+                        kind: 'split_orders',
+                        label: `Entrada dividida ${safeBase} (${fallbackLegs.length} métodos)`,
+                        amount: totalAmount,
+                        branchId: activeBranch.id,
+                        cutId: activeCut.id,
+                        folio: safeBase,
+                        payload: { legs: fallbackLegs } as unknown as Record<string, unknown>,
+                      });
+                      pushNotification(
+                        'entrada',
+                        `Entrada dividida encolada (${safeBase})`,
+                        'Red inestable: todas las partes se sincronizarán juntas al reconectar.',
+                        { amount: totalAmount },
+                      );
+                      return;
+                    }
+                    notifyOtherDevices(
+                      'cash_entry',
+                      'entrada',
+                      `Entrada dividida ${resolvedBase}`,
+                      `${preparedLegs.length} métodos de pago · Turno ${legs[0].shift}`,
+                      { amount: totalAmount },
                     );
                   }, true);
                 }}

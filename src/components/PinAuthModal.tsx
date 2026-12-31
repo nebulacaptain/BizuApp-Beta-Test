@@ -184,7 +184,7 @@ export function PinAuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm no-print"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm no-print"
       role="dialog"
       aria-modal="true"
       aria-label="Autorización antifraude con PIN de gerente"

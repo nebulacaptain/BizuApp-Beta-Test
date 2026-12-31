@@ -40,6 +40,37 @@ export function getNextPatchVersion(currentVersion: string): string {
 
 export const PATCH_NOTES: PatchNoteRelease[] = [
   {
+    version: '1.0.3',
+    date: '2026-12-31',
+    title: 'Pago dividido (multipago), blindaje contable/offline y ajustes de interfaz',
+    changes: [
+      {
+        kind: 'improved',
+        text: 'POS: el modo Mixto ahora aparece directo en la barra lateral y en el modal de cobro, permite combinar 2 o más métodos (Tarjeta, Efectivo, Transferencia, Cupón u Otros), calcula automáticamente el restante y también el cambio si una parte es en efectivo.',
+      },
+      {
+        kind: 'added',
+        text: 'Entradas y Salidas (Caja): nueva opción Mixto para dividir una venta en varios métodos de pago con guardado atómico en lote (o en cola offline) para evitar registros a medias.',
+      },
+      {
+        kind: 'improved',
+        text: 'Contabilidad y folios: el Total Día ya no duplica el efectivo arrastrado del checkpoint de Turno 1 a Turno 2, y el generador de folios ignora sufijos divididos (-A/-B/-P1) y folios offline para evitar repetidos.',
+      },
+      {
+        kind: 'improved',
+        text: 'Modo Offline POS: las ventas sin internet ahora sí disparan cajón de dinero y comanderas LAN al instante, y al reconectar descuentan automáticamente stock, recetas y Kardex.',
+      },
+      {
+        kind: 'improved',
+        text: 'Interfaz PC, Tablet y Móvil: corregido el carrito pegajoso del POS bajo la barra superior, botones de pago en Entradas y Salidas, barra superior en tablet, calendario sin desbordes en móvil, toasts sin traslape con actualizaciones y cierre de modales con Escape.',
+      },
+      {
+        kind: 'improved',
+        text: 'Seguridad de acceso: modales de PIN y cambio de operador ahora siempre quedan por encima de cualquier ventana activa, con bloqueo temporal tras 5 intentos fallidos también al cambiar de operador.',
+      },
+    ],
+  },
+  {
     version: '1.0.2',
     date: '2026-12-30',
     title: 'Comanda persistente, calibración 80mm, checkpoint de Turno 1, Libreta unificada y calendario en Caja',

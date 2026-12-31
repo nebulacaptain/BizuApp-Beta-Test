@@ -76,7 +76,7 @@ export function NotificationToastStack({ toasts, onDismissToast }: ToastStackPro
   return (
     <div
       aria-live="polite"
-      className="no-print fixed bottom-4 right-3 sm:right-5 z-50 flex flex-col gap-2 w-[calc(100vw-1.5rem)] max-w-sm pointer-events-none"
+      className="no-print fixed top-[68px] sm:top-[76px] right-3 lg:top-auto lg:bottom-4 lg:right-5 z-50 flex flex-col gap-2 w-[calc(100vw-1.5rem)] max-w-sm pointer-events-none"
     >
       {toasts.map((item) => {
         const vis = getKindVisual(item.kind);

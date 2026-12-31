@@ -1251,8 +1251,8 @@ test('mergeLiveCutDataset immediately updates entries and exits across summary d
   assert.equal(inserted[0].summary.totalSales, 450);
 });
 
-test('version is bumped to 1.0.2 and GitHub-linked update comparison & release pipeline are wired', () => {
-  assert.equal(APP_VERSION, '1.0.2');
+test('version is bumped to 1.0.3 and GitHub-linked update comparison & release pipeline are wired', () => {
+  assert.equal(APP_VERSION, '1.0.3');
 
   const rootPkg = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
@@ -1267,23 +1267,23 @@ test('version is bumped to 1.0.2 and GitHub-linked update comparison & release p
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8'),
   ) as { version: string; repo?: string };
 
-  assert.equal(rootPkg.version, '1.0.2');
-  assert.equal(desktopPkg.version, '1.0.2');
-  assert.equal(androidPkg.version, '1.0.2');
-  assert.equal(versionManifest.version, '1.0.2');
+  assert.equal(rootPkg.version, '1.0.3');
+  assert.equal(desktopPkg.version, '1.0.3');
+  assert.equal(androidPkg.version, '1.0.3');
+  assert.equal(versionManifest.version, '1.0.3');
   assert.equal(versionManifest.repo, 'nebulacaptain/BizuApp-Beta-Test');
 
-  assert.ok(compareSemver('1.0.2', '1.0.1') > 0);
+  assert.ok(compareSemver('1.0.3', '1.0.2') > 0);
   assert.ok(compareSemver('1.1.0', '1.0.9') > 0);
   assert.equal(compareSemver('v1.0.0', '1.0.0'), 0);
   assert.ok(compareSemver('0.9.9', '1.0.0') < 0);
 
   assert.equal(
     isRemoteUpdateNewer({
-      currentVersion: '1.0.1',
-      currentBuildId: '1.0.1-r10-abc12345',
-      remoteVersion: '1.0.2',
-      remoteBuildId: '1.0.2-r11-def67890',
+      currentVersion: '1.0.2',
+      currentBuildId: '1.0.2-r10-abc12345',
+      remoteVersion: '1.0.3',
+      remoteBuildId: '1.0.3-r11-def67890',
     }),
     true,
   );
@@ -1740,7 +1740,8 @@ test('v1.0.1 versioning rollover (1.0.1..1.0.15 -> 1.1.0), patch notes tab, cale
   assert.equal(getNextPatchVersion('1.1.0'), '1.1.1');
   assert.equal(getNextPatchVersion('1.1.15'), '1.2.0');
 
-  assert.equal(PATCH_NOTES[0].version, '1.0.2');
+  assert.equal(PATCH_NOTES[0].version, '1.0.3');
+  assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.2'));
   assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.1'));
   assert.ok(PATCH_NOTES.some((r) => r.version === '1.0.0'));
 
@@ -2059,3 +2060,125 @@ test('v1.0.2 keeps POS mounted + table drafts, calibrates 80mm thermal alignment
   );
   assert.ok(ticketCanvasSrc.includes('backgroundLogo') && ticketCanvasSrc.includes('ctx.globalAlpha'));
 });
+
+test('v1.0.3 enables flexible multi-payment (2+ methods, auto-remainder, cash change) in POS and Entradas y Salidas', () => {
+  const posSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'),
+    'utf8',
+  );
+  assert.ok(posSrc.includes('interface PosMixPaymentLeg'));
+  assert.ok(posSrc.includes('buildDefaultMixLegs'));
+  assert.ok(posSrc.includes('assignRemainingToMixLeg'));
+  assert.ok(posSrc.includes('addMixLeg'));
+  assert.ok(posSrc.includes('mixCashTenderedStr'));
+  assert.ok(posSrc.includes('openCheckoutModal(preserveChoice = true)'));
+
+  const cashDeskSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/UnifiedCashDeskView.tsx'),
+    'utf8',
+  );
+  assert.ok(cashDeskSrc.includes("type CashDeskPaymentChoice = ActivePaymentMethod | 'mixto'"));
+  assert.ok(cashDeskSrc.includes('buildDefaultCashDeskMixLegs'));
+  assert.ok(cashDeskSrc.includes('handleAssignMixRemaining'));
+  assert.ok(cashDeskSrc.includes('handleAddMixLeg'));
+  assert.ok(cashDeskSrc.includes('Entrada dividida registrada'));
+});
+
+test('v1.0.3 audit fixes: T1->T2 cash rollover total, split/offline folio parsing, atomic split saves, offline stock+hardware, responsive overlaps, modal Escape/z-index, and operator lockout', () => {
+  // 1. computeDaySummary avoids double-counting T1->T2 carried-over drawer cash
+  const rolloverCut: DailyCut = {
+    ...mockCut,
+    shift1OpeningFund: 1000,
+    shift1ActualCash: 1500,
+    shift1Counted: true,
+    shift2OpeningFund: 1500, // exact rollover from T1 checkpoint
+    shift2ActualCash: 2200,
+    shift2Counted: true,
+  };
+  const rolloverOrders: OrderRecord[] = [
+    {
+      id: 'r1',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'POS-001',
+      shift: '1',
+      time: '10:00',
+      description: 'Café',
+      amount: 500,
+      paymentMethod: 'efectivo',
+    },
+    {
+      id: 'r2',
+      ownerId: 'u1',
+      cutId: 'cut-1',
+      folio: 'POS-002',
+      shift: '2',
+      time: '16:00',
+      description: 'Tacos',
+      amount: 700,
+      paymentMethod: 'efectivo',
+    },
+  ];
+  const dayRollover = computeDaySummary(rolloverCut, rolloverOrders, [], []);
+  assert.equal(dayRollover.shift1.expectedCash, 1500);
+  assert.equal(dayRollover.shift2.expectedCash, 2200);
+  assert.equal(dayRollover.totalExpectedCash, 2200, 'Rollover day must not double-count T1 carried cash');
+  assert.equal(dayRollover.totalActualCash, 2200, 'Rollover day actual cash must equal latest counted drawer balance');
+  assert.equal(dayRollover.totalDifference, 0);
+
+  // 2. nextOrderFolio ignores offline collision-free folios and parses split suffixes (-A/-B/-P1)
+  const mixedFolioOrders: OrderRecord[] = [
+    { ...rolloverOrders[0], id: 'f1', folio: 'POS-005-A' },
+    { ...rolloverOrders[0], id: 'f2', folio: 'POS-005-B' },
+    { ...rolloverOrders[0], id: 'f3', folio: 'POS-006-P1' },
+    { ...rolloverOrders[0], id: 'f4', folio: 'POS-1-AB12-123456-99' },
+  ];
+  assert.equal(nextOrderFolio(mixedFolioOrders), 'CMD-007');
+
+  // 3. Atomic split orders in bizuService, offlineSyncQueue, App, and UnifiedCashDeskView
+  const bizuSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/services/bizuService.ts'), 'utf8');
+  assert.ok(bizuSrc.includes('export async function createSplitOrders'));
+
+  const queueSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/services/offlineSyncQueue.ts'), 'utf8');
+  assert.ok(queueSrc.includes("'split_orders'"));
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok(appSrc.includes("op.kind === 'split_orders'"));
+  assert.ok(appSrc.includes('soldItemsForStock'));
+  assert.ok(appSrc.includes('onAddSplitOrders={async'));
+
+  // 4. POS modal Escape/dialog + sticky cart lg:top-[84px]
+  const posSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/PointOfSaleView.tsx'), 'utf8');
+  assert.ok(posSrc.includes('lg:top-[84px]'));
+  assert.ok(posSrc.includes('role="dialog"') && posSrc.includes('aria-modal="true"'));
+  assert.ok(posSrc.includes("e.key !== 'Escape'"));
+
+  // 5. Notebook modal Escape/dialog
+  const notebookSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/NotebookPreviewView.tsx'), 'utf8');
+  assert.ok(notebookSrc.includes('role="dialog"') && notebookSrc.includes("e.key === 'Escape'"));
+
+  // 6. Calendar picker mobile/viewport safety, toast placement, TopCommandBar md polish, and cash desk grid
+  const calSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CutHistoryCalendarPicker.tsx'), 'utf8');
+  assert.ok(calSrc.includes('desktopAlign') && calSrc.includes('getBoundingClientRect()'));
+
+  const notifSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/NotificationCenter.tsx'), 'utf8');
+  assert.ok(notifSrc.includes('top-[68px]') && notifSrc.includes('lg:bottom-4'));
+
+  const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopCommandBar.tsx'), 'utf8');
+  assert.ok(topBarSrc.includes('max-w-[72px] lg:max-w-[112px]'));
+
+  const cashDeskSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/UnifiedCashDeskView.tsx'), 'utf8');
+  assert.ok(cashDeskSrc.includes('grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 2xl:grid-cols-6'));
+
+  // 7. PIN & Operator modal z-index elevation + 5-attempt lockout in OperatorSessionModal
+  const pinSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/PinAuthModal.tsx'), 'utf8');
+  assert.ok(pinSrc.includes('z-[70]'));
+
+  const opModalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/OperatorSessionModal.tsx'), 'utf8');
+  assert.ok(opModalSrc.includes('z-[65]'));
+  assert.ok(opModalSrc.includes('getPasscodeLockoutRemainingMs'));
+  assert.ok(opModalSrc.includes('recordPasscodeFailure'));
+  assert.ok(opModalSrc.includes('clearPasscodeFailures'));
+});
+
+

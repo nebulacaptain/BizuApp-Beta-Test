@@ -1284,6 +1284,18 @@ export function NotebookPreviewView({
     return res;
   }
 
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPreviewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [previewOpen]);
+
   async function handleCopyScreenshot() {
     setCapturing('copy');
     setFeedback(null);
@@ -1970,6 +1982,9 @@ export function NotebookPreviewView({
       {/* Modal de vista previa de la captura generada */}
       {previewOpen && lastShot && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista previa de captura del modo Notebook"
           className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
           onClick={() => setPreviewOpen(false)}
         >

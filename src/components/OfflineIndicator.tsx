@@ -28,6 +28,7 @@ interface OfflineIndicatorProps {
 const OP_KIND_LABEL: Record<OfflineOpKind, string> = {
   pos_sale: 'Cobro POS',
   order: 'Entrada / Comanda',
+  split_orders: 'Entrada Dividida',
   expense: 'Compra / Gasto',
   cash_movement: 'Movimiento de Caja',
 };

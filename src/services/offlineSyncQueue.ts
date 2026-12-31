@@ -5,7 +5,7 @@
  * - Automatic FIFO replay on reconnection + conflict detection/resolution hooks.
  */
 
-export type OfflineOpKind = 'pos_sale' | 'order' | 'expense' | 'cash_movement';
+export type OfflineOpKind = 'pos_sale' | 'order' | 'split_orders' | 'expense' | 'cash_movement';
 
 export type OfflineOpStatus = 'pending' | 'syncing' | 'conflict';
 

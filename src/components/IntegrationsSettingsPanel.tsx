@@ -585,7 +585,7 @@ export function IntegrationsSettingsPanel({
               }
             >
               {bridgeHealth.ok
-                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Servidor HTTP v${bridgeHealth.version || '1.0.2'}`}) · SAT: ${bridgeHealth.capabilities?.satPacProxyConfigured ? 'OK' : 'Pendiente'}, Terminales: ${bridgeHealth.capabilities?.terminalProxyConfigured ? 'OK' : 'Pendiente'}, Delivery HMAC: ${bridgeHealth.capabilities?.deliveryWebhookSecretConfigured ? 'OK' : 'Pendiente'}.`
+                ? `Conexión verificada (${bridgeHealth.mode === 'electron' ? 'Electron IPC' : `Servidor HTTP v${bridgeHealth.version || '1.0.3'}`}) · SAT: ${bridgeHealth.capabilities?.satPacProxyConfigured ? 'OK' : 'Pendiente'}, Terminales: ${bridgeHealth.capabilities?.terminalProxyConfigured ? 'OK' : 'Pendiente'}, Delivery HMAC: ${bridgeHealth.capabilities?.deliveryWebhookSecretConfigured ? 'OK' : 'Pendiente'}.`
                 : bridgeHealth.error}
             </div>
           )}

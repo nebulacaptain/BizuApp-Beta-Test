@@ -49,6 +49,7 @@ export function CutHistoryCalendarPicker({
   label = 'Historial',
 }: CutHistoryCalendarPickerProps) {
   const [open, setOpen] = useState(false);
+  const [desktopAlign, setDesktopAlign] = useState<'left' | 'right'>('left');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const todayIso = getTodayIsoDate();
 
@@ -129,11 +130,23 @@ export function CutHistoryCalendarPicker({
     setOpen(false);
   }
 
+  function handleToggleOpen() {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && containerRef.current && typeof window !== 'undefined') {
+        const rect = containerRef.current.getBoundingClientRect();
+        const fitsRightward = rect.left + 332 <= window.innerWidth;
+        setDesktopAlign(fitsRightward ? 'left' : 'right');
+      }
+      return next;
+    });
+  }
+
   return (
     <div ref={containerRef} className="relative inline-block">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={handleToggleOpen}
         aria-expanded={open}
         aria-label="Abrir calendario de historial de jornadas anteriores"
         title="Elegir cualquier día anterior para visualizar o reimprimir su resumen"
@@ -155,7 +168,13 @@ export function CutHistoryCalendarPicker({
       </button>
 
       {open && (
-        <div className="absolute right-0 sm:left-0 mt-2 z-50 w-[320px] max-w-[calc(100vw-2rem)] bizu-card rounded-xl p-3.5 shadow-2xl border border-[var(--border-strong)] space-y-3">
+        <div
+          role="dialog"
+          aria-label="Calendario de historial de jornadas"
+          className={`fixed inset-x-3 top-[74px] mx-auto w-[min(340px,calc(100vw-24px))] max-h-[calc(100vh-92px)] overflow-y-auto sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:mx-0 sm:w-[320px] sm:max-h-none sm:overflow-visible z-50 bizu-card rounded-xl p-3.5 shadow-2xl border border-[var(--border-strong)] space-y-3 ${
+            desktopAlign === 'right' ? 'sm:right-0' : 'sm:left-0'
+          }`}
+        >
           {/* Top header */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">

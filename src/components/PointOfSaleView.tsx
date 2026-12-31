@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  LIMITS,
   PAYMENT_METHOD_LABELS,
   PRODUCT_COLOR_SWATCHES,
   parseModifierOptions,
@@ -480,6 +481,23 @@ function inferDefaultCourse(category: string): ServiceCourse {
 type PosSubTab = 'pos' | 'abiertas' | 'historial' | 'catalogo';
 type PosPaymentChoice = 'efectivo' | 'tarjeta' | 'transferencia' | 'cupon' | 'mixto';
 
+interface PosMixPaymentLeg {
+  id: string;
+  method: ActivePaymentMethod;
+  amountStr: string;
+  detail: string;
+}
+
+function buildDefaultMixLegs(total: number): PosMixPaymentLeg[] {
+  const safeTotal = roundMoney(Math.max(0, total));
+  const firstHalf = roundMoney(safeTotal / 2);
+  const secondHalf = roundMoney(Math.max(0, safeTotal - firstHalf));
+  return [
+    { id: 'mix_1', method: 'tarjeta', amountStr: safeTotal > 0 ? String(firstHalf) : '', detail: '' },
+    { id: 'mix_2', method: 'efectivo', amountStr: safeTotal > 0 ? String(secondHalf) : '', detail: '' },
+  ];
+}
+
 const QUICK_CASH_BILLS = [20, 50, 100, 200, 500];
 
 function buildCartSignature(
@@ -599,8 +617,8 @@ export function PointOfSaleView({
     preferences.defaultPaymentMethod === 'otro' ? 'efectivo' : preferences.defaultPaymentMethod,
   );
   const [cashTenderedStr, setCashTenderedStr] = useState('');
-  const [mixSecondMethod, setMixSecondMethod] = useState<'tarjeta' | 'transferencia'>('tarjeta');
-  const [mixCashStr, setMixCashStr] = useState('');
+  const [mixLegs, setMixLegs] = useState<PosMixPaymentLeg[]>(() => buildDefaultMixLegs(0));
+  const [mixCashTenderedStr, setMixCashTenderedStr] = useState('');
   const [selectedTerminal, setSelectedTerminal] = useState<TerminalProvider>(
     preferences.terminalConfig?.defaultProvider ?? 'none',
   );
@@ -793,6 +811,25 @@ export function PointOfSaleView({
       return changed ? next : prev;
     });
   }, [productMap]);
+
+  // Close open POS modals cleanly with Escape so global shortcut never navigates away to Main Menu
+  useEffect(() => {
+    if (!showCheckout && !showSplitModal && !modModalProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (showCheckout) {
+        if (!submittingSale) setShowCheckout(false);
+      } else if (showSplitModal) {
+        if (!splitBusy) setShowSplitModal(false);
+      } else if (modModalProduct) {
+        setModModalProduct(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [showCheckout, submittingSale, showSplitModal, splitBusy, modModalProduct]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -1440,14 +1477,115 @@ export function PointOfSaleView({
     }
   }
 
-  function openCheckoutModal() {
+  function selectPaymentChoice(choice: PosPaymentChoice) {
+    setPaymentChoice(choice);
+    setCheckoutErr(null);
+    if (choice === 'mixto') {
+      const currentSum = roundMoney(
+        mixLegs.reduce((acc, leg) => acc + Math.max(0, roundMoney(parseFloat(leg.amountStr) || 0)), 0),
+      );
+      if (mixLegs.length < 2 || Math.abs(currentSum - remainingDue) > 0.01) {
+        setMixLegs(buildDefaultMixLegs(remainingDue));
+        setMixCashTenderedStr('');
+      }
+    }
+  }
+
+  function updateMixLegMethod(legId: string, method: ActivePaymentMethod) {
+    setMixLegs((prev) =>
+      prev.map((leg) =>
+        leg.id === legId ? { ...leg, method, detail: method === 'otro' ? leg.detail : '' } : leg,
+      ),
+    );
+    setCheckoutErr(null);
+  }
+
+  function updateMixLegDetail(legId: string, detail: string) {
+    setMixLegs((prev) => prev.map((leg) => (leg.id === legId ? { ...leg, detail } : leg)));
+  }
+
+  function updateMixLegAmount(legId: string, amountStr: string) {
+    setMixLegs((prev) => {
+      const idx = prev.findIndex((leg) => leg.id === legId);
+      if (idx === -1) return prev;
+      const next = prev.map((leg) => (leg.id === legId ? { ...leg, amountStr } : leg));
+      // When splitting across 2 methods, editing the first line auto-computes the exact remainder on the second line
+      if (next.length === 2 && idx === 0) {
+        const parsed = roundMoney(parseFloat(amountStr) || 0);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= remainingDue) {
+          const rest = roundMoney(Math.max(0, remainingDue - parsed));
+          next[1] = { ...next[1], amountStr: String(rest) };
+        }
+      }
+      return next;
+    });
+    setCheckoutErr(null);
+  }
+
+  function assignRemainingToMixLeg(legId: string) {
+    setMixLegs((prev) => {
+      const othersSum = roundMoney(
+        prev
+          .filter((leg) => leg.id !== legId)
+          .reduce((acc, leg) => acc + Math.max(0, roundMoney(parseFloat(leg.amountStr) || 0)), 0),
+      );
+      const needed = roundMoney(Math.max(0, remainingDue - othersSum));
+      return prev.map((leg) => (leg.id === legId ? { ...leg, amountStr: String(needed) } : leg));
+    });
+    setCheckoutErr(null);
+  }
+
+  function addMixLeg() {
+    setMixLegs((prev) => {
+      if (prev.length >= 6) return prev;
+      const currentSum = roundMoney(
+        prev.reduce((acc, leg) => acc + Math.max(0, roundMoney(parseFloat(leg.amountStr) || 0)), 0),
+      );
+      const unassigned = roundMoney(Math.max(0, remainingDue - currentSum));
+      const candidateOrder: ActivePaymentMethod[] = [
+        'transferencia',
+        'efectivo',
+        'tarjeta',
+        'cupon',
+        'otro',
+      ];
+      const used = new Set(prev.map((l) => l.method));
+      const nextMethod = candidateOrder.find((m) => !used.has(m)) ?? 'tarjeta';
+      return [
+        ...prev,
+        {
+          id: `mix_${Date.now()}_${prev.length + 1}`,
+          method: nextMethod,
+          amountStr: unassigned > 0 ? String(unassigned) : '',
+          detail: '',
+        },
+      ];
+    });
+    setCheckoutErr(null);
+  }
+
+  function removeMixLeg(legId: string) {
+    setMixLegs((prev) => (prev.length <= 2 ? prev : prev.filter((leg) => leg.id !== legId)));
+    setCheckoutErr(null);
+  }
+
+  function openCheckoutModal(preserveChoice = true) {
     if (!canSell || cart.length === 0 || (remainingDue <= 0 && !isFullCreditRedemption)) return;
     setCheckoutErr(null);
-    setPaymentChoice(
-      preferences.defaultPaymentMethod === 'otro' ? 'efectivo' : preferences.defaultPaymentMethod,
-    );
+    const nextChoice: PosPaymentChoice = preserveChoice
+      ? paymentChoice
+      : preferences.defaultPaymentMethod === 'otro'
+        ? 'efectivo'
+        : preferences.defaultPaymentMethod;
+    setPaymentChoice(nextChoice);
     setCashTenderedStr(String(remainingDue));
-    setMixCashStr(String(roundMoney(remainingDue / 2)));
+    const currentMixSum = roundMoney(
+      mixLegs.reduce((acc, leg) => acc + Math.max(0, roundMoney(parseFloat(leg.amountStr) || 0)), 0),
+    );
+    if (mixLegs.length < 2 || Math.abs(currentMixSum - remainingDue) > 0.01) {
+      setMixLegs(buildDefaultMixLegs(remainingDue));
+    }
+    setMixCashTenderedStr('');
     setShowCheckout(true);
   }
 
@@ -1469,8 +1607,24 @@ export function PointOfSaleView({
   const cashTendered = Math.max(0, roundMoney(parseFloat(cashTenderedStr) || 0));
   const cashChangeDue =
     paymentChoice === 'efectivo' ? roundMoney(Math.max(0, cashTendered - remainingDue)) : 0;
-  const mixCashAmt = Math.min(remainingDue, Math.max(0, roundMoney(parseFloat(mixCashStr) || 0)));
-  const mixSecondAmt = roundMoney(Math.max(0, remainingDue - mixCashAmt));
+
+  const parsedMixLegs = mixLegs.map((leg) => ({
+    ...leg,
+    amount: Math.max(0, roundMoney(parseFloat(leg.amountStr) || 0)),
+  }));
+  const mixAssignedTotal = roundMoney(parsedMixLegs.reduce((acc, leg) => acc + leg.amount, 0));
+  const mixUnassigned = roundMoney(remainingDue - mixAssignedTotal);
+  const mixCashPortion = roundMoney(
+    parsedMixLegs
+      .filter((leg) => leg.method === 'efectivo')
+      .reduce((acc, leg) => acc + leg.amount, 0),
+  );
+  const mixHasCardLeg = parsedMixLegs.some((leg) => leg.method === 'tarjeta' && leg.amount > 0);
+  const mixCashTendered = Math.max(0, roundMoney(parseFloat(mixCashTenderedStr) || 0));
+  const mixCashChangeDue =
+    paymentChoice === 'mixto' && mixCashPortion > 0 && mixCashTendered > 0
+      ? roundMoney(Math.max(0, mixCashTendered - mixCashPortion))
+      : 0;
 
   async function handleConfirmSale(printAfter: boolean, directExactCharge = false) {
     if (
@@ -1506,20 +1660,49 @@ export function PointOfSaleView({
       finalCashTendered = tendered;
       finalChangeDue = roundMoney(Math.max(0, tendered - remainingDue));
     } else if (paymentChoice === 'mixto') {
-      if (directExactCharge) {
-        openCheckoutModal();
+      const activeLegs = parsedMixLegs.filter((leg) => leg.amount >= 0.01);
+      if (activeLegs.length < 2) {
+        setCheckoutErr('En pago dividido captura al menos 2 métodos con monto mayor a $0.00.');
+        if (directExactCharge) openCheckoutModal(true);
         return;
       }
-      if (mixCashAmt < 0.01 || mixSecondAmt < 0.01) {
-        setCheckoutErr('En pago mixto ambos montos deben ser mayores a $0.00.');
+      const missingOtherDetail = activeLegs.find(
+        (leg) => leg.method === 'otro' && !leg.detail.trim(),
+      );
+      if (missingOtherDetail) {
+        setCheckoutErr('Especifica el detalle para el método "Otros".');
+        if (directExactCharge) openCheckoutModal(true);
         return;
       }
-      payments = [
-        { method: 'efectivo', amount: mixCashAmt },
-        { method: mixSecondMethod, amount: mixSecondAmt },
-      ];
-      finalCashTendered = mixCashAmt;
-      finalChangeDue = 0;
+      if (Math.abs(mixUnassigned) >= 0.01) {
+        setCheckoutErr(
+          mixUnassigned > 0
+            ? `Faltan ${formatCurrency(mixUnassigned)} por asignar entre los métodos de pago.`
+            : `Los montos exceden el total por ${formatCurrency(Math.abs(mixUnassigned))}.`,
+        );
+        if (directExactCharge) openCheckoutModal(true);
+        return;
+      }
+      if (mixCashPortion > 0) {
+        const tendered =
+          directExactCharge || mixCashTendered <= 0 ? mixCashPortion : mixCashTendered;
+        if (tendered + 0.005 < mixCashPortion) {
+          setCheckoutErr(
+            `El efectivo recibido es menor a la parte en efectivo (${formatCurrency(mixCashPortion)}).`,
+          );
+          return;
+        }
+        finalCashTendered = tendered;
+        finalChangeDue = roundMoney(Math.max(0, tendered - mixCashPortion));
+      } else {
+        finalCashTendered = 0;
+        finalChangeDue = 0;
+      }
+      payments = activeLegs.map((leg) => ({
+        method: leg.method,
+        amount: leg.amount,
+        ...(leg.method === 'otro' && leg.detail.trim() ? { detail: leg.detail.trim() } : {}),
+      }));
     } else {
       payments = [{ method: paymentChoice, amount: remainingDue }];
     }
@@ -1677,6 +1860,8 @@ export function PointOfSaleView({
       setLastReceipt(receipt);
       setLastSalePhone(customer?.phone ?? '');
       resetCurrentWorkspace();
+      setMixLegs(buildDefaultMixLegs(0));
+      setMixCashTenderedStr('');
       setShowCheckout(false);
 
       if (printAfter) {
@@ -2930,7 +3115,7 @@ export function PointOfSaleView({
             </section>
 
             {/* RIGHT (4 cols): Active Account / Comanda + Open Tab + Split + Checkout */}
-            <section className="lg:col-span-4 bizu-card rounded-2xl p-3 sm:p-4 flex flex-col gap-2.5 lg:sticky lg:top-16 min-w-0">
+            <section className="lg:col-span-4 bizu-card rounded-2xl p-3 sm:p-4 flex flex-col gap-2.5 lg:sticky lg:top-[84px] min-w-0">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                 <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-[var(--text-primary)] truncate">
@@ -3351,7 +3536,7 @@ export function PointOfSaleView({
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setPaymentChoice(opt.id)}
+                      onClick={() => selectPaymentChoice(opt.id)}
                       className={`py-2 px-1.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
                         paymentChoice === opt.id
                           ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
@@ -3363,7 +3548,117 @@ export function PointOfSaleView({
                   ))}
                 </div>
 
-                {paymentChoice === 'tarjeta' && (
+                {paymentChoice === 'mixto' && remainingDue > 0 && (
+                  <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--accent-primary-border)] space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-[var(--text-primary)]">
+                        Dividir pago ({mixLegs.length} métodos)
+                      </span>
+                      <span
+                        className={`font-mono-num font-bold ${
+                          Math.abs(mixUnassigned) < 0.01
+                            ? 'text-[var(--status-ok)]'
+                            : 'text-[var(--status-warn)]'
+                        }`}
+                      >
+                        {Math.abs(mixUnassigned) < 0.01
+                          ? 'Cuadrado'
+                          : mixUnassigned > 0
+                            ? `Falta ${formatCurrency(mixUnassigned)}`
+                            : `Sobra ${formatCurrency(Math.abs(mixUnassigned))}`}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {mixLegs.map((leg, idx) => (
+                        <div key={leg.id} className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label={`Método de pago ${idx + 1}`}
+                              value={leg.method}
+                              onChange={(e) =>
+                                updateMixLegMethod(leg.id, e.target.value as ActivePaymentMethod)
+                              }
+                              className="bizu-input px-2 py-1.5 text-[11px] font-semibold rounded-lg min-w-0 flex-1"
+                            >
+                              <option value="efectivo">Efectivo</option>
+                              <option value="tarjeta">Tarjeta</option>
+                              <option value="transferencia">Transferencia</option>
+                              <option value="cupon">Cupón</option>
+                              <option value="otro">Otros</option>
+                            </select>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="0.5"
+                              aria-label={`Monto parte ${idx + 1}`}
+                              value={leg.amountStr}
+                              onChange={(e) => updateMixLegAmount(leg.id, e.target.value)}
+                              placeholder="0.00"
+                              className="bizu-input w-24 px-2 py-1.5 text-xs font-mono-num font-bold rounded-lg text-right"
+                            />
+                            {Math.abs(mixUnassigned) >= 0.01 && (
+                              <button
+                                type="button"
+                                onClick={() => assignRemainingToMixLeg(leg.id)}
+                                title="Asignar restante a este método"
+                                className="px-1.5 py-1.5 text-[10px] font-bold rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] hover:opacity-90 shrink-0 cursor-pointer"
+                              >
+                                Resto
+                              </button>
+                            )}
+                            {mixLegs.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() => removeMixLeg(leg.id)}
+                                aria-label="Quitar método"
+                                className="p-1 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          {leg.method === 'otro' && (
+                            <input
+                              type="text"
+                              maxLength={LIMITS.PAYMENT_DETAIL_MAX}
+                              value={leg.detail}
+                              onChange={(e) => updateMixLegDetail(leg.id, e.target.value)}
+                              placeholder="Especificar método (ej. Vales, Rappi)..."
+                              className="bizu-input w-full px-2.5 py-1 text-[11px] rounded-lg"
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      {mixLegs.length < 6 ? (
+                        <button
+                          type="button"
+                          onClick={addMixLeg}
+                          className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Agregar otro método
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openCheckoutModal(true)}
+                        className="text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
+                      >
+                        Cambio / propina
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {(paymentChoice === 'tarjeta' ||
+                  (paymentChoice === 'mixto' && mixHasCardLeg)) && (
                   <div className="p-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--text-muted)]">
                       <span>Terminal bancaria</span>
@@ -3422,11 +3717,7 @@ export function PointOfSaleView({
                     (remainingDue <= 0 && !isFullCreditRedemption) ||
                     submittingSale
                   }
-                  onClick={() =>
-                    !isFullCreditRedemption && paymentChoice === 'mixto'
-                      ? openCheckoutModal()
-                      : void handleConfirmSale(false, true)
-                  }
+                  onClick={() => void handleConfirmSale(false, true)}
                   className="bizu-btn-primary w-full py-3.5 px-5 text-sm font-bold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
                 >
                   <CreditCard className="w-4 h-4" />
@@ -3456,11 +3747,7 @@ export function PointOfSaleView({
                       (remainingDue <= 0 && !isFullCreditRedemption) ||
                       submittingSale
                     }
-                    onClick={() =>
-                      !isFullCreditRedemption && paymentChoice === 'mixto'
-                        ? openCheckoutModal()
-                        : void handleConfirmSale(true, true)
-                    }
+                    onClick={() => void handleConfirmSale(true, true)}
                     className="bizu-btn-secondary py-2 px-2.5 text-[11px] font-bold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
                   >
                     <Printer className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
@@ -3469,7 +3756,7 @@ export function PointOfSaleView({
                   <button
                     type="button"
                     disabled={!canSell || cart.length === 0 || remainingDue <= 0}
-                    onClick={openCheckoutModal}
+                    onClick={() => openCheckoutModal(true)}
                     className="bizu-btn-secondary py-2 px-2.5 text-[11px] font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
                   >
                     <Wallet className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
@@ -3484,7 +3771,12 @@ export function PointOfSaleView({
 
       {/* MODAL: MODIFIER PICKER */}
       {modModalProduct && (
-        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Personalizar ${modModalProduct.name}`}
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+        >
           <div className="bizu-card w-full max-w-md rounded-2xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
               <div className="min-w-0">
@@ -3584,7 +3876,12 @@ export function PointOfSaleView({
 
       {/* MODAL: DIVIDIR CUENTA (POR PRODUCTOS O POR MONTO / PARTES IGUALES) */}
       {showSplitModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dividir cuenta"
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+        >
           <div className="bizu-card w-full max-w-lg rounded-2xl p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
               <div>
@@ -3843,7 +4140,12 @@ export function PointOfSaleView({
 
       {/* MODAL: FAST CHECKOUT */}
       {showCheckout && (
-        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cobrar y cerrar cuenta"
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+        >
           <div className="bizu-card w-full max-w-lg rounded-2xl p-5 sm:p-6 space-y-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
               <div>
@@ -3889,10 +4191,7 @@ export function PointOfSaleView({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => {
-                      setPaymentChoice(id);
-                      setCheckoutErr(null);
-                    }}
+                    onClick={() => selectPaymentChoice(id)}
                     className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       paymentChoice === id
                         ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] border-[var(--accent-primary)]'
@@ -3954,7 +4253,7 @@ export function PointOfSaleView({
             )}
 
             {(paymentChoice === 'tarjeta' ||
-              (paymentChoice === 'mixto' && mixSecondMethod === 'tarjeta')) && (
+              (paymentChoice === 'mixto' && mixHasCardLeg)) && (
               <div className="space-y-2 p-3.5 rounded-xl bizu-subtle">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[var(--text-primary)]">
@@ -4005,45 +4304,139 @@ export function PointOfSaleView({
 
             {paymentChoice === 'mixto' && (
               <div className="space-y-3 p-4 rounded-xl bizu-subtle">
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Divide el cobro entre Efectivo y otro método. Cada parte se suma con exactitud a su columna en el corte del turno.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                      Parte en Efectivo ($)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max={remainingDue}
-                      step="0.5"
-                      value={mixCashStr}
-                      onChange={(e) => setMixCashStr(e.target.value)}
-                      className="bizu-input w-full px-3 py-2.5 text-sm font-mono-num font-bold rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                      Restante ({PAYMENT_METHOD_LABELS[mixSecondMethod]})
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={mixSecondMethod}
-                        onChange={(e) =>
-                          setMixSecondMethod(e.target.value as 'tarjeta' | 'transferencia')
-                        }
-                        className="bizu-input px-2.5 py-2.5 text-xs rounded-lg"
-                      >
-                        <option value="tarjeta">Tarjeta</option>
-                        <option value="transferencia">Transferencia</option>
-                      </select>
-                      <div className="font-mono-num text-sm font-bold text-[var(--text-primary)] px-2">
-                        {formatCurrency(mixSecondAmt)}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Combina 2 o más métodos (ej. $400 Tarjeta + $100 Efectivo). Cada monto se suma exacto a su columna en el corte.
+                  </p>
+                  <span
+                    className={`text-xs font-mono-num font-bold px-2 py-0.5 rounded-md ${
+                      Math.abs(mixUnassigned) < 0.01
+                        ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok)]'
+                        : 'bg-[var(--status-warn-bg)] text-[var(--status-warn)]'
+                    }`}
+                  >
+                    {Math.abs(mixUnassigned) < 0.01
+                      ? `Total cubierto (${formatCurrency(mixAssignedTotal)})`
+                      : mixUnassigned > 0
+                        ? `Falta asignar: ${formatCurrency(mixUnassigned)}`
+                        : `Excede por: ${formatCurrency(Math.abs(mixUnassigned))}`}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {mixLegs.map((leg, idx) => (
+                    <div
+                      key={leg.id}
+                      className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2"
+                    >
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <span className="text-[11px] font-bold text-[var(--text-muted)] w-5 text-center shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <select
+                          value={leg.method}
+                          onChange={(e) =>
+                            updateMixLegMethod(leg.id, e.target.value as ActivePaymentMethod)
+                          }
+                          className="bizu-input px-2.5 py-2 text-xs font-semibold rounded-lg flex-1 min-w-[120px]"
+                        >
+                          <option value="efectivo">Efectivo</option>
+                          <option value="tarjeta">Tarjeta</option>
+                          <option value="transferencia">Transferencia</option>
+                          <option value="cupon">Cupón / Vale</option>
+                          <option value="otro">Otros</option>
+                        </select>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.5"
+                          value={leg.amountStr}
+                          onChange={(e) => updateMixLegAmount(leg.id, e.target.value)}
+                          placeholder="0.00"
+                          className="bizu-input w-28 sm:w-32 px-3 py-2 text-sm font-mono-num font-bold rounded-lg text-right"
+                        />
+                        {Math.abs(mixUnassigned) >= 0.01 && (
+                          <button
+                            type="button"
+                            onClick={() => assignRemainingToMixLeg(leg.id)}
+                            className="bizu-btn-secondary px-2.5 py-2 text-[11px] font-semibold rounded-lg whitespace-nowrap cursor-pointer"
+                          >
+                            Completar
+                          </button>
+                        )}
+                        {mixLegs.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => removeMixLeg(leg.id)}
+                            aria-label="Quitar método de pago"
+                            className="p-2 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
+                      {leg.method === 'otro' && (
+                        <input
+                          type="text"
+                          maxLength={LIMITS.PAYMENT_DETAIL_MAX}
+                          value={leg.detail}
+                          onChange={(e) => updateMixLegDetail(leg.id, e.target.value)}
+                          placeholder="Especificar método (ej. Vales, Rappi, Uber Eats)..."
+                          className="bizu-input w-full px-3 py-1.5 text-xs rounded-lg"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {mixLegs.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={addMixLeg}
+                    className="bizu-btn-secondary w-full py-2 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                    Agregar otro método de pago
+                  </button>
+                )}
+
+                {mixCashPortion > 0 && (
+                  <div className="pt-2.5 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-xs font-medium text-[var(--text-secondary)]">
+                          Efectivo recibido (parte {formatCurrency(mixCashPortion)})
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setMixCashTenderedStr(String(mixCashPortion))}
+                          className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                        >
+                          Exacto
+                        </button>
+                      </div>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={mixCashPortion}
+                        step="0.5"
+                        value={mixCashTenderedStr}
+                        onChange={(e) => setMixCashTenderedStr(e.target.value)}
+                        placeholder={String(mixCashPortion)}
+                        className="bizu-input w-full px-3 py-2 text-sm font-mono-num font-bold rounded-lg"
+                      />
+                    </div>
+                    <div className="py-2 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-between">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        Cambio a entregar
+                      </span>
+                      <span className="font-mono-num text-base font-bold text-[var(--status-ok)]">
+                        {formatCurrency(mixCashChangeDue)}
+                      </span>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
