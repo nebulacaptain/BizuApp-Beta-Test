@@ -2181,4 +2181,158 @@ test('v1.0.3 audit fixes: T1->T2 cash rollover total, split/offline folio parsin
   assert.ok(opModalSrc.includes('clearPasscodeFailures'));
 });
 
+test('Suggestions Inbox: Firestore rules, blueprint, Settings tab, and /api/suggestions/notify email forwarding endpoint', async () => {
+  // 1. Blueprint & Firestore rules synchronization
+  const blueprint = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8'),
+  ) as { entities?: Record<string, unknown>; firestore?: Record<string, unknown> };
+  assert.ok(blueprint.entities?.AppSuggestion, 'firebase-blueprint.json must define AppSuggestion');
+  assert.ok(
+    blueprint.firestore?.['/appSuggestions/{suggestionId}'],
+    'firebase-blueprint.json must declare /appSuggestions/{suggestionId}',
+  );
+
+  const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  assert.ok(rulesSrc.includes('function isValidAppSuggestion(data)'));
+  const sugIdx = rulesSrc.indexOf('match /appSuggestions/{suggestionId}');
+  assert.ok(sugIdx > 0);
+  const sugBlock = rulesSrc.slice(sugIdx, sugIdx + 2400);
+  assert.ok(sugBlock.includes("incoming().status == 'recibida'"));
+  assert.ok(sugBlock.includes("incoming().adminNote == ''"));
+  assert.ok(sugBlock.includes("affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])"));
+  assert.ok(sugBlock.includes("affectedKeys().hasOnly(['emailDispatched', 'updatedAt'])"));
+
+  // 2. SettingsView & SuggestionsPanel wiring
+  const settingsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SettingsView.tsx'),
+    'utf8',
+  );
+  assert.ok(settingsSrc.includes("id: 'sugerencias'") && settingsSrc.includes('<SuggestionsPanel'));
+
+  const panelSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/SuggestionsPanel.tsx'),
+    'utf8',
+  );
+  assert.ok(panelSrc.includes('notifyCreatorSuggestionViaBridge'));
+  assert.ok(panelSrc.includes('subscribeAllSuggestionsAdmin'));
+  assert.ok(panelSrc.includes('subscribeMySuggestions'));
+
+  // 3. Live Express test for /api/suggestions/notify
+  const prevToken = process.env.POSDATA_BRIDGE_TOKEN;
+  const prevResend = process.env.RESEND_API_KEY;
+  const prevWeb3 = process.env.WEB3FORMS_ACCESS_KEY;
+  const prevFormspree = process.env.FORMSPREE_ENDPOINT;
+  process.env.POSDATA_BRIDGE_TOKEN = 'sug-test-token-99';
+  delete process.env.RESEND_API_KEY;
+  delete process.env.WEB3FORMS_ACCESS_KEY;
+  delete process.env.FORMSPREE_ENDPOINT;
+
+  resetRateLimitersForTest();
+  const origFetch = globalThis.fetch;
+  const capturedResendBodies: Record<string, unknown>[] = [];
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // Reject unauthenticated caller
+    const unauthRes = await origFetch(`${baseUrl}/api/suggestions/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: 'mejora', subject: 'Hola', message: 'Mensaje de prueba' }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    // Reject invalid category
+    const badCatRes = await origFetch(`${baseUrl}/api/suggestions/notify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'sug-test-token-99',
+      },
+      body: JSON.stringify({ category: 'hack', subject: 'Hola', message: 'Mensaje de prueba' }),
+    });
+    assert.equal(badCatRes.status, 400);
+
+    // Graceful unconfigured response when no email key is set
+    const unconfRes = await origFetch(`${baseUrl}/api/suggestions/notify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'sug-test-token-99',
+      },
+      body: JSON.stringify({
+        suggestionId: 'sug_123',
+        category: 'mejora',
+        subject: 'Atajo en caja',
+        message: 'Agregar botón rápido para propina sugerida.',
+        senderName: 'Carlos',
+        senderEmail: 'carlos@cafe.mx',
+        branchName: 'Sucursal Centro',
+        appVersion: '1.0.3',
+        platformInfo: 'Navegador Web',
+      }),
+    });
+    assert.equal(unconfRes.status, 200);
+    const unconfJson = (await unconfRes.json()) as { ok: boolean; delivered: boolean; configured: boolean };
+    assert.equal(unconfJson.ok, true);
+    assert.equal(unconfJson.delivered, false);
+    assert.equal(unconfJson.configured, false);
+
+    // Forward cleanly via Resend when RESEND_API_KEY is configured
+    process.env.RESEND_API_KEY = 're_test_mock_key';
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url) === 'https://api.resend.com/emails') {
+        capturedResendBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+        return new Response(JSON.stringify({ id: 'email_ok_1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return origFetch(url, init);
+    }) as typeof fetch;
+
+    const sentRes = await origFetch(`${baseUrl}/api/suggestions/notify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-POSData-Token': 'sug-test-token-99',
+      },
+      body: JSON.stringify({
+        suggestionId: 'sug_456',
+        category: 'error',
+        subject: 'Impresión térmica',
+        message: 'Prueba de envío automático al correo del creador.',
+        senderName: 'Ana',
+        senderEmail: 'ana@negocio.mx',
+        branchName: 'Matriz',
+        appVersion: '1.0.3',
+        platformInfo: 'App Windows',
+      }),
+    });
+    assert.equal(sentRes.status, 200);
+    const sentJson = (await sentRes.json()) as { ok: boolean; delivered: boolean; provider: string };
+    assert.equal(sentJson.ok, true);
+    assert.equal(sentJson.delivered, true);
+    assert.equal(sentJson.provider, 'resend');
+    assert.equal(capturedResendBodies.length, 1);
+    assert.deepEqual(capturedResendBodies[0].to, ['hypnofloyd@gmail.com']);
+    assert.equal(capturedResendBodies[0].reply_to, 'ana@negocio.mx');
+  } finally {
+    globalThis.fetch = origFetch;
+    resetRateLimitersForTest();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.POSDATA_BRIDGE_TOKEN = prevToken;
+    if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = prevResend;
+    if (prevWeb3 === undefined) delete process.env.WEB3FORMS_ACCESS_KEY;
+    else process.env.WEB3FORMS_ACCESS_KEY = prevWeb3;
+    if (prevFormspree === undefined) delete process.env.FORMSPREE_ENDPOINT;
+    else process.env.FORMSPREE_ENDPOINT = prevFormspree;
+  }
+});
+
+
 

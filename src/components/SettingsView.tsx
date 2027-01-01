@@ -23,6 +23,7 @@ import {
   Keyboard,
   Lock,
   Maximize2,
+  MessageSquarePlus,
   Minimize2,
   Monitor,
   Palette,
@@ -137,6 +138,7 @@ import { SecuritySettingsPanel } from './SecuritySettingsPanel';
 import { PrinterManagerPanel } from './PrinterManagerPanel';
 import { IntegrationsSettingsPanel } from './IntegrationsSettingsPanel';
 import { SoftRestaurantMigrationPanel } from './SoftRestaurantMigrationPanel';
+import { SuggestionsPanel } from './SuggestionsPanel';
 
 type SettingsSection =
   | 'general'
@@ -147,6 +149,7 @@ type SettingsSection =
   | 'apariencia'
   | 'sync'
   | 'impresion'
+  | 'sugerencias'
   | 'parches'
   | 'ayuda';
 
@@ -334,6 +337,12 @@ const SECTION_TABS: {
     label: 'Tickets y Datos',
     hint: 'Impresoras ESC/POS, ticket y respaldos',
     icon: Printer,
+  },
+  {
+    id: 'sugerencias',
+    label: 'Sugerencias',
+    hint: 'Buzón de mejoras, reportes y bandeja',
+    icon: MessageSquarePlus,
   },
   {
     id: 'parches',
@@ -3420,6 +3429,17 @@ export function SettingsView({
           preferences={preferences}
           onPreferencesChange={onPreferencesChange}
           onOpenSelfInvoicePortal={onOpenSelfInvoicePortal}
+        />
+      )}
+
+      {/* SECCIÓN SUGERENCIAS Y BANDEJA DEL CREADOR */}
+      {section === 'sugerencias' && (
+        <SuggestionsPanel
+          uid={uid}
+          userEmail={userEmail}
+          userDisplayName={userDisplayName}
+          activeBranch={activeBranch}
+          isAdmin={isAdmin}
         />
       )}
 

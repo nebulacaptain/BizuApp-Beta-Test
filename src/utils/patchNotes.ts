@@ -68,6 +68,10 @@ export const PATCH_NOTES: PatchNoteRelease[] = [
         kind: 'improved',
         text: 'Seguridad de acceso: modales de PIN y cambio de operador ahora siempre quedan por encima de cualquier ventana activa, con bloqueo temporal tras 5 intentos fallidos también al cambiar de operador.',
       },
+      {
+        kind: 'added',
+        text: 'Configuración → Sugerencias: nuevo buzón con formulario para reportar ideas o errores, bandeja central del creador en Firebase con seguimiento de estado/respuestas y soporte listo para enviar copia automática por correo.',
+      },
     ],
   },
   {

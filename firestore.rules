@@ -4,7 +4,7 @@ rules_version = '2';
 // Collections: users, employees, branches, products, modifierGroups, posAccounts, customers, quotes,
 // receivables, suppliers, inventoryMovements, prepTickets, floorTables, deliveryOrders, auditLogs,
 // cfdiInvoices, promotions, refunds, attendanceLogs, tipCommissions, purchaseOrders, liveEvents,
-// securitySettings, and dailyCuts/{cutId}/{orders,expenses,receipts,cashMovements}.
+// securitySettings, appSuggestions, and dailyCuts/{cutId}/{orders,expenses,receipts,cashMovements}.
 // Access Matrix:
 // - Verified owner (request.auth.token.email_verified == true && ownerId == request.auth.uid):
 //   Full POS CRUD strictly scoped to own docs (including reopening own closed dailyCuts); stamped cfdiInvoices remain fiscally immutable.
@@ -707,6 +707,34 @@ service cloud.firestore {
         && data.notes is string && data.notes.size() <= 240
         && isValidIsoDate(data.date)
         && isValidHHMM(data.time)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppSuggestion(data) {
+      return data.keys().hasAll([
+          'ownerId', 'senderName', 'senderEmail', 'branchName', 'category',
+          'subject', 'message', 'appVersion', 'platformInfo', 'status',
+          'adminNote', 'emailDispatched', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'senderName', 'senderEmail', 'branchName', 'category',
+          'subject', 'message', 'appVersion', 'platformInfo', 'status',
+          'adminNote', 'emailDispatched', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderEmail is string && data.senderEmail.size() <= 120
+        && data.branchName is string && data.branchName.size() <= 80
+        && data.category is string && data.category in ['nueva_funcion', 'mejora', 'error', 'diseno', 'otro']
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 100
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1500
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 24
+        && data.platformInfo is string && data.platformInfo.size() <= 120
+        && data.status is string && data.status in ['recibida', 'en_revision', 'implementada', 'descartada']
+        && data.adminNote is string && data.adminNote.size() <= 600
+        && data.emailDispatched is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1465,6 +1493,54 @@ service cloud.firestore {
         );
       allow delete: if (isVerifiedUser() && isValidId(orderId) && existing().ownerId == request.auth.uid)
         || (isAdmin() && isValidId(orderId));
+    }
+
+    match /appSuggestions/{suggestionId} {
+      allow get: if isVerifiedUser() && isValidId(suggestionId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(suggestionId)
+        && isValidAppSuggestion(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'recibida'
+        && incoming().adminNote == ''
+        && incoming().emailDispatched == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(suggestionId)
+        && isValidAppSuggestion(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().senderName == existing().senderName
+        && incoming().senderEmail == existing().senderEmail
+        && incoming().branchName == existing().branchName
+        && incoming().category == existing().category
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().appVersion == existing().appVersion
+        && incoming().platformInfo == existing().platformInfo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1 (Admin / Creator): manage suggestion triage status and reply note
+          (
+            isAdmin()
+            && incoming().emailDispatched == existing().emailDispatched
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          )
+          ||
+          // Tier 2 (Original Sender): mark one-way email copy dispatch flag after bridge confirmation
+          (
+            existing().ownerId == request.auth.uid
+            && existing().emailDispatched == false
+            && incoming().emailDispatched == true
+            && incoming().status == existing().status
+            && incoming().adminNote == existing().adminNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emailDispatched', 'updatedAt'])
+          )
+        );
+      allow delete: if (isVerifiedUser() && isValidId(suggestionId) && existing().ownerId == request.auth.uid)
+        || (isAdmin() && isValidId(suggestionId));
     }
 
     match /auditLogs/{logId} {

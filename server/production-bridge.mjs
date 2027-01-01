@@ -15,6 +15,7 @@
  *  - POST /api/terminals/payment-intent      -> Proxy seguro Mercado Pago Point / Clip
  *  - POST /api/webhooks/delivery/:platform   -> Webhook fail-closed (HMAC-SHA256) Uber Eats / Rappi / DiDi
  *  - GET  /api/webhooks/delivery/events      -> Eventos recientes normalizados en memoria (autenticado)
+ *  - POST /api/suggestions/notify            -> Copia por correo de sugerencias al creador (Resend/Web3Forms/Formspree)
  */
 
 import crypto from 'node:crypto';
@@ -127,6 +128,11 @@ const publicSensitiveLimiter = createRateLimiter({
 const apiMutationLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   maxOrGetter: () => Number(process.env.POSDATA_API_RATE_LIMIT || 60),
+});
+
+const suggestionNotifyLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxOrGetter: () => Number(process.env.POSDATA_SUGGESTIONS_RATE_LIMIT || 8),
 });
 
 let cachedCerts = null;
@@ -450,6 +456,62 @@ export async function requireAuthorizedCaller(req, res, next) {
   });
 }
 
+function isValidFormspreeEndpoint(rawUrl) {
+  return /^https:\/\/formspree\.io\/f\/[A-Za-z0-9_-]{4,64}$/.test(String(rawUrl || '').trim());
+}
+
+function resolveSuggestionsEmailProvider() {
+  if ((process.env.RESEND_API_KEY || '').trim()) return 'resend';
+  if ((process.env.WEB3FORMS_ACCESS_KEY || '').trim()) return 'web3forms';
+  if (isValidFormspreeEndpoint(process.env.FORMSPREE_ENDPOINT)) return 'formspree';
+  return null;
+}
+
+async function requireVerifiedUserCaller(req, res, next) {
+  const bridgeHeader = (req.header('x-posdata-token') || '').trim();
+  const configuredToken = (process.env.POSDATA_BRIDGE_TOKEN || BRIDGE_AUTH_TOKEN || '').trim();
+  if (configuredToken && bridgeHeader && timingSafeEqualStr(bridgeHeader, configuredToken)) {
+    req.authCaller = { mode: 'bridge_token' };
+    next();
+    return;
+  }
+
+  const authHeader = (req.header('authorization') || '').trim();
+  const bearer = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  if (bearer) {
+    if (configuredToken && timingSafeEqualStr(bearer, configuredToken)) {
+      req.authCaller = { mode: 'bridge_token' };
+      next();
+      return;
+    }
+    let firebaseUser = null;
+    try {
+      firebaseUser = await verifyFirebaseIdToken(bearer);
+    } catch {
+      res.status(503).json({ ok: false, error: 'No se pudo validar el token de sesión.' });
+      return;
+    }
+    if (firebaseUser) {
+      req.authCaller = { mode: 'firebase', user: firebaseUser };
+      next();
+      return;
+    }
+  }
+
+  if (ALLOW_UNAUTH_LOCAL) {
+    req.authCaller = { mode: 'local_dev' };
+    next();
+    return;
+  }
+
+  res.status(401).json({
+    ok: false,
+    error: 'Inicia sesión verificada para enviar copias por correo.',
+  });
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -527,6 +589,7 @@ app.get('/api/health', (_req, res) => {
   const allowlistConfigured = Boolean(
     (process.env.POSDATA_ALLOWED_ADMIN_EMAILS || process.env.POSDATA_ALLOWED_UIDS || '').trim(),
   );
+  const suggestionsEmailProvider = resolveSuggestionsEmailProvider();
   res.json({
     ok: true,
     service: 'POS & Data Production Server',
@@ -542,6 +605,8 @@ app.get('/api/health', (_req, res) => {
       deliveryWebhookSecretConfigured: Boolean((process.env.DELIVERY_WEBHOOK_SECRET || '').trim()),
       autofacturaHmacConfigured: Boolean((process.env.AUTOFACTURA_HMAC_SECRET || '').trim()),
       adminAllowlistConfigured: allowlistConfigured,
+      suggestionsEmailConfigured: Boolean(suggestionsEmailProvider),
+      suggestionsEmailProvider: suggestionsEmailProvider || 'none',
     },
     securityPosture: {
       rateLimitEnabled: true,
@@ -999,6 +1064,173 @@ app.post('/api/terminals/payment-intent', apiMutationLimiter, requireAuthorizedC
     res.status(502).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Error de conexión con la terminal bancaria.',
+    });
+  }
+});
+
+const SUGGESTION_CATEGORY_LABELS = {
+  nueva_funcion: 'Nueva función',
+  mejora: 'Mejora',
+  error: 'Reporte de error',
+  diseno: 'Diseño / Interfaz',
+  otro: 'Otro comentario',
+};
+
+app.post('/api/suggestions/notify', suggestionNotifyLimiter, requireVerifiedUserCaller, async (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const category = String(body.category || 'mejora').trim();
+  if (!Object.prototype.hasOwnProperty.call(SUGGESTION_CATEGORY_LABELS, category)) {
+    res.status(400).json({ ok: false, error: 'Categoría de sugerencia no válida.' });
+    return;
+  }
+
+  const subject = String(body.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+  const message = String(body.message || '').trim().slice(0, 1500);
+  if (subject.length < 3 || message.length < 5) {
+    res.status(400).json({ ok: false, error: 'Asunto o mensaje demasiado corto.' });
+    return;
+  }
+
+  const senderName = String(body.senderName || 'Usuario POS & Data').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+  const tokenEmail = String(req.authCaller?.user?.email || '').trim();
+  const senderEmail = (tokenEmail || String(body.senderEmail || '')).replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+  const branchName = String(body.branchName || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+  const appVersion = String(body.appVersion || '1.0.3').replace(/[\r\n]+/g, ' ').trim().slice(0, 24);
+  const platformInfo = String(body.platformInfo || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+  const suggestionId = String(body.suggestionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+
+  const provider = resolveSuggestionsEmailProvider();
+  if (!provider) {
+    res.json({
+      ok: true,
+      delivered: false,
+      configured: false,
+      provider: 'none',
+    });
+    return;
+  }
+
+  const toEmailRaw = (process.env.SUGGESTIONS_TO_EMAIL || 'hypnofloyd@gmail.com').trim();
+  const toEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmailRaw) ? toEmailRaw : 'hypnofloyd@gmail.com';
+  const categoryLabel = SUGGESTION_CATEGORY_LABELS[category];
+  const emailSubject = `[POS & Data · ${categoryLabel}] ${subject}`;
+  const emailText = [
+    `Nueva sugerencia recibida en POS & Data`,
+    `========================================`,
+    `Folio: ${suggestionId || 'N/A'}`,
+    `Categoría: ${categoryLabel}`,
+    `Asunto: ${subject}`,
+    `Remitente: ${senderName}${senderEmail ? ` (${senderEmail})` : ''}`,
+    `Sucursal: ${branchName || 'No especificada'}`,
+    `Versión: v${appVersion}`,
+    `Dispositivo: ${platformInfo || 'No especificado'}`,
+    ``,
+    `Mensaje:`,
+    message,
+  ].join('\n');
+
+  try {
+    if (provider === 'resend') {
+      const apiKey = (process.env.RESEND_API_KEY || '').trim();
+      const fromEmail = (process.env.RESEND_FROM_EMAIL || 'POS & Data <onboarding@resend.dev>').trim();
+      const { res: upstream, data } = await fetchJsonWithTimeout('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [toEmail],
+          ...(senderEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail) ? { reply_to: senderEmail } : {}),
+          subject: emailSubject,
+          text: emailText,
+        }),
+      });
+      if (!upstream.ok) {
+        res.status(502).json({
+          ok: false,
+          delivered: false,
+          configured: true,
+          provider,
+          error: data?.message || `Resend respondió HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      res.json({ ok: true, delivered: true, configured: true, provider, messageId: String(data?.id || '') });
+      return;
+    }
+
+    if (provider === 'web3forms') {
+      const accessKey = (process.env.WEB3FORMS_ACCESS_KEY || '').trim();
+      const { res: upstream, data } = await fetchJsonWithTimeout('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          access_key: accessKey,
+          subject: emailSubject,
+          from_name: senderName,
+          email: senderEmail || toEmail,
+          message: emailText,
+        }),
+      });
+      if (!upstream.ok || data?.success === false) {
+        res.status(502).json({
+          ok: false,
+          delivered: false,
+          configured: true,
+          provider,
+          error: data?.message || `Web3Forms respondió HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      res.json({ ok: true, delivered: true, configured: true, provider });
+      return;
+    }
+
+    if (provider === 'formspree') {
+      const endpoint = (process.env.FORMSPREE_ENDPOINT || '').trim();
+      const { res: upstream, data } = await fetchJsonWithTimeout(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _subject: emailSubject,
+          email: senderEmail || toEmail,
+          name: senderName,
+          category: categoryLabel,
+          branch: branchName,
+          version: `v${appVersion}`,
+          message: emailText,
+        }),
+      });
+      if (!upstream.ok) {
+        res.status(502).json({
+          ok: false,
+          delivered: false,
+          configured: true,
+          provider,
+          error: data?.error || `Formspree respondió HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      res.json({ ok: true, delivered: true, configured: true, provider });
+      return;
+    }
+
+    res.json({ ok: true, delivered: false, configured: false, provider: 'none' });
+  } catch (err) {
+    res.status(502).json({
+      ok: false,
+      delivered: false,
+      configured: true,
+      provider,
+      error: err instanceof Error ? err.message : 'Error de red enviando copia por correo.',
     });
   }
 });

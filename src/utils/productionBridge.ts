@@ -27,6 +27,8 @@ export interface BridgeHealthResult {
     deliveryWebhookSecretConfigured: boolean;
     terminalProxyConfigured: boolean;
     autofacturaHmacConfigured?: boolean;
+    suggestionsEmailConfigured?: boolean;
+    suggestionsEmailProvider?: string;
   };
   error?: string;
 }
@@ -357,3 +359,61 @@ export async function dispatchTerminalPaymentViaBridge(payload: {
     };
   }
 }
+
+export async function notifyCreatorSuggestionViaBridge(payload: {
+  suggestionId: string;
+  category: string;
+  subject: string;
+  message: string;
+  senderName: string;
+  senderEmail: string;
+  branchName: string;
+  appVersion: string;
+  platformInfo: string;
+}): Promise<{
+  ok: boolean;
+  delivered: boolean;
+  configured: boolean;
+  provider?: string;
+  error?: string;
+}> {
+  const baseUrl = resolveApiBaseUrl();
+  if (!baseUrl) {
+    return { ok: false, delivered: false, configured: false };
+  }
+  const controller = new AbortController();
+  const timeout = typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), 6000) : null;
+  try {
+    const res = await fetch(`${baseUrl}/api/suggestions/notify`, {
+      method: 'POST',
+      headers: await buildApiHeaders(true),
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { ok: false, delivered: false, configured: false };
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      delivered?: boolean;
+      configured?: boolean;
+      provider?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(data.ok),
+      delivered: Boolean(data.delivered),
+      configured: Boolean(data.configured),
+      provider: data.provider,
+      error: data.error,
+    };
+  } catch {
+    return { ok: false, delivered: false, configured: false };
+  } finally {
+    if (timeout !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timeout);
+    }
+  }
+}
+

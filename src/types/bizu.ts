@@ -1580,3 +1580,84 @@ export function parseDeliveryItems(itemsJson: string | undefined): DeliveryOrder
     return [];
   }
 }
+
+export type SuggestionCategory = 'nueva_funcion' | 'mejora' | 'error' | 'diseno' | 'otro';
+export type SuggestionStatus = 'recibida' | 'en_revision' | 'implementada' | 'descartada';
+
+export interface AppSuggestionRecord {
+  id: string;
+  ownerId: string;
+  senderName: string;
+  senderEmail: string;
+  branchName: string;
+  category: SuggestionCategory;
+  subject: string;
+  message: string;
+  appVersion: string;
+  platformInfo: string;
+  status: SuggestionStatus;
+  adminNote: string;
+  emailDispatched: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export const SUGGESTION_LIMITS = {
+  SENDER_NAME_MAX: 80,
+  SENDER_EMAIL_MAX: 120,
+  BRANCH_NAME_MAX: 80,
+  SUBJECT_MIN: 3,
+  SUBJECT_MAX: 100,
+  MESSAGE_MIN: 5,
+  MESSAGE_MAX: 1500,
+  APP_VERSION_MAX: 24,
+  PLATFORM_INFO_MAX: 120,
+  ADMIN_NOTE_MAX: 600,
+} as const;
+
+export const SUGGESTION_CATEGORY_META: Record<
+  SuggestionCategory,
+  { id: SuggestionCategory; label: string; shortLabel: string; hint: string }
+> = {
+  nueva_funcion: {
+    id: 'nueva_funcion',
+    label: 'Nueva función',
+    shortLabel: 'Función',
+    hint: 'Algo nuevo que te gustaría agregar al POS',
+  },
+  mejora: {
+    id: 'mejora',
+    label: 'Mejora',
+    shortLabel: 'Mejora',
+    hint: 'Hacer más rápido o claro algo que ya existe',
+  },
+  error: {
+    id: 'error',
+    label: 'Reportar error',
+    shortLabel: 'Error',
+    hint: 'Algo que falló, se trabó o no cuadra bien',
+  },
+  diseno: {
+    id: 'diseno',
+    label: 'Diseño / Interfaz',
+    shortLabel: 'Diseño',
+    hint: 'Botones, textos, pantallas o tickets',
+  },
+  otro: {
+    id: 'otro',
+    label: 'Otro comentario',
+    shortLabel: 'Otro',
+    hint: 'Dudas, comentarios generales o soporte',
+  },
+};
+
+export const SUGGESTION_STATUS_META: Record<
+  SuggestionStatus,
+  { id: SuggestionStatus; label: string; tone: 'info' | 'warn' | 'ok' | 'muted' }
+> = {
+  recibida: { id: 'recibida', label: 'Recibida', tone: 'info' },
+  en_revision: { id: 'en_revision', label: 'En revisión', tone: 'warn' },
+  implementada: { id: 'implementada', label: 'Implementada', tone: 'ok' },
+  descartada: { id: 'descartada', label: 'Archivada', tone: 'muted' },
+};
+
